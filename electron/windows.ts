@@ -483,8 +483,6 @@ ipcMain.handle(
 					})),
 				},
 				{ label: request.labels.advanced, submenu: advancedSubmenu },
-				{ type: "separator" },
-				{ label: request.labels.openStudio, click: () => finish({ action: "studio" }) },
 			];
 
 			Menu.buildFromTemplate(template).popup({

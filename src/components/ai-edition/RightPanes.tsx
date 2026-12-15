@@ -101,6 +101,7 @@ export function Pane({ title, icon, helpText, children }: PaneProps) {
 	return (
 		<div className={`${styles.pane} ${styles.isActive}`}>
 			<header className={styles.paneHead} style={{ position: "relative" }}>
+				<span className={styles.paneHeadIcon}>{icon}</span>
 				<h2>{title}</h2>
 				<span style={{ marginLeft: "auto", display: "inline-flex", gap: 4 }}>
 					<button
@@ -114,7 +115,6 @@ export function Pane({ title, icon, helpText, children }: PaneProps) {
 						<HelpCircle size={14} />
 					</button>
 				</span>
-				<span style={{ display: "none" }}>{icon}</span>
 				{helpOpen ? (
 					<div
 						role="note"
@@ -689,6 +689,9 @@ export function TranscriptPane({
 	return (
 		<div className={`${styles.pane} ${styles.isActive}`}>
 			<header className={styles.paneHead}>
+				<span className={styles.paneHeadIcon}>
+					<FileText size={14} />
+				</span>
 				<h2>{ts("transcript.title")}</h2>
 			</header>
 			<div className={styles.paneBody}>
@@ -2572,10 +2575,10 @@ export function SliderCell({
 }) {
 	return (
 		<div className={styles.sliderCell}>
-			<div className="head">
-				<span className="label">{label}</span>
+			<div className={styles.sliderHead}>
+				<span className={styles.sliderLabel}>{label}</span>
 				{showValue ? (
-					<span className="val">
+					<span className={styles.sliderVal}>
 						{value.toFixed(decimals)}
 						{suffix}
 					</span>

@@ -4,11 +4,12 @@ import {
 	ChevronDown,
 	CircleStop,
 	Clapperboard,
+	GripHorizontal,
+	GripVertical,
 	Languages,
 	Mic,
 	MicOff,
 	Monitor,
-	MonitorSpeaker,
 	MousePointer2,
 	NotepadText,
 	Pause,
@@ -20,6 +21,8 @@ import {
 	UserRound,
 	Video,
 	VideoOff,
+	Volume2,
+	VolumeX,
 	X,
 } from "lucide-react";
 import { memo } from "react";
@@ -73,6 +76,18 @@ export const HudDivider = memo(function HudDivider({ vertical }: { vertical: boo
 	);
 });
 
+export const HudGripIndicator = memo(function HudGripIndicator({
+	vertical,
+}: {
+	vertical: boolean;
+}) {
+	return (
+		<span className={`${styles.hudGrip} ${vertical ? "h-4 w-8" : "h-8 w-4"}`} aria-hidden="true">
+			{vertical ? <GripHorizontal size={14} /> : <GripVertical size={14} />}
+		</span>
+	);
+});
+
 export const HudDismissButton = memo(function HudDismissButton({
 	label,
 	disabled,
@@ -89,10 +104,10 @@ export const HudDismissButton = memo(function HudDismissButton({
 				aria-label={label}
 				disabled={disabled}
 				onClick={onClick}
-				className={`${hudReferenceButtonClasses} ${styles.hudDismissButton} flex h-9 w-9 items-center justify-center rounded-full`}
-				highlightClassName={styles.hudMagneticHighlightLight}
+				className={`${hudReferenceButtonClasses} ${styles.hudDismissButton} flex h-8 w-8 items-center justify-center rounded-[10px]`}
+				highlightClassName={styles.hudMagneticHighlightDanger}
 			>
-				<X size={21} strokeWidth={2.5} />
+				<X size={16} strokeWidth={2.2} />
 			</HudMagneticButton>
 		</Tooltip>
 	);
@@ -137,12 +152,14 @@ export const HudCaptureModeButton = memo(function HudCaptureModeButton({
 			aria-pressed={active}
 			disabled={disabled}
 			onClick={onClick}
-			className={`${hudReferenceButtonClasses} flex ${compact ? "h-[50px] w-[50px]" : "h-[52px] w-[64px]"} flex-col items-center justify-center gap-0.5 rounded-[12px] ${
-				active ? "bg-white/[0.11] text-white" : "text-[#a6a6a4] hover:text-white"
+			className={`${hudReferenceButtonClasses} flex ${compact ? "h-[44px] w-[46px]" : "h-[46px] min-w-[56px] px-2"} flex-col items-center justify-center gap-1 rounded-[11px] border ${
+				active
+					? "border-[rgba(39,224,193,0.34)] bg-[rgba(39,224,193,0.14)] text-[#27e0c1]"
+					: "border-transparent text-[#9ca3af] hover:text-white"
 			}`}
 		>
-			<Icon size={compact ? 23 : 25} strokeWidth={1.9} />
-			<span className={`${compact ? "text-[10px]" : "text-[11px]"} font-medium leading-none`}>
+			<Icon size={compact ? 18 : 19} strokeWidth={1.9} />
+			<span className={`${compact ? "text-[10px]" : "text-[10.5px]"} font-medium leading-none`}>
 				{label}
 			</span>
 		</HudMagneticButton>
@@ -154,19 +171,23 @@ export const HudStatusToggleButton = memo(function HudStatusToggleButton({
 	enabled,
 	disabled,
 	label,
+	menuLabel,
 	statusLabel,
 	compact,
 	expanded,
 	onClick,
+	onOpenMenu,
 }: {
 	kind: "camera" | "microphone" | "system-audio";
 	enabled: boolean;
 	disabled: boolean;
 	label: string;
+	menuLabel?: string;
 	statusLabel: string;
 	compact: boolean;
 	expanded: boolean;
 	onClick: () => void;
+	onOpenMenu?: () => void;
 }) {
 	const Icon =
 		kind === "camera"
@@ -177,13 +198,67 @@ export const HudStatusToggleButton = memo(function HudStatusToggleButton({
 				? enabled
 					? Mic
 					: MicOff
-				: MonitorSpeaker;
+				: enabled
+					? Volume2
+					: VolumeX;
 	const testId =
 		kind === "camera"
 			? "launch-webcam-button"
 			: kind === "microphone"
 				? "launch-microphone-button"
 				: "launch-system-audio-button";
+	const menuTestId =
+		kind === "camera"
+			? "launch-webcam-menu-button"
+			: kind === "microphone"
+				? "launch-microphone-menu-button"
+				: undefined;
+
+	// Split control for inputs that have selectable hardware devices (camera / mic):
+	// clicking the main body toggles on/off directly; clicking the chevron opens the device picker.
+	if (onOpenMenu && !compact) {
+		return (
+			<div
+				className={`${styles.hudSplitControl} ${enabled ? styles.hudSplitControlOn : ""} ${styles.electronNoDrag}`}
+			>
+				<Tooltip content={label}>
+					<button
+						type="button"
+						data-testid={testId}
+						aria-label={label}
+						aria-pressed={enabled}
+						disabled={disabled}
+						onClick={onClick}
+						className={`${styles.hudSplitMain} max-w-[144px] ${hudDisabledClasses}`}
+					>
+						<Icon
+							size={17}
+							strokeWidth={1.9}
+							className={enabled ? "shrink-0 text-[#27e0c1]" : "shrink-0"}
+						/>
+						<span className="truncate text-[12px] font-medium">{statusLabel}</span>
+						{enabled ? <span className={styles.hudStatusDot} aria-hidden="true" /> : null}
+					</button>
+				</Tooltip>
+				<Tooltip content={menuLabel ?? label}>
+					<button
+						type="button"
+						data-testid={menuTestId}
+						aria-label={menuLabel ?? label}
+						aria-expanded={expanded}
+						aria-haspopup="menu"
+						data-hud-popover-trigger="true"
+						disabled={disabled}
+						onClick={onOpenMenu}
+						className={`${styles.hudSplitChevron} ${hudDisabledClasses}`}
+					>
+						<ChevronDown size={13} strokeWidth={2.1} />
+					</button>
+				</Tooltip>
+			</div>
+		);
+	}
+
 	return (
 		<Tooltip content={label}>
 			<HudMagneticButton
@@ -191,20 +266,82 @@ export const HudStatusToggleButton = memo(function HudStatusToggleButton({
 				data-testid={testId}
 				aria-label={label}
 				aria-pressed={enabled}
-				aria-expanded={expanded}
-				aria-haspopup="menu"
-				data-hud-popover-trigger="true"
+				aria-expanded={onOpenMenu ? expanded : undefined}
+				aria-haspopup={onOpenMenu ? "menu" : undefined}
+				data-hud-popover-trigger={onOpenMenu ? "true" : undefined}
 				disabled={disabled}
-				onClick={onClick}
-				className={`${hudReferenceButtonClasses} flex ${compact ? "h-10 w-10 justify-center" : "h-[46px] min-w-[128px] max-w-[174px] gap-2 px-2.5"} items-center rounded-[12px] ${
-					enabled ? "bg-white/[0.08] text-[#f4f4f2]" : "text-[#8b8b89] hover:text-[#bdbdbb]"
+				onClick={compact && onOpenMenu ? onOpenMenu : onClick}
+				className={`${hudReferenceButtonClasses} flex border ${
+					compact ? "h-10 w-10 justify-center" : "h-[44px] max-w-[148px] gap-2 px-3"
+				} items-center rounded-[12px] ${
+					enabled
+						? "border-[rgba(39,224,193,0.32)] bg-[rgba(39,224,193,0.12)] text-[#e8fff9]"
+						: "border-[rgba(255,255,255,0.08)] bg-[rgba(255,255,255,0.035)] text-[#9ca3af] hover:border-[rgba(255,255,255,0.16)] hover:text-white"
 				}`}
 			>
-				<Icon size={compact ? 21 : 22} strokeWidth={1.8} />
+				<Icon
+					size={compact ? 19 : 17}
+					strokeWidth={1.9}
+					className={enabled ? "shrink-0 text-[#27e0c1]" : "shrink-0"}
+				/>
 				<span className={compact ? "sr-only" : "truncate text-[12px] font-medium"}>
 					{statusLabel}
 				</span>
+				{!compact && enabled ? <span className={styles.hudStatusDot} aria-hidden="true" /> : null}
 			</HudMagneticButton>
+		</Tooltip>
+	);
+});
+
+export const HudQuickStudioButton = memo(function HudQuickStudioButton({
+	label,
+	disabled,
+	onClick,
+}: {
+	label: string;
+	disabled: boolean;
+	onClick: () => void;
+}) {
+	return (
+		<Tooltip content={label}>
+			<HudMagneticButton
+				type="button"
+				data-testid="launch-open-studio-button"
+				aria-label={label}
+				disabled={disabled}
+				onClick={onClick}
+				className={`${hudReferenceButtonClasses} flex h-9 w-9 items-center justify-center rounded-[10px] text-[#9ca3af] hover:text-white`}
+			>
+				<Clapperboard size={17} strokeWidth={1.9} />
+			</HudMagneticButton>
+		</Tooltip>
+	);
+});
+
+export const HudPrimaryRecordButton = memo(function HudPrimaryRecordButton({
+	label,
+	disabled,
+	compact,
+	onClick,
+}: {
+	label: string;
+	disabled: boolean;
+	compact: boolean;
+	onClick: () => void;
+}) {
+	return (
+		<Tooltip content={label}>
+			<button
+				type="button"
+				data-testid="launch-record-button"
+				aria-label={label}
+				disabled={disabled}
+				onClick={onClick}
+				className={`${styles.hudRecordCta} ${styles.electronNoDrag} ${compact ? "w-10 px-0" : ""}`}
+			>
+				<span className={styles.hudRecordDot} aria-hidden="true" />
+				{compact ? null : <span>{label}</span>}
+			</button>
 		</Tooltip>
 	);
 });

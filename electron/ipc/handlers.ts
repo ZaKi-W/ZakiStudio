@@ -1659,8 +1659,17 @@ export function registerIpcHandlers(
 
 	ipcMain.handle("get-sources", async (_, opts) => {
 		const sources = await desktopCapturer.getSources(opts);
-		lastEnumeratedSources = new Map(sources.map((source) => [source.id, source]));
-		return sources.map((source) => ({
+		// Ensure the primary display appears first among screen sources so callers
+		// can reliably treat screenSources[0] as the current primary screen.
+		const primaryDisplayId = String(screen.getPrimaryDisplay().id);
+		const orderedSources = [...sources].sort((a, b) => {
+			const aIsPrimary = a.id.startsWith("screen:") && a.display_id === primaryDisplayId;
+			const bIsPrimary = b.id.startsWith("screen:") && b.display_id === primaryDisplayId;
+			if (aIsPrimary === bIsPrimary) return 0;
+			return aIsPrimary ? -1 : 1;
+		});
+		lastEnumeratedSources = new Map(orderedSources.map((source) => [source.id, source]));
+		return orderedSources.map((source) => ({
 			id: source.id,
 			name: source.name,
 			display_id: source.display_id,

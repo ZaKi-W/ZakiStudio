@@ -20,6 +20,10 @@ export function SourceSelector() {
 	const preferredSourceKind = new URLSearchParams(window.location.search).get(
 		"preferredSourceKind",
 	);
+	const lockedKind: "screen" | "window" | null =
+		preferredSourceKind === "screen" || preferredSourceKind === "window"
+			? preferredSourceKind
+			: null;
 	const [sources, setSources] = useState<DesktopSource[]>([]);
 	const [selectedSource, setSelectedSource] = useState<DesktopSource | null>(null);
 	const [loading, setLoading] = useState(true);
@@ -29,10 +33,13 @@ export function SourceSelector() {
 		setLoading(true);
 		setLoadFailed(false);
 		try {
+			const requestedTypes: Array<"screen" | "window"> = lockedKind
+				? [lockedKind]
+				: ["screen", "window"];
 			const rawSources = await window.electronAPI.getSources({
-				types: ["screen", "window"],
+				types: requestedTypes,
 				thumbnailSize: { width: 320, height: 180 },
-				fetchWindowIcons: true,
+				fetchWindowIcons: requestedTypes.includes("window"),
 			});
 			setSources(
 				rawSources.map((source) => ({
@@ -57,7 +64,7 @@ export function SourceSelector() {
 		} finally {
 			setLoading(false);
 		}
-	}, []);
+	}, [lockedKind]);
 
 	useEffect(() => {
 		void fetchSources();
@@ -200,59 +207,90 @@ export function SourceSelector() {
 		);
 	};
 
+	const lockedSources = lockedKind === "screen" ? screenSources : windowSources;
+
 	return (
 		<div className={`h-screen flex flex-col ${styles.glassContainer}`}>
-			<Tabs
-				defaultValue={
-					preferredSourceKind === "window" || screenSources.length === 0 ? "windows" : "screens"
-				}
-				className="flex-1 flex flex-col min-h-0"
-			>
-				<div
-					className={`flex items-center gap-2 p-3.5 border-b border-[#191d24] flex-shrink-0 ${styles.dragRegion}`}
-				>
-					<TabsList className="flex flex-1 items-center gap-1.5 h-auto p-0 rounded-none bg-transparent">
-						<TabsTrigger
-							value="screens"
-							className={`flex-1 h-10 rounded-[11px] text-[13.5px] font-medium text-[#828c99] border border-transparent transition-all data-[state=active]:bg-[#232830] data-[state=active]:border-[#333a45] data-[state=active]:text-[#ffffff] data-[state=active]:font-semibold data-[state=active]:shadow-none ${styles.noDrag}`}
-						>
-							{t("sourceSelector.screens", { count: String(screenSources.length) })}
-						</TabsTrigger>
-						<TabsTrigger
-							value="windows"
-							className={`flex-1 h-10 rounded-[11px] text-[13.5px] font-medium text-[#828c99] border border-transparent transition-all data-[state=active]:bg-[#232830] data-[state=active]:border-[#333a45] data-[state=active]:text-[#ffffff] data-[state=active]:font-semibold data-[state=active]:shadow-none ${styles.noDrag}`}
-						>
-							{t("sourceSelector.windows", { count: String(windowSources.length) })}
-						</TabsTrigger>
-					</TabsList>
-					<button
-						type="button"
-						data-testid="source-selector-close-button"
-						aria-label={tc("actions.close")}
-						title={tc("actions.close")}
-						onClick={handleClose}
-						className={styles.closeBtn}
+			{lockedKind ? (
+				<div className="flex-1 flex flex-col min-h-0">
+					<div
+						className={`flex items-center justify-between gap-2 px-4 py-3.5 border-b border-[#191d24] flex-shrink-0 ${styles.dragRegion}`}
 					>
-						<X size={16} />
-					</button>
-				</div>
-				<div className="flex-1 min-h-0 px-[18px] pt-[18px] pb-1.5">
-					<TabsContent value="screens" className="h-full mt-0">
+						<h1 className="m-0 text-[14px] font-semibold text-[#ffffff]">
+							{lockedKind === "screen"
+								? t("sourceSelector.screens", { count: String(screenSources.length) })
+								: t("sourceSelector.windows", { count: String(windowSources.length) })}
+						</h1>
+						<button
+							type="button"
+							data-testid="source-selector-close-button"
+							aria-label={tc("actions.close")}
+							title={tc("actions.close")}
+							onClick={handleClose}
+							className={styles.closeBtn}
+						>
+							<X size={16} />
+						</button>
+					</div>
+					<div className="flex-1 min-h-0 px-[18px] pt-[18px] pb-1.5">
 						<div
 							className={`grid h-full auto-rows-min grid-cols-2 gap-3.5 overflow-y-auto pr-1.5 ${styles.sourceGridScroll}`}
 						>
-							{screenSources.map(renderSourceCard)}
+							{lockedSources.map(renderSourceCard)}
 						</div>
-					</TabsContent>
-					<TabsContent value="windows" className="h-full mt-0">
-						<div
-							className={`grid h-full auto-rows-min grid-cols-2 gap-3.5 overflow-y-auto pr-1.5 ${styles.sourceGridScroll}`}
-						>
-							{windowSources.map(renderSourceCard)}
-						</div>
-					</TabsContent>
+					</div>
 				</div>
-			</Tabs>
+			) : (
+				<Tabs
+					defaultValue={screenSources.length === 0 ? "windows" : "screens"}
+					className="flex-1 flex flex-col min-h-0"
+				>
+					<div
+						className={`flex items-center gap-2 p-3.5 border-b border-[#191d24] flex-shrink-0 ${styles.dragRegion}`}
+					>
+						<TabsList className="flex flex-1 items-center gap-1.5 h-auto p-0 rounded-none bg-transparent">
+							<TabsTrigger
+								value="screens"
+								className={`flex-1 h-10 rounded-[11px] text-[13.5px] font-medium text-[#828c99] border border-transparent transition-all data-[state=active]:bg-[#232830] data-[state=active]:border-[#333a45] data-[state=active]:text-[#ffffff] data-[state=active]:font-semibold data-[state=active]:shadow-none ${styles.noDrag}`}
+							>
+								{t("sourceSelector.screens", { count: String(screenSources.length) })}
+							</TabsTrigger>
+							<TabsTrigger
+								value="windows"
+								className={`flex-1 h-10 rounded-[11px] text-[13.5px] font-medium text-[#828c99] border border-transparent transition-all data-[state=active]:bg-[#232830] data-[state=active]:border-[#333a45] data-[state=active]:text-[#ffffff] data-[state=active]:font-semibold data-[state=active]:shadow-none ${styles.noDrag}`}
+							>
+								{t("sourceSelector.windows", { count: String(windowSources.length) })}
+							</TabsTrigger>
+						</TabsList>
+						<button
+							type="button"
+							data-testid="source-selector-close-button"
+							aria-label={tc("actions.close")}
+							title={tc("actions.close")}
+							onClick={handleClose}
+							className={styles.closeBtn}
+						>
+							<X size={16} />
+						</button>
+					</div>
+					<div className="flex-1 min-h-0 px-[18px] pt-[18px] pb-1.5">
+						<TabsContent value="screens" className="h-full mt-0">
+							<div
+								className={`grid h-full auto-rows-min grid-cols-2 gap-3.5 overflow-y-auto pr-1.5 ${styles.sourceGridScroll}`}
+							>
+								{screenSources.map(renderSourceCard)}
+							</div>
+						</TabsContent>
+						<TabsContent value="windows" className="h-full mt-0">
+							<div
+								className={`grid h-full auto-rows-min grid-cols-2 gap-3.5 overflow-y-auto pr-1.5 ${styles.sourceGridScroll}`}
+							>
+								{windowSources.map(renderSourceCard)}
+							</div>
+						</TabsContent>
+					</div>
+				</Tabs>
+			)}
 			<div className="flex justify-end gap-2.5 border-t border-[#191d24] px-[18px] py-4">
 				<Button
 					data-testid="source-selector-cancel-button"

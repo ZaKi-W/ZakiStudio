@@ -169,6 +169,7 @@ vi.mock("@/contexts/I18nContext", () => ({
 			"recording.selectSource": "Please select a source to record",
 			"recording.systemPicker": "Your system will ask what to share",
 			"recording.inProgress": "Recording",
+			"rec.startRecording": "Start recording",
 			"actions.stopRecording": "Stop Recording",
 			"tooltips.useVerticalTray": "Use vertical tray",
 			"tooltips.useHorizontalTray": "Use horizontal tray",
@@ -342,11 +343,16 @@ describe("LaunchWindow source-driven recording", () => {
 		vi.unstubAllGlobals();
 	});
 
-	it("does not render a separate red record button", async () => {
+	it("renders a primary record button that opens the picker when no source is selected", async () => {
 		renderLaunchWindow();
 
-		expect(await screen.findByTestId("launch-source-selector-button")).toBeEnabled();
-		expect(screen.queryByTestId("launch-record-button")).not.toBeInTheDocument();
+		const recordBtn = await screen.findByTestId("launch-record-button");
+		expect(recordBtn).toBeEnabled();
+		fireEvent.click(recordBtn);
+
+		await waitFor(() => {
+			expect(window.electronAPI.openSourceSelector).toHaveBeenCalledTimes(1);
+		});
 	});
 
 	it("opens the screen picker from the screen source button", async () => {
@@ -360,16 +366,73 @@ describe("LaunchWindow source-driven recording", () => {
 		expect(recorderState.value.toggleRecording).not.toHaveBeenCalled();
 	});
 
-	it("records immediately after source selection", async () => {
+	it("defaults to selecting the primary screen on mount when available", async () => {
+		vi.mocked(window.electronAPI.getSources).mockResolvedValue([displayOneSource]);
+		renderLaunchWindow();
+
+		const screenBtn = await screen.findByTestId("launch-source-selector-button");
+		await waitFor(() => {
+			expect(window.electronAPI.selectSource).toHaveBeenCalledWith(displayOneSource);
+			expect(screenBtn).toHaveAttribute("aria-pressed", "true");
+		});
+		expect(window.electronAPI.openSourceSelector).not.toHaveBeenCalled();
+	});
+
+	it("selects the sole screen directly without opening the picker when only one display exists", async () => {
+		vi.mocked(window.electronAPI.getSources).mockResolvedValue([displayOneSource]);
+		renderLaunchWindow();
+
+		const screenBtn = await screen.findByTestId("launch-source-selector-button");
+		await waitFor(() => {
+			expect(screenBtn).toHaveAttribute("aria-pressed", "true");
+		});
+		vi.mocked(window.electronAPI.selectSource).mockClear();
+
+		fireEvent.click(screenBtn);
+
+		await waitFor(() => {
+			expect(window.electronAPI.selectSource).toHaveBeenCalledWith(displayOneSource);
+		});
+		expect(window.electronAPI.openSourceSelector).not.toHaveBeenCalled();
+	});
+
+	it("opens the screens picker when multiple displays exist", async () => {
+		const displayTwoSource = {
+			id: "screen:2:0",
+			name: "Display 2",
+			display_id: "2",
+			thumbnail: null,
+			appIcon: null,
+		};
+		vi.mocked(window.electronAPI.getSources).mockResolvedValue([
+			displayOneSource,
+			displayTwoSource,
+		]);
+		renderLaunchWindow();
+
+		const screenBtn = await screen.findByTestId("launch-source-selector-button");
+		fireEvent.click(screenBtn);
+
+		await waitFor(() => {
+			expect(window.electronAPI.openSourceSelector).toHaveBeenCalledWith("screen");
+		});
+	});
+
+	it("highlights the selected mode after source selection and waits for the record button", async () => {
 		renderLaunchWindow();
 		await waitForSourceSelectionSubscription();
 
-		fireEvent.click(await screen.findByTestId("launch-source-selector-button"));
+		const screenBtn = await screen.findByTestId("launch-source-selector-button");
+		fireEvent.click(screenBtn);
 		emitSelectedSourceChanged(displayOneSource);
 
 		await waitFor(() => {
-			expect(recorderState.value.toggleRecording).toHaveBeenCalledTimes(1);
+			expect(screenBtn).toHaveAttribute("aria-pressed", "true");
 		});
+		expect(recorderState.value.toggleRecording).not.toHaveBeenCalled();
+
+		fireEvent.click(screen.getByTestId("launch-record-button"));
+		expect(recorderState.value.toggleRecording).toHaveBeenCalledTimes(1);
 	});
 
 	it("does not record after manual source selection", async () => {
@@ -433,13 +496,13 @@ describe("LaunchWindow source-driven recording", () => {
 		warnSpy.mockRestore();
 	});
 
-	it("still requires an explicit source-mode click when a source was previously selected", async () => {
+	it("does not auto-record when a source was previously selected until user clicks record", async () => {
 		stubElectronAPI(vi.fn(async () => displayOneSource));
 
 		renderLaunchWindow();
 
 		expect(await screen.findByTestId("launch-source-selector-button")).toBeInTheDocument();
-		expect(screen.queryByTestId("launch-record-button")).not.toBeInTheDocument();
+		expect(await screen.findByTestId("launch-record-button")).toBeEnabled();
 		expect(recorderState.value.toggleRecording).not.toHaveBeenCalled();
 		expect(window.electronAPI.openSourceSelector).not.toHaveBeenCalled();
 	});
@@ -591,71 +654,74 @@ describe("LaunchWindow device buttons", () => {
 		vi.unstubAllGlobals();
 	});
 
-	it("opens the microphone picker and enables the selected input", async () => {
+	it("toggles the microphone directly on main click and opens picker from the chevron", async () => {
 		micDevicesState.value = [{ deviceId: "mic-a", label: "Mic A", groupId: "g" }];
 		nativeInputMenuResultState.value = { action: "select", id: "mic-a" };
 		renderLaunchWindow();
 
 		fireEvent.click(await screen.findByTestId("launch-microphone-button"));
+		expect(recorderState.value.setMicrophoneEnabled).toHaveBeenCalledWith(true);
+		expect(window.electronAPI.showHudNativeInputMenu).not.toHaveBeenCalled();
+
+		fireEvent.click(await screen.findByTestId("launch-microphone-menu-button"));
 
 		await waitFor(() => {
 			expect(window.electronAPI.showHudNativeInputMenu).toHaveBeenCalled();
 			expect(recorderState.value.setMicrophoneDeviceId).toHaveBeenCalledWith("mic-a");
-			expect(recorderState.value.setMicrophoneEnabled).toHaveBeenCalledWith(true);
 		});
 	});
 
-	it("offers an explicit option to stop recording the microphone", async () => {
+	it("offers an explicit option to stop recording the microphone from its picker", async () => {
 		recorderState.value.microphoneEnabled = true;
 		micDevicesState.value = [{ deviceId: "mic-a", label: "Mic A", groupId: "g" }];
 		nativeInputMenuResultState.value = { action: "disable" };
 
 		renderLaunchWindow();
 
-		fireEvent.click(await screen.findByTestId("launch-microphone-button"));
+		fireEvent.click(await screen.findByTestId("launch-microphone-menu-button"));
 
 		await waitFor(() => {
 			expect(recorderState.value.setMicrophoneEnabled).toHaveBeenCalledWith(false);
 		});
 	});
 
-	it("opens the camera picker and enables the selected camera", async () => {
+	it("toggles the camera directly on main click and opens picker from the chevron", async () => {
 		cameraDevicesState.value = [{ deviceId: "cam-a", label: "Camera A", groupId: "g" }];
 		nativeInputMenuResultState.value = { action: "select", id: "cam-a" };
 		renderLaunchWindow();
 
 		fireEvent.click(await screen.findByTestId("launch-webcam-button"));
+		expect(recorderState.value.setWebcamEnabled).toHaveBeenCalledWith(true);
+		expect(window.electronAPI.showHudNativeInputMenu).not.toHaveBeenCalled();
+
+		fireEvent.click(await screen.findByTestId("launch-webcam-menu-button"));
 
 		await waitFor(() => {
 			expect(window.electronAPI.showHudNativeInputMenu).toHaveBeenCalled();
-			expect(recorderState.value.setWebcamEnabled).toHaveBeenCalledWith(true);
 		});
 		expect(recorderState.value.setWebcamDeviceId).toHaveBeenCalledWith("cam-a");
 	});
 
-	it("offers an explicit option to stop recording the camera", async () => {
+	it("offers an explicit option to stop recording the camera from its picker", async () => {
 		recorderState.value.webcamEnabled = true;
 		nativeInputMenuResultState.value = { action: "disable" };
 
 		renderLaunchWindow();
 
-		fireEvent.click(await screen.findByTestId("launch-webcam-button"));
+		fireEvent.click(await screen.findByTestId("launch-webcam-menu-button"));
 
 		await waitFor(() => {
 			expect(recorderState.value.setWebcamEnabled).toHaveBeenCalledWith(false);
 		});
 	});
 
-	it("opens system audio choices instead of toggling immediately", async () => {
-		nativeInputMenuResultState.value = { action: "enable" };
+	it("toggles system audio directly on click without opening a native menu", async () => {
 		renderLaunchWindow();
 
 		fireEvent.click(await screen.findByTestId("launch-system-audio-button"));
 
-		await waitFor(() => {
-			expect(window.electronAPI.showHudNativeInputMenu).toHaveBeenCalled();
-			expect(recorderState.value.setSystemAudioEnabled).toHaveBeenCalledWith(true);
-		});
+		expect(recorderState.value.setSystemAudioEnabled).toHaveBeenCalledWith(true);
+		expect(window.electronAPI.showHudNativeInputMenu).not.toHaveBeenCalled();
 	});
 });
 
@@ -684,7 +750,12 @@ describe("LaunchWindow area capture", () => {
 		await waitFor(() => {
 			expect(recorderState.value.setCaptureArea).toHaveBeenCalledWith(selection);
 			expect(window.electronAPI.selectSource).toHaveBeenCalledWith(displayOneSource);
+			expect(screen.getByTestId("launch-area-source-button")).toHaveAttribute(
+				"aria-pressed",
+				"true",
+			);
 		});
+		expect(recorderState.value.toggleRecording).not.toHaveBeenCalled();
 	});
 });
 
@@ -953,10 +1024,13 @@ describe("LaunchWindow camera-only mode", () => {
 		expect(recorderState.value.setSystemAudioEnabled).toHaveBeenCalledWith(false);
 	});
 
-	it("records straight from the camera button once already in camera-only", async () => {
+	it("does not start recording from the camera mode button, and records from the primary record button", async () => {
 		await enterCameraOnly();
 
 		fireEvent.click(screen.getByTestId("launch-camera-source-button"));
+		expect(recorderState.value.toggleRecording).not.toHaveBeenCalled();
+
+		fireEvent.click(screen.getByTestId("launch-record-button"));
 
 		await waitFor(() => {
 			expect(recorderState.value.toggleRecording).toHaveBeenCalledTimes(1);
@@ -964,14 +1038,14 @@ describe("LaunchWindow camera-only mode", () => {
 		expect(window.electronAPI.openSourceSelector).not.toHaveBeenCalled();
 	});
 
-	it("keeps the record click inert when no camera is available", async () => {
+	it("keeps the record button disabled when no camera is available in camera-only mode", async () => {
 		cameraDevicesState.value = [];
 		await enterCameraOnly();
 
-		const cameraButton = screen.getByTestId("launch-camera-source-button");
-		expect(cameraButton).toBeDisabled();
+		const recordButton = screen.getByTestId("launch-record-button");
+		expect(recordButton).toBeDisabled();
 
-		fireEvent.click(cameraButton);
+		fireEvent.click(recordButton);
 		expect(recorderState.value.toggleRecording).not.toHaveBeenCalled();
 	});
 

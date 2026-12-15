@@ -13,7 +13,10 @@ import {
 	HudCollapsedRecordingButton,
 	HudDismissButton,
 	HudDivider,
+	HudGripIndicator,
 	HudNotice,
+	HudPrimaryRecordButton,
+	HudQuickStudioButton,
 	HudSettingsButton,
 	HudStatusToggleButton,
 } from "./HudControls";
@@ -51,6 +54,7 @@ function getAvailableScreenHeight(): number {
 export function LaunchWindow() {
 	const t = useScopedT("launch");
 	const commonT = useScopedT("common");
+	const editorT = useScopedT("editor");
 	const {
 		locale,
 		setLocale,
@@ -385,6 +389,8 @@ export function LaunchWindow() {
 		setHasSelectedSource(false);
 	}, []);
 
+	const defaultPrimaryAttemptedRef = useRef(false);
+
 	// The main process pushes every change through `onSelectedSourceChanged`, so
 	// this only needs one read to seed the initial value (plus one on focus, in
 	// case a change was missed while this window was gone). The old 500ms poll ran
@@ -399,8 +405,34 @@ export function LaunchWindow() {
 
 			try {
 				const source = await window.electronAPI.getSelectedSource();
-				if (!cancelled) {
+				if (cancelled) return;
+				if (source) {
 					applySelectedSource(source);
+					return;
+				}
+				applySelectedSource(null);
+				// Default to the current primary screen on initial launch when no source
+				// is selected yet (skipped in camera-only or Wayland portal mode).
+				if (!defaultPrimaryAttemptedRef.current && !isCameraOnly && !portalOwnsSource) {
+					defaultPrimaryAttemptedRef.current = true;
+					try {
+						const rawSources = await window.electronAPI.getSources({
+							types: ["screen"],
+							thumbnailSize: { width: 1, height: 1 },
+						});
+						if (cancelled) return;
+						const primaryScreen = rawSources.find((candidate) =>
+							candidate.id.startsWith("screen:"),
+						);
+						if (primaryScreen) {
+							await window.electronAPI.selectSource(primaryScreen);
+							if (!cancelled) {
+								applySelectedSource(primaryScreen);
+							}
+						}
+					} catch {
+						// Ignore silent default-selection errors (e.g. permission not yet granted).
+					}
 				}
 			} catch (error) {
 				console.warn("Failed to refresh selected source:", error);
@@ -414,7 +446,7 @@ export function LaunchWindow() {
 			cancelled = true;
 			window.removeEventListener("focus", refreshSelectedSource);
 		};
-	}, [applySelectedSource]);
+	}, [applySelectedSource, isCameraOnly, portalOwnsSource]);
 
 	useEffect(() => {
 		const cleanupSourceChanged = window.electronAPI?.onSelectedSourceChanged?.((source) => {
@@ -446,22 +478,16 @@ export function LaunchWindow() {
 
 		return { opened: false, reason: "electron-api-unavailable" };
 	}, []);
-	const openSourceSelectorAndStart = useCallback(
+	const openSourcePickerOnly = useCallback(
 		async (preferredKind: "screen" | "window") => {
-			recordAfterSourceSelectionRef.current = true;
+			recordAfterSourceSelectionRef.current = false;
 			try {
-				const result = await openSourceSelector(preferredKind);
-				if (result.opened) return;
-				recordAfterSourceSelectionRef.current = false;
-				if (result.reason === "portal-owns-selection" && !recording) {
-					toggleRecording();
-				}
+				await openSourceSelector(preferredKind);
 			} catch (error) {
-				recordAfterSourceSelectionRef.current = false;
 				console.warn("Failed to open the source selector:", error);
 			}
 		},
-		[openSourceSelector, recording, toggleRecording],
+		[openSourceSelector],
 	);
 	// What the screen-mode device toggles were before camera-only took them over,
 	// so switching back restores them instead of leaving the user in a
@@ -545,28 +571,64 @@ export function LaunchWindow() {
 		if (controlsLocked) return;
 		if (!isCameraOnly) {
 			void enterCameraOnlyMode();
-			return;
 		}
-		// Already in camera-only, so there is no source left to pick and this is
-		// the record trigger. A camera has to exist for the take to be possible.
-		if (!hasCameraDevice) return;
-		toggleRecording();
-	}, [controlsLocked, enterCameraOnlyMode, hasCameraDevice, isCameraOnly, toggleRecording]);
+	}, [controlsLocked, enterCameraOnlyMode, isCameraOnly]);
 
-	const openScreenSourceSelector = useCallback(() => {
+	const openScreenSourceSelector = useCallback(async () => {
+		if (controlsLocked) return;
 		if (isCameraOnly) exitCameraOnlyMode();
+		closePopovers();
 		captureAreaRef.current = null;
 		setCaptureArea(null);
+		recordAfterSourceSelectionRef.current = false;
+
+		try {
+			const rawSources = await window.electronAPI?.getSources?.({
+				types: ["screen"],
+				thumbnailSize: { width: 1, height: 1 },
+			});
+			const screenSources = (rawSources ?? []).filter((candidate) =>
+				candidate.id.startsWith("screen:"),
+			);
+			// Single display: select it directly without opening a redundant picker dialog.
+			if (screenSources.length === 1) {
+				const soleScreen = screenSources[0];
+				await window.electronAPI.selectSource(soleScreen);
+				applySelectedSource(soleScreen);
+				return;
+			}
+		} catch (error) {
+			console.warn("Failed to enumerate displays for screen mode:", error);
+		}
+
+		// Multiple displays (or empty/permission-pending): open the screens-only picker.
 		setSelectedSourceKind((kind) => (kind === "area" ? "screen" : kind));
-		void openSourceSelectorAndStart("screen");
-	}, [exitCameraOnlyMode, isCameraOnly, openSourceSelectorAndStart, setCaptureArea]);
+		void openSourcePickerOnly("screen");
+	}, [
+		applySelectedSource,
+		closePopovers,
+		controlsLocked,
+		exitCameraOnlyMode,
+		isCameraOnly,
+		openSourcePickerOnly,
+		setCaptureArea,
+	]);
 	const openWindowSourceSelector = useCallback(() => {
+		if (controlsLocked) return;
 		if (isCameraOnly) exitCameraOnlyMode();
+		closePopovers();
 		captureAreaRef.current = null;
 		setCaptureArea(null);
 		setSelectedSourceKind((kind) => (kind === "area" ? "screen" : kind));
-		void openSourceSelectorAndStart("window");
-	}, [exitCameraOnlyMode, isCameraOnly, openSourceSelectorAndStart, setCaptureArea]);
+		void openSourcePickerOnly("window");
+	}, [
+		closePopovers,
+		controlsLocked,
+		exitCameraOnlyMode,
+		isCameraOnly,
+		openSourcePickerOnly,
+		setCaptureArea,
+	]);
 	const openAreaSelector = useCallback(async () => {
 		if (controlsLocked || !isMacHud) return;
 		if (isCameraOnly) exitCameraOnlyMode();
@@ -590,14 +652,10 @@ export function LaunchWindow() {
 				console.warn("Area selection display is no longer available.");
 				return;
 			}
+			recordAfterSourceSelectionRef.current = false;
 			captureAreaRef.current = selection;
 			setCaptureArea(selection);
-			recordAfterSourceSelectionRef.current = true;
 			await window.electronAPI.selectSource(source);
-			if (recordAfterSourceSelectionRef.current) {
-				recordAfterSourceSelectionRef.current = false;
-				toggleRecording();
-			}
 			applySelectedSource(source);
 			setSelectedSourceKind("area");
 		} catch (error) {
@@ -611,12 +669,14 @@ export function LaunchWindow() {
 		isCameraOnly,
 		isMacHud,
 		setCaptureArea,
-		toggleRecording,
 	]);
 
 	const handleRecordButtonClick = useCallback(
 		(sourceSelectedOverride?: boolean) => {
 			if (saving) {
+				return;
+			}
+			if (isCameraOnly && !hasCameraDevice && !recording) {
 				return;
 			}
 			// Linux never detours through the in-app picker: there is nothing for
@@ -656,6 +716,7 @@ export function LaunchWindow() {
 			toggleRecording();
 		},
 		[
+			hasCameraDevice,
 			hasSelectedSource,
 			isCameraOnly,
 			portalOwnsSource,
@@ -839,27 +900,23 @@ export function LaunchWindow() {
 		t,
 	]);
 
-	const openSystemAudioNativeMenu = useCallback(async () => {
+	const toggleCamera = useCallback(() => {
 		if (controlsLocked) return;
 		closePopovers();
-		setPendingNativeInputMenu("system-audio");
-		try {
-			const result = await window.electronAPI.showHudNativeInputMenu({
-				kind: "system-audio",
-				items: [],
-				enabled: systemAudioEnabled,
-				enableLabel: t("audio.enableSystemAudio"),
-				disableLabel: t("audio.disableSystemAudio"),
-				emptyLabel: "",
-			});
-			if (result?.action === "enable") setSystemAudioEnabled(true);
-			if (result?.action === "disable") setSystemAudioEnabled(false);
-		} catch (error) {
-			console.warn("Failed to open the native system-audio menu:", error);
-		} finally {
-			setPendingNativeInputMenu(null);
-		}
-	}, [closePopovers, controlsLocked, setSystemAudioEnabled, systemAudioEnabled, t]);
+		void setWebcamEnabled(!webcamEnabled);
+	}, [closePopovers, controlsLocked, setWebcamEnabled, webcamEnabled]);
+
+	const toggleMicrophone = useCallback(() => {
+		if (controlsLocked) return;
+		closePopovers();
+		setMicrophoneEnabled(!microphoneEnabled);
+	}, [closePopovers, controlsLocked, microphoneEnabled, setMicrophoneEnabled]);
+
+	const toggleSystemAudio = useCallback(() => {
+		if (controlsLocked || isCameraOnly) return;
+		closePopovers();
+		setSystemAudioEnabled(!systemAudioEnabled);
+	}, [closePopovers, controlsLocked, isCameraOnly, setSystemAudioEnabled, systemAudioEnabled]);
 
 	const openNativeSettingsMenu = useCallback(async () => {
 		if (controlsLocked) return;
@@ -886,11 +943,9 @@ export function LaunchWindow() {
 					horizontalLayout: t("tooltips.useHorizontalTray"),
 					verticalLayout: t("tooltips.useVerticalTray"),
 					language: t("language"),
-					openStudio: t("tooltips.openStudio"),
 				},
 			});
 			if (result?.action === "notes") openNotes();
-			if (result?.action === "studio") openStudio();
 			if (result?.action === "cursor") setCursorCaptureMode(result.mode);
 			if (result?.action === "layout") setTrayLayoutPreference(result.layout);
 			if (result?.action === "countdown") {
@@ -912,7 +967,6 @@ export function LaunchWindow() {
 		isVertical,
 		locale,
 		openNotes,
-		openStudio,
 		resolveSystemLocaleSuggestion,
 		setCursorCaptureMode,
 		setLocale,
@@ -1072,6 +1126,8 @@ export function LaunchWindow() {
 						/>
 					) : (
 						<>
+							<HudGripIndicator vertical={isVertical} />
+
 							<HudDismissButton
 								label={t("tooltips.hideHUD")}
 								disabled={saving}
@@ -1085,7 +1141,7 @@ export function LaunchWindow() {
 									<HudCaptureModeButton
 										kind="screen"
 										label={commonT("recordingSource.screen")}
-										active={selectedSourceKind === "screen"}
+										active={!isCameraOnly && selectedSourceKind === "screen"}
 										disabled={controlsLocked}
 										compact={isVertical}
 										onClick={openScreenSourceSelector}
@@ -1093,7 +1149,7 @@ export function LaunchWindow() {
 									<HudCaptureModeButton
 										kind="window"
 										label={commonT("recordingSource.window")}
-										active={selectedSourceKind === "window"}
+										active={!isCameraOnly && selectedSourceKind === "window"}
 										disabled={controlsLocked}
 										compact={isVertical}
 										onClick={openWindowSourceSelector}
@@ -1102,7 +1158,7 @@ export function LaunchWindow() {
 										<HudCaptureModeButton
 											kind="area"
 											label={commonT("recordingSource.area")}
-											active={selectedSourceKind === "area"}
+											active={!isCameraOnly && selectedSourceKind === "area"}
 											disabled={controlsLocked}
 											compact={isVertical}
 											onClick={openAreaSelector}
@@ -1112,9 +1168,7 @@ export function LaunchWindow() {
 										kind="camera"
 										label={commonT("recordingSource.cameraOnly")}
 										active={isCameraOnly}
-										// Entering the mode is always allowed; the
-										// record click it doubles as needs a camera.
-										disabled={controlsLocked || (isCameraOnly && !hasCameraDevice)}
+										disabled={controlsLocked}
 										compact={isVertical}
 										onClick={handleCameraModeClick}
 									/>
@@ -1133,16 +1187,18 @@ export function LaunchWindow() {
 
 							<HudDivider vertical={isVertical} />
 
-							<div className={`flex items-center gap-1 ${isVertical ? "flex-col" : ""}`}>
+							<div className={`flex items-center gap-1.5 ${isVertical ? "flex-col" : ""}`}>
 								<HudStatusToggleButton
 									kind="camera"
 									enabled={webcamEnabled}
 									disabled={controlsLocked}
 									label={webcamEnabled ? t("webcam.disableWebcam") : t("webcam.enableWebcam")}
+									menuLabel={t("webcam.cameraDevice")}
 									statusLabel={cameraStatusLabel}
 									compact={isVertical}
 									expanded={pendingNativeInputMenu === "camera"}
-									onClick={openCameraNativeMenu}
+									onClick={toggleCamera}
+									onOpenMenu={openCameraNativeMenu}
 								/>
 								<HudStatusToggleButton
 									kind="microphone"
@@ -1151,10 +1207,12 @@ export function LaunchWindow() {
 									label={
 										microphoneEnabled ? t("audio.disableMicrophone") : t("audio.enableMicrophone")
 									}
+									menuLabel={t("audio.inputDevice")}
 									statusLabel={microphoneStatusLabel}
 									compact={isVertical}
 									expanded={pendingNativeInputMenu === "microphone"}
-									onClick={openMicrophoneNativeMenu}
+									onClick={toggleMicrophone}
+									onOpenMenu={openMicrophoneNativeMenu}
 								/>
 								<HudStatusToggleButton
 									kind="system-audio"
@@ -1170,18 +1228,34 @@ export function LaunchWindow() {
 									}
 									statusLabel={systemAudioStatusLabel}
 									compact={isVertical}
-									expanded={pendingNativeInputMenu === "system-audio"}
-									onClick={openSystemAudioNativeMenu}
+									expanded={false}
+									onClick={toggleSystemAudio}
 								/>
 							</div>
 
 							<HudDivider vertical={isVertical} />
 
-							<HudSettingsButton
-								disabled={controlsLocked}
-								expanded={isNativeSettingsMenuOpen}
-								label={t("deviceSettings.title")}
-								onClick={openNativeSettingsMenu}
+							<div className={`flex items-center gap-1 ${isVertical ? "flex-col" : ""}`}>
+								<HudQuickStudioButton
+									label={t("tooltips.openStudio")}
+									disabled={controlsLocked}
+									onClick={openStudio}
+								/>
+								<HudSettingsButton
+									disabled={controlsLocked}
+									expanded={isNativeSettingsMenuOpen}
+									label={t("deviceSettings.title")}
+									onClick={openNativeSettingsMenu}
+								/>
+							</div>
+
+							<HudDivider vertical={isVertical} />
+
+							<HudPrimaryRecordButton
+								label={editorT("rec.startRecording")}
+								disabled={controlsLocked || (isCameraOnly && !hasCameraDevice)}
+								compact={isVertical}
+								onClick={handleRecordClick}
 							/>
 						</>
 					)}

@@ -8,13 +8,168 @@
 }
 
 .hudDismissButton {
-	background: #f1f1ef !important;
-	color: #242424 !important;
+	background: transparent;
+	color: rgba(255, 255, 255, 0.55);
 }
 
 .hudDismissButton:hover,
 .hudDismissButton:focus-visible {
-	background: #ffffff !important;
+	background: rgba(248, 113, 113, 0.16);
+	color: #f87171;
+}
+
+.hudGrip {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	color: rgba(255, 255, 255, 0.28);
+	cursor: grab;
+	flex-shrink: 0;
+	transition: color 140ms ease;
+}
+
+.hudGrip:hover {
+	color: rgba(255, 255, 255, 0.6);
+}
+
+.hudGrip:active {
+	cursor: grabbing;
+}
+
+.hudSplitControl {
+	display: inline-flex;
+	align-items: stretch;
+	height: 44px;
+	border-radius: 12px;
+	border: 1px solid rgba(255, 255, 255, 0.08);
+	background: rgba(255, 255, 255, 0.035);
+	overflow: hidden;
+	transition:
+		background-color 150ms ease,
+		border-color 150ms ease;
+}
+
+.hudSplitControl:hover {
+	border-color: rgba(255, 255, 255, 0.16);
+	background: rgba(255, 255, 255, 0.06);
+}
+
+.hudSplitControlOn {
+	border-color: rgba(39, 224, 193, 0.32);
+	background: rgba(39, 224, 193, 0.12);
+}
+
+.hudSplitControlOn:hover {
+	border-color: rgba(39, 224, 193, 0.48);
+	background: rgba(39, 224, 193, 0.17);
+}
+
+.hudSplitControlCompact {
+	height: 40px;
+}
+
+.hudSplitMain {
+	display: inline-flex;
+	align-items: center;
+	gap: 7px;
+	padding: 0 10px;
+	border: 0;
+	background: transparent;
+	color: #9ca3af;
+	cursor: pointer;
+	min-width: 0;
+	transition: color 140ms ease, background-color 140ms ease;
+}
+
+.hudSplitMain:hover:not(:disabled) {
+	color: #f3f4f6;
+	background: rgba(255, 255, 255, 0.05);
+}
+
+.hudSplitControlOn .hudSplitMain {
+	color: #e8fff9;
+}
+
+.hudSplitChevron {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 24px;
+	border: 0;
+	border-left: 1px solid rgba(255, 255, 255, 0.08);
+	background: transparent;
+	color: rgba(255, 255, 255, 0.45);
+	cursor: pointer;
+	flex-shrink: 0;
+	transition: color 140ms ease, background-color 140ms ease;
+}
+
+.hudSplitChevron:hover:not(:disabled) {
+	color: #ffffff;
+	background: rgba(255, 255, 255, 0.08);
+}
+
+.hudSplitControlOn .hudSplitChevron {
+	border-left-color: rgba(39, 224, 193, 0.24);
+	color: rgba(39, 224, 193, 0.85);
+}
+
+.hudStatusDot {
+	width: 6px;
+	height: 6px;
+	border-radius: 999px;
+	flex-shrink: 0;
+	background: #27e0c1;
+	box-shadow: 0 0 0 3px rgba(39, 224, 193, 0.22);
+}
+
+.hudRecordCta {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 7px;
+	height: 40px;
+	padding: 0 14px;
+	border: 1px solid rgba(255, 95, 109, 0.45);
+	border-radius: 12px;
+	background: linear-gradient(180deg, #ff5f6d 0%, #e53e4e 100%);
+	color: #ffffff;
+	font-size: 12.5px;
+	font-weight: 600;
+	letter-spacing: -0.01em;
+	cursor: pointer;
+	flex-shrink: 0;
+	white-space: nowrap;
+	box-shadow:
+		0 6px 18px -6px rgba(239, 68, 68, 0.65),
+		inset 0 1px 0 rgba(255, 255, 255, 0.22);
+	transition:
+		filter 140ms ease,
+		transform 120ms ease,
+		opacity 140ms ease;
+}
+
+.hudRecordCta:hover:not(:disabled) {
+	filter: brightness(1.07);
+}
+
+.hudRecordCta:active:not(:disabled) {
+	transform: scale(0.97);
+}
+
+.hudRecordCta:disabled {
+	opacity: 0.4;
+	cursor: not-allowed;
+	box-shadow: none;
+}
+
+.hudRecordDot {
+	width: 8px;
+	height: 8px;
+	border-radius: 999px;
+	background: #ffffff;
+	flex-shrink: 0;
+	box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.28);
 }
 
 .hudMagneticButton {
@@ -87,19 +242,19 @@
 .hudBar {
 	pointer-events: auto;
 	display: flex;
-	border-radius: 28px;
-	border: 1px solid rgba(255, 255, 255, 0.2);
-	background: rgba(31, 32, 32, 0.96);
+	border-radius: 20px;
+	border: 1px solid rgba(255, 255, 255, 0.14);
+	background: rgba(18, 21, 26, 0.94);
 	box-shadow:
-		0 18px 42px -20px rgba(0, 0, 0, 0.82),
+		0 20px 44px -18px rgba(0, 0, 0, 0.85),
 		inset 0 1px 0 rgba(255, 255, 255, 0.08);
-	backdrop-filter: blur(28px) saturate(125%);
+	backdrop-filter: blur(28px) saturate(130%);
 }
 
 .hudBarHorizontal {
 	align-items: center;
-	gap: 3px;
-	padding: 6px 10px;
+	gap: 4px;
+	padding: 6px 10px 6px 8px;
 }
 
 .hudBarVertical {
@@ -380,11 +535,11 @@
 }
 .hudDividerHorizontal {
 	width: 1px;
-	height: 38px;
-	margin: 0 6px;
+	height: 26px;
+	margin: 0 5px;
 }
 .hudDividerVertical {
-	width: 38px;
+	width: 28px;
 	height: 1px;
-	margin: 8px 0;
+	margin: 5px 0;
 }
