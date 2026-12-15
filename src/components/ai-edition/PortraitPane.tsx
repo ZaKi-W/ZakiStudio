@@ -36,7 +36,7 @@ import { Pane, Toggle } from "./RightPanes";
 const OUTLINE_SWATCHES: readonly string[] = [
 	"#ffffff",
 	"#16171d",
-	"#27e0c1",
+	"#7366ff",
 	"#facc15",
 	"#f43f5e",
 	"#3b82f6",
@@ -47,7 +47,7 @@ const VIRTUAL_BG_PRESETS: readonly string[] = [
 	"#16171d",
 	"#1e293b",
 	"#f4f4f5",
-	"linear-gradient(135deg, #16171d, #27e0c1)",
+	"linear-gradient(135deg, #16171d, #7366ff)",
 	"linear-gradient(135deg, #1e1b4b, #3b82f6)",
 	"linear-gradient(135deg, #31102f, #f43f5e)",
 ];

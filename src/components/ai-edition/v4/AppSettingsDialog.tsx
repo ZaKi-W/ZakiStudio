@@ -83,7 +83,7 @@ export function AppSettingsDialog({
 			>
 				<DialogHeader className="shrink-0 px-5 py-3.5 border-b border-white/10">
 					<DialogTitle className="flex items-center gap-2 text-sm font-semibold">
-						<Settings className="w-4 h-4 text-[#27E0C1]" />
+						<Settings className="w-4 h-4 text-[#7366FF]" />
 						{t("settingsDialog.title")}
 					</DialogTitle>
 				</DialogHeader>
@@ -105,7 +105,7 @@ export function AppSettingsDialog({
 									className={[
 										"flex items-center gap-2.5 w-full px-3 py-2 rounded-lg text-xs font-medium text-left transition-colors cursor-pointer",
 										active
-											? "bg-[#27E0C1]/15 text-[#27E0C1]"
+											? "bg-[#7366FF]/15 text-[#7366FF]"
 											: "text-slate-400 hover:bg-white/5 hover:text-slate-200",
 									].join(" ")}
 								>
@@ -121,7 +121,7 @@ export function AppSettingsDialog({
 							<div className="flex-1 min-h-0 overflow-y-auto pr-1 space-y-6">
 								<section>
 									<div className="flex items-center gap-2 mb-1">
-										<Globe className="w-3.5 h-3.5 text-[#27E0C1]" />
+										<Globe className="w-3.5 h-3.5 text-[#7366FF]" />
 										<h3 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
 											{t("settingsDialog.language")}
 										</h3>
@@ -142,7 +142,7 @@ export function AppSettingsDialog({
 													className={[
 														"flex items-center justify-between gap-2 px-3 py-2 rounded-lg border text-xs transition-colors cursor-pointer text-left",
 														selected
-															? "bg-[#27E0C1]/12 border-[#27E0C1]/60 text-white"
+															? "bg-[#7366FF]/12 border-[#7366FF]/60 text-white"
 															: "bg-white/[0.03] border-white/10 text-slate-300 hover:bg-white/[0.06] hover:border-white/20",
 													].join(" ")}
 												>
@@ -151,7 +151,7 @@ export function AppSettingsDialog({
 														<span className="text-[10px] font-mono text-slate-400">
 															{getLocaleShort(code)}
 														</span>
-														{selected ? <Check className="w-3.5 h-3.5 text-[#27E0C1]" /> : null}
+														{selected ? <Check className="w-3.5 h-3.5 text-[#7366FF]" /> : null}
 													</span>
 												</button>
 											);
@@ -161,7 +161,7 @@ export function AppSettingsDialog({
 
 								<section className="pt-4 border-t border-white/10">
 									<div className="flex items-center gap-2 mb-1">
-										<Gauge className="w-3.5 h-3.5 text-[#27E0C1]" />
+										<Gauge className="w-3.5 h-3.5 text-[#7366FF]" />
 										<h3 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
 											{t("settingsDialog.previewPerformance")}
 										</h3>
@@ -181,18 +181,18 @@ export function AppSettingsDialog({
 													className={[
 														"flex items-center justify-between gap-3 w-full px-3 py-2.5 rounded-lg border text-left transition-colors cursor-pointer",
 														selected
-															? "bg-[#27E0C1]/12 border-[#27E0C1]/60 text-white"
+															? "bg-[#7366FF]/12 border-[#7366FF]/60 text-white"
 															: "bg-white/[0.03] border-white/10 text-slate-300 hover:bg-white/[0.06] hover:border-white/20",
 													].join(" ")}
 												>
 													<span className="flex items-center gap-2.5 min-w-0">
-														<Icon className="w-4 h-4 shrink-0 text-[#27E0C1]" />
+														<Icon className="w-4 h-4 shrink-0 text-[#7366FF]" />
 														<span className="flex flex-col min-w-0">
 															<span className="text-xs font-semibold">{label}</span>
 															<span className="text-[11px] text-slate-400">{description}</span>
 														</span>
 													</span>
-													{selected ? <Check className="w-4 h-4 shrink-0 text-[#27E0C1]" /> : null}
+													{selected ? <Check className="w-4 h-4 shrink-0 text-[#7366FF]" /> : null}
 												</button>
 											);
 										})}
@@ -202,7 +202,7 @@ export function AppSettingsDialog({
 						) : (
 							<div className="flex flex-col flex-1 min-h-0" data-testid="settings-shortcuts-pane">
 								<div className="flex items-center gap-2 mb-3 shrink-0">
-									<Keyboard className="w-4 h-4 text-[#27E0C1]" />
+									<Keyboard className="w-4 h-4 text-[#7366FF]" />
 									<h3 className="text-sm font-semibold text-white">{ts("title")}</h3>
 								</div>
 								<ShortcutsSettingsPanel

@@ -53,15 +53,15 @@ describe("ColorField", () => {
 	it("applies a preset and commits it in one click", () => {
 		const { onChange, onCommit, trigger } = renderField();
 		fireEvent.click(trigger);
-		fireEvent.click(screen.getByLabelText("inspector.setColor:#27e0c1"));
-		expect(onChange).toHaveBeenCalledWith("#27e0c1");
+		fireEvent.click(screen.getByLabelText("inspector.setColor:#7366ff"));
+		expect(onChange).toHaveBeenCalledWith("#7366ff");
 		expect(onCommit).toHaveBeenCalledTimes(1);
 	});
 
 	it("marks the current colour as pressed so the picker shows where you are", () => {
-		const { trigger } = renderField("#27e0c1");
+		const { trigger } = renderField("#7366ff");
 		fireEvent.click(trigger);
-		expect(screen.getByLabelText("inspector.setColor:#27e0c1")).toHaveAttribute(
+		expect(screen.getByLabelText("inspector.setColor:#7366ff")).toHaveAttribute(
 			"aria-pressed",
 			"true",
 		);
@@ -77,17 +77,17 @@ describe("ColorField", () => {
 		const hex = screen.getByLabelText("annotation.colorWheel");
 		fireEvent.change(hex, { target: { value: "#22c5" } });
 		expect(onChange).not.toHaveBeenCalled();
-		fireEvent.change(hex, { target: { value: "#27e0c1" } });
-		expect(onChange).toHaveBeenCalledWith("#27e0c1");
+		fireEvent.change(hex, { target: { value: "#7366ff" } });
+		expect(onChange).toHaveBeenCalledWith("#7366ff");
 	});
 
 	it("accepts a hex typed without its leading #", () => {
 		const { onChange, trigger } = renderField();
 		fireEvent.click(trigger);
 		fireEvent.change(screen.getByLabelText("annotation.colorWheel"), {
-			target: { value: "27e0c1" },
+			target: { value: "7366ff" },
 		});
-		expect(onChange).toHaveBeenCalledWith("#27e0c1");
+		expect(onChange).toHaveBeenCalledWith("#7366ff");
 	});
 
 	it("commits once when the picker closes, not on every wheel event", () => {

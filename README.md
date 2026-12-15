@@ -1,181 +1,41 @@
 <p align="center">
-  <img src="public/screenclub.svg" alt="ZakiStudio Logo" width="64" />
+  <img src="public/zakistudio.svg" alt="ZakiStudio Logo" width="80" />
 </p>
 
-# <p align="center">ZakiStudio</p>
-
-<p align="center"><strong>A free, open-source desktop app for recording your screen and turning the result into polished product demos and walkthroughs.</strong></p>
+<h1 align="center">ZakiStudio</h1>
 
 <p align="center">
-  <img src="public/demo.gif" alt="Editing a recording in ZakiStudio: wallpaper and video effects, an AI-assisted cut driven from the chat, then export" width="100%" />
+  <strong>A desktop screen recorder and video editor for creating polished product demos and walkthroughs.</strong>
 </p>
 
 <p align="center">
-  <a href="https://github.com/getopenscreen/openscreen/blob/main/LICENSE"><img src="https://img.shields.io/github/license/getopenscreen/openscreen?style=for-the-badge&label=License" alt="License" /></a>
-  <a href="https://github.com/getopenscreen/openscreen/releases/latest"><img src="https://img.shields.io/github/v/release/getopenscreen/openscreen?style=for-the-badge&label=Release" alt="Latest Release" /></a>
-  <a href="https://github.com/getopenscreen/openscreen/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/getopenscreen/openscreen/ci.yml?style=for-the-badge&label=CI" alt="CI Status" /></a>
-  <a href="https://discord.gg/VvT6Vtnyh"><img src="https://img.shields.io/badge/Discord-Join%20us-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Discord" /></a>
-  <img src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey?style=for-the-badge" alt="Platform" />
+  <strong>English</strong> | <a href="./README.zh-CN.md">简体中文</a>
 </p>
-
-> [!NOTE]
-> **ZakiStudio continues the original project.** [Siddharth Vaddem](https://github.com/siddharthvaddem) created it and [archived the original repository](https://github.com/siddharthvaddem/openscreen) after v1.5.0. Development moved here with his approval and the same MIT license; the product now uses the ZakiStudio name.
-
-A raw capture goes in and comes out ready to post — on X, Reddit, YouTube, a docs page, or a landing page. That is the category Screen Studio defined; ZakiStudio is the open-source entry in it, and not a clone.
-
-**100% free** for personal and commercial use, with nothing held behind a paywall.
-
-**Project status.** ZakiStudio is under active development — expect rough edges and occasional breaking changes, including to the `.openscreen` project format and the CLI. Bug reports are welcome: [open an issue](https://github.com/getopenscreen/openscreen/issues).
-
-## Core Features
-- Record a specific window, or your whole screen.
-- Record microphone and system audio.
-- Webcam overlay with picture-in-picture, drag-to-position, mirroring, and shape options.
-- Auto or manual zooms with adjustable depth, duration, easing, and pixel-precise position; auto-zoom follows your cursor as you work.
-- Custom cursor size, smoothing, and click effects, with cursor themes and post-recording path smoothing.
-- Automatic captions for voiceovers, transcribed on-device with no upload (works offline), with an editable transcript you can cut from and optional subtitle translation.
-- AI editing assistant: describe the edit you want in chat and it applies to the timeline — cuts, zooms, speed ramps, annotations, camera framing. Bring your own key (Claude, OpenAI, Gemini, Mistral, OpenRouter, MiniMax, or any OpenAI-compatible endpoint); nothing is enabled by default.
-- Wallpapers, solid colors, gradients, or your own background image.
-- Motion blur.
-- Crop, trim, and per-segment speed control on the timeline.
-- Text, arrow, and image annotations, with text animation presets.
-- Timeline snapping guides and an audio waveform to make trimming easier.
-- Customizable keyboard shortcuts.
-- Export to MP4 or GIF in multiple aspect ratios and resolutions, rendered and encoded on the GPU (Metal on macOS, D3D11 on Windows, Vulkan on Linux) with an automatic CPU fallback.
-- Languages supported: Arabic, English, Spanish, French, Italian, Japanese, Korean, Portuguese (Brazil), Russian, Turkish, Vietnamese, Simplified Chinese, and Traditional Chinese.
-
-## Command-line interface (headless)
-
-ZakiStudio ships a CLI for scripts, CI, and AI coding agents: record the screen
-headlessly, edit the `.openscreen` project JSON programmatically (zooms,
-annotations, trims), and render MP4/GIF with the full export pipeline — no
-visible windows, NDJSON output with `--json`.
-
-```bash
-screenclub record --duration 20 --project demo.openscreen --json
-screenclub export demo.openscreen -o demo.mp4 --json
-```
-
-See [docs/cli.md](./docs/cli.md).
-
-## Installation
-
-Download the latest installer for your platform from the [GitHub Releases](https://github.com/getopenscreen/openscreen/releases) page.
-
-### macOS
-
-Download the `.dmg` installer directly from the [Releases page](https://github.com/getopenscreen/openscreen/releases). If Gatekeeper blocks the app, you can bypass it by running the following command in your terminal after installation:
-
-```bash
-xattr -rd com.apple.quarantine /Applications/ZakiStudio.app
-```
-
-Note: Give your terminal Full Disk Access in **System Settings > Privacy & Security** to grant you access and then run the above command.
-
-After running this command, proceed to **System Settings > Privacy & Security** to grant the necessary permissions for "screen recording" and "accessibility". Once permissions are granted, you can launch the app.
-
-> [!NOTE]
-> **Upgrading from an older version and hitting permission issues?** If you already had ZakiStudio installed and the new version won't record (Screen Recording or Accessibility keep failing even after you grant them), uninstall the old version, remove ZakiStudio's existing entries under **System Settings > Privacy & Security** (both Screen Recording and Accessibility), then do a fresh install and grant the permissions again when prompted.
-
-### Windows
-
-Download the `.exe` installer directly from the [Releases page](https://github.com/getopenscreen/openscreen/releases).
-
-### Linux
-
-Four packages are published to the [Releases page](https://github.com/getopenscreen/openscreen/releases) for each version. Pick the one that matches your distro:
-
-**Debian / Ubuntu / Pop!_OS (`.deb`)**
-```bash
-sudo apt install ./ZakiStudio-Linux-*.deb
-```
-
-**Fedora / RHEL / CentOS (`.rpm`)**
-```bash
-sudo dnf install ./ZakiStudio-Linux-*.rpm
-```
-
-**Arch / Manjaro (`.pacman`)**
-```bash
-sudo pacman -U ZakiStudio-Linux-*.pacman
-```
-
-**Any distro (`.AppImage`)**
-```bash
-chmod +x ZakiStudio-Linux-*.AppImage
-./ZakiStudio-Linux-*.AppImage
-```
-
-**NixOS / Nix (flake)**
-
-Try without installing:
-```bash
-nix run github:getopenscreen/openscreen
-```
-
-Install into your user profile:
-```bash
-nix profile install github:getopenscreen/openscreen
-```
-
-For a NixOS system config (flake):
-```nix
-{
-  inputs.openscreen.url = "github:getopenscreen/openscreen";
-
-  outputs = { nixpkgs, openscreen, ... }: {
-    nixosConfigurations.<host> = nixpkgs.lib.nixosSystem {
-      modules = [
-        openscreen.nixosModules.default
-        { programs.openscreen.enable = true; }
-      ];
-    };
-  };
-}
-```
-
-For Home Manager, use `openscreen.homeManagerModules.default` with the same `programs.openscreen.enable = true;`.
-
-You may need to grant screen recording permissions depending on your desktop environment.
-
-**Sandbox error:** If the AppImage fails to launch with a "sandbox" error, run it with `--no-sandbox`:
-```bash
-./ZakiStudio-Linux-*.AppImage --no-sandbox
-```
-
-### Platform differences
-
-Everything in the editor and export is the same on macOS, Windows, and Linux: zooms, backgrounds, motion blur, crop/trim/speed, blur regions, annotations, auto-captions, AI editing, projects, export, and all languages. All three now record through a native capture pipeline; the remaining differences are narrower than they used to be:
-
-- **Native recording**: macOS (ScreenCaptureKit), Windows (Windows Graphics Capture), and Linux (PipeWire via the ScreenCast portal) all record through a native pipeline for higher quality and clean window-level capture. On Linux the browser pipeline stays as an automatic fallback if the helper isn't available.
-- **Custom cursors**: on macOS and Windows the real cursor is captured with shape, type, and clicks. Linux captures position and cursor shape through the portal, so cursor themes and the editable cursor overlay work there too — but the portal reports no mouse button events, so **click effects remain macOS and Windows only**.
-- **Webcam**: Windows muxes the webcam natively into the recording; macOS and Linux record it alongside as a separate file. It works as a picture-in-picture overlay on all three.
-- **System audio** support varies by OS:
-  - **macOS**: requires macOS 13+. On macOS 14.2+ you'll be prompted to grant audio capture permission. macOS 12 and below can't capture system audio (mic still works).
-  - **Windows**: works out of the box.
-  - **Linux**: needs PipeWire (default on Ubuntu 22.04+, Fedora 34+). Older PulseAudio-only setups may not capture system audio (mic should still work).
-
-## Official links
-
-This repository is the community-maintained continuation of the original project, now named ZakiStudio.
-
-Official / trusted links:
-
-* Original archived repository: https://github.com/siddharthvaddem/openscreen
-* Community continuation: https://github.com/getopenscreen/openscreen
-
-For safety, download ZakiStudio only from the official GitHub Releases linked from this repository. Third-party websites using the ZakiStudio name are not affiliated with this continuation unless explicitly listed here.
-
-## Community
-
-ZakiStudio is community-driven. If you need help, want to report a bug, or just want to chat with other users and contributors:
-
-- 💬 **Discord** — [Join the ZakiStudio Discord](https://discord.gg/VvT6Vtnyh) for real-time help, showcase, and discussion
-- 🐞 **[GitHub Issues](https://github.com/getopenscreen/openscreen/issues)** — bug reports and feature requests
-- 🗺️ **[Roadmap](./ROADMAP.md)** — see what we're building next
 
 ---
 
-## License
+## Core Features
 
-This project is licensed under the [MIT License](./LICENSE). By using this software, you agree that the authors are not liable for any issues, damages, or claims arising from its use.
+### Screen & Media Recording
+- **Flexible Capture**: Record your entire screen, a specific application window, or a custom screen region.
+- **System & Microphone Audio**: Capture system audio and microphone input simultaneously with real-time level monitoring.
+- **Webcam Overlay**: Picture-in-picture webcam recording with drag-to-position, mirroring, shape customization, and full-camera framing transitions.
+- **Floating Recording Notes**: Built-in teleprompter/notes overlay kept out of the final recording.
+
+### Visual Polish & Cursor Enhancement
+- **Auto & Manual Zoom**: Cursor-following auto-zoom and manual zoom keyframes with customizable depth, duration, easing, and focal point.
+- **Cursor Styling & Smoothing**: Adjustable cursor size, multiple cursor themes, post-recording path smoothing, and click effects.
+- **Backgrounds & Motion**: Built-in wallpapers, solid colors, custom gradients, or your own background image, complete with padding, rounded corners, shadows, and motion blur.
+
+### Timeline Editing & Annotations
+- **Precision Timeline**: Crop, trim, per-segment speed control, snapping guides, and audio waveform visualization.
+- **Rich Annotations**: Text annotations with animation presets, arrows, image overlays, and blur/mosaic privacy regions.
+- **Customizable Shortcuts**: Configurable keyboard shortcuts across recording and editing workflows.
+
+### On-Device Captions & AI Editing
+- **Offline Auto-Captions**: On-device speech transcription with no cloud upload, transcript-driven video cutting, and optional subtitle translation.
+- **AI Editing Assistant**: Describe edits in natural language to apply cuts, zooms, speed ramps, annotations, and camera framing directly to the timeline (supports major LLM providers and custom OpenAI-compatible endpoints).
+
+### Fast Export & Localization
+- **GPU-Accelerated Export**: Export to MP4 or GIF across multiple aspect ratios and resolutions with hardware-accelerated rendering and automatic CPU fallback.
+- **Multilingual UI**: Supports 13 languages including English, Simplified Chinese, Traditional Chinese, Japanese, Korean, and more.

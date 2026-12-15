@@ -154,7 +154,7 @@ export const HudCaptureModeButton = memo(function HudCaptureModeButton({
 			onClick={onClick}
 			className={`${hudReferenceButtonClasses} flex ${compact ? "h-[44px] w-[46px]" : "h-[46px] min-w-[56px] px-2"} flex-col items-center justify-center gap-1 rounded-[11px] border ${
 				active
-					? "border-[rgba(39,224,193,0.34)] bg-[rgba(39,224,193,0.14)] text-[#27e0c1]"
+					? "border-[rgba(115,102,255,0.36)] bg-[rgba(115,102,255,0.16)] text-[#9388ff]"
 					: "border-transparent text-[#9ca3af] hover:text-white"
 			}`}
 		>
@@ -234,7 +234,7 @@ export const HudStatusToggleButton = memo(function HudStatusToggleButton({
 						<Icon
 							size={17}
 							strokeWidth={1.9}
-							className={enabled ? "shrink-0 text-[#27e0c1]" : "shrink-0"}
+							className={enabled ? "shrink-0 text-[#9388ff]" : "shrink-0"}
 						/>
 						<span className="truncate text-[12px] font-medium">{statusLabel}</span>
 						{enabled ? <span className={styles.hudStatusDot} aria-hidden="true" /> : null}
@@ -275,14 +275,14 @@ export const HudStatusToggleButton = memo(function HudStatusToggleButton({
 					compact ? "h-10 w-10 justify-center" : "h-[44px] max-w-[148px] gap-2 px-3"
 				} items-center rounded-[12px] ${
 					enabled
-						? "border-[rgba(39,224,193,0.32)] bg-[rgba(39,224,193,0.12)] text-[#e8fff9]"
+						? "border-[rgba(115,102,255,0.34)] bg-[rgba(115,102,255,0.14)] text-[#eeecff]"
 						: "border-[rgba(255,255,255,0.08)] bg-[rgba(255,255,255,0.035)] text-[#9ca3af] hover:border-[rgba(255,255,255,0.16)] hover:text-white"
 				}`}
 			>
 				<Icon
 					size={compact ? 19 : 17}
 					strokeWidth={1.9}
-					className={enabled ? "shrink-0 text-[#27e0c1]" : "shrink-0"}
+					className={enabled ? "shrink-0 text-[#9388ff]" : "shrink-0"}
 				/>
 				<span className={compact ? "sr-only" : "truncate text-[12px] font-medium"}>
 					{statusLabel}
@@ -465,7 +465,7 @@ export const HudSystemAudioButton = memo(function HudSystemAudioButton({
 			disabled={disabled}
 			title={label}
 		>
-			<VolumeIcon muted={!enabled} className={enabled ? "text-[#27e0c1]" : ""} />
+			<VolumeIcon muted={!enabled} className={enabled ? "text-[#9388ff]" : ""} />
 		</button>
 	);
 });
@@ -490,7 +490,7 @@ export const HudMicButton = memo(function HudMicButton({
 			disabled={disabled}
 			title={label}
 		>
-			<MicIcon muted={!enabled} className={enabled ? "text-[#27e0c1]" : ""} />
+			<MicIcon muted={!enabled} className={enabled ? "text-[#9388ff]" : ""} />
 		</button>
 	);
 });
@@ -515,7 +515,7 @@ export const HudCameraButton = memo(function HudCameraButton({
 			disabled={disabled}
 			title={label}
 		>
-			<CameraIcon off={!enabled} className={enabled ? "text-[#27e0c1]" : ""} />
+			<CameraIcon off={!enabled} className={enabled ? "text-[#9388ff]" : ""} />
 		</button>
 	);
 });
@@ -570,7 +570,7 @@ export const HudCursorButton = memo(function HudCursorButton({
 			data-testid="launch-cursor-mode-button"
 			className={`flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-[10px] border-0 cursor-pointer transition-all duration-150 active:scale-95 ${hudDisabledClasses} ${styles.electronNoDrag} ${
 				editableOverlay
-					? "bg-[#27e0c1] text-[#001b16] hover:bg-[#8af7e3]"
+					? "bg-[#7366ff] text-white hover:bg-[#9388ff]"
 					: "bg-transparent text-[#828c99] hover:bg-[#1a1e25] hover:text-[#f5f7fa]"
 			}`}
 			onClick={onClick}

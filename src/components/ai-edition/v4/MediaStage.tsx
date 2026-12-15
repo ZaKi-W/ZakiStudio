@@ -25,9 +25,9 @@ import styles from "./EditorShellV4.module.css";
 const ASSET_MIME = "application/x-axcut-asset";
 const THUMB_GRADIENTS = [
 	"linear-gradient(135deg, #fb7185, #f97316)",
-	"linear-gradient(135deg, #27e0c1, #078f7b)",
+	"linear-gradient(135deg, #7366ff, #4939d4)",
 	"linear-gradient(135deg, #fbbf24, #f59e0b)",
-	"linear-gradient(135deg, #5aa7ff, #27e0c1)",
+	"linear-gradient(135deg, #38bdf8, #7366ff)",
 ];
 
 function basename(path: string): string {

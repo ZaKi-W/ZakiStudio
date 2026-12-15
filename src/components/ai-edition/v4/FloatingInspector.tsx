@@ -640,7 +640,7 @@ function SelectionPane({ tl, onClose }: { tl: TimelineApi; onClose: () => void }
 									onChange={(e) => {
 										tl.updateAnnotationLive(region.id, {
 											figureData: {
-												...(region.figureData ?? { color: "#27E0C1", strokeWidth: 4 }),
+												...(region.figureData ?? { color: "#7366FF", strokeWidth: 4 }),
 												arrowDirection: e.target.value as ArrowDirectionKind,
 											},
 										});
@@ -659,7 +659,7 @@ function SelectionPane({ tl, onClose }: { tl: TimelineApi; onClose: () => void }
 								ts("annotation.arrowColor"),
 								<ColorField
 									label={ts("annotation.arrowColor")}
-									value={region.figureData?.color ?? "#27E0C1"}
+									value={region.figureData?.color ?? "#7366FF"}
 									onChange={(next) =>
 										liveUpdate(region.id, {
 											figureData: {
@@ -681,7 +681,7 @@ function SelectionPane({ tl, onClose }: { tl: TimelineApi; onClose: () => void }
 								onChange={(next) =>
 									tl.updateAnnotationLive(region.id, {
 										figureData: {
-											...(region.figureData ?? { arrowDirection: "right", color: "#27E0C1" }),
+											...(region.figureData ?? { arrowDirection: "right", color: "#7366FF" }),
 											strokeWidth: next,
 										},
 									})

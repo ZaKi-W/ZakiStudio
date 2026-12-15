@@ -149,20 +149,20 @@ export function Pane({ title, icon, helpText, children }: PaneProps) {
 // in the picker and gets serialized to legacyEditor on save.
 const GRAD_PRESETS: readonly string[] = [
 	"linear-gradient(135deg, #eaebed, #bcc0c6)",
-	"linear-gradient(135deg, #27e0c1, #eaebed)",
+	"linear-gradient(135deg, #7366ff, #eaebed)",
 	"linear-gradient(135deg, #6b7280, #bcc0c6)",
-	"linear-gradient(135deg, #eaebed, #27e0c1)",
+	"linear-gradient(135deg, #eaebed, #7366ff)",
 	"linear-gradient(135deg, #16171d, #6b7280)",
 	"linear-gradient(135deg, #bcc0c6, #16171d)",
-	"linear-gradient(135deg, #27e0c1, #6b7280)",
-	"linear-gradient(135deg, #eaebed, #27e0c1)",
+	"linear-gradient(135deg, #7366ff, #6b7280)",
+	"linear-gradient(135deg, #eaebed, #7366ff)",
 	"linear-gradient(135deg, #6b7280, #16171d)",
-	"linear-gradient(135deg, #bcc0c6, #27e0c1)",
+	"linear-gradient(135deg, #bcc0c6, #7366ff)",
 	"linear-gradient(135deg, #16171d, #6b7280)",
 	"linear-gradient(135deg, #eaebed, #bcc0c6)",
-	"linear-gradient(135deg, #27e0c1, #bcc0c6)",
+	"linear-gradient(135deg, #7366ff, #bcc0c6)",
 	"linear-gradient(135deg, #eaebed, #16171d)",
-	"linear-gradient(135deg, #6b7280, #27e0c1)",
+	"linear-gradient(135deg, #6b7280, #7366ff)",
 	"linear-gradient(135deg, #bcc0c6, #eaebed)",
 ];
 
@@ -172,9 +172,9 @@ const COLOR_PALETTE: readonly string[] = [
 	"#bcc0c6",
 	"#eaebed",
 	"#ffffff",
-	"#27e0c1",
-	"#17bfa5",
-	"#8af7e3",
+	"#7366ff",
+	"#5e50f0",
+	"#9388ff",
 	"#ffb454",
 	"#ef4444",
 	"#3b82f6",
@@ -1239,7 +1239,7 @@ const TranscriptClipBlock = memo(function TranscriptClipBlock({
 										background: removed
 											? "rgba(239, 68, 68, 0.08)"
 											: isSelected
-												? "rgba(39, 224, 193, 0.07)"
+												? "rgba(115, 102, 255, 0.07)"
 												: "rgba(255, 255, 255, 0.02)",
 										cursor: "pointer",
 										transition: "border-color 0.15s ease, background 0.15s ease",
@@ -1338,7 +1338,7 @@ const TranscriptClipBlock = memo(function TranscriptClipBlock({
 									background: group.allRemoved
 										? "rgba(239, 68, 68, 0.06)"
 										: isCardHighlighted
-											? "rgba(39, 224, 193, 0.08)"
+											? "rgba(115, 102, 255, 0.08)"
 											: "var(--surface-1)",
 									opacity: group.allRemoved ? 0.72 : 1,
 									cursor: isEditing ? "default" : "pointer",
@@ -1612,7 +1612,7 @@ const TranscriptWord = memo(function TranscriptWord({
 				opacity: removed ? 0.85 : 1,
 				borderRadius: 4,
 				padding: isCue ? "1px 2px" : 0,
-				background: isCue ? "rgba(39, 224, 193, 0.14)" : "transparent",
+				background: isCue ? "rgba(115, 102, 255, 0.14)" : "transparent",
 			}}
 			onMouseEnter={() => setHover(true)}
 			onMouseLeave={() => setHover(false)}

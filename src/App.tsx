@@ -150,7 +150,7 @@ export default function App() {
 							fallback={
 								<div className="flex flex-col items-center justify-center gap-3 h-screen bg-black">
 									<svg
-										className="animate-spin text-[#27E0C1]"
+										className="animate-spin text-[#7366FF]"
 										xmlns="http://www.w3.org/2000/svg"
 										fill="none"
 										viewBox="0 0 24 24"

@@ -72,7 +72,7 @@
 }
 
 .controlButton[aria-pressed="true"] {
-	color: #27e0c1;
+	color: #7366ff;
 }
 
 .root:hover .hideButton,
