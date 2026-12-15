@@ -151,6 +151,9 @@ function createShimElectronAPI() {
 		// browser-shim test fails at boot, not just the chat ones. Nothing streams
 		// in shim mode; the unsubscribe is what the effect's cleanup returns.
 		onAiEditionChatEvent: () => () => undefined,
+		// Same reason as the chat stub above: the portrait pane subscribes on mount, so a
+		// missing stub would take the whole editor tree down in browser-shim tests.
+		onMatteProgress: () => () => undefined,
 		invokeNativeBridge: (req: { domain: string; action: string; payload?: unknown }) => {
 			console.info("[browser-shim] invokeNativeBridge", req.domain, req.action, req.payload);
 			return Promise.resolve({
@@ -611,6 +614,21 @@ function createShimBridgeClient() {
 					segments: {},
 					error: "Caption translation needs the desktop app's AI provider.",
 				}),
+		},
+		matte: {
+			// Browser mode has no native inference engine. The portrait pane shows
+			// these as a disabled state rather than pretending a matte can be made.
+			getCapabilities: () =>
+				Promise.resolve({
+					engine: null,
+					available: false,
+					reason: "人像抠图需要桌面版的原生推理引擎",
+					modelReady: false,
+				}),
+			probe: () => Promise.resolve({ matteKey: null, mattePath: null, cached: false }),
+			generate: () => Promise.reject(new Error("人像抠图需要桌面版应用")),
+			cancel: () => Promise.resolve({ cancelled: false }),
+			ensureModel: () => Promise.reject(new Error("人像抠图需要桌面版应用")),
 		},
 		project: {
 			getCurrentContext: () =>

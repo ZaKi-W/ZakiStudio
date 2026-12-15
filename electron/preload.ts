@@ -15,7 +15,7 @@ import type { NativeMacRecordingRequest } from "../src/lib/nativeMacRecording";
 import type { NativeWindowsRecordingRequest } from "../src/lib/nativeWindowsRecording";
 import type { RecordingSession, StoreRecordedSessionInput } from "../src/lib/recordingSession";
 import type { ShortcutBinding } from "../src/lib/shortcuts";
-import type { AiEditionChatEvent } from "../src/native/contracts";
+import type { AiEditionChatEvent, MatteProgressEvent } from "../src/native/contracts";
 import { NATIVE_BRIDGE_CHANNEL, type NativeBridgeRequest } from "../src/native/contracts";
 import type { RecordingPrefs } from "./ipc/handlers";
 import type {
@@ -159,8 +159,8 @@ contextBridge.exposeInMainWorld("electronAPI", {
 	openSourceSelector: (preferredSourceKind?: "screen" | "window") => {
 		return ipcRenderer.invoke("open-source-selector", preferredSourceKind);
 	},
-	openNotes: () => {
-		return ipcRenderer.invoke("open-notes");
+	openNotes: (options?: { cameraOnly?: boolean }) => {
+		return ipcRenderer.invoke("open-notes", options);
 	},
 	selectSource: (source: ProcessedDesktopSource) => {
 		return ipcRenderer.invoke("select-source", source);
@@ -197,6 +197,9 @@ contextBridge.exposeInMainWorld("electronAPI", {
 	requestCameraAccess: () => {
 		return ipcRenderer.invoke("request-camera-access");
 	},
+	openCameraSettings: () => {
+		return ipcRenderer.invoke("open-camera-settings");
+	},
 	requestScreenAccess: () => {
 		return ipcRenderer.invoke("request-screen-access");
 	},
@@ -209,8 +212,8 @@ contextBridge.exposeInMainWorld("electronAPI", {
 	storeRecordedSession: (payload: StoreRecordedSessionInput) => {
 		return ipcRenderer.invoke("store-recorded-session", payload);
 	},
-	openRecordingStream: (fileName: string) => {
-		return ipcRenderer.invoke("open-recording-stream", fileName);
+	openRecordingStream: (fileName: string, source?: "camera-only") => {
+		return ipcRenderer.invoke("open-recording-stream", fileName, source);
 	},
 	appendRecordingChunk: (fileName: string, chunk: ArrayBuffer) => {
 		return ipcRenderer.invoke("append-recording-chunk", fileName, chunk);
@@ -226,8 +229,15 @@ contextBridge.exposeInMainWorld("electronAPI", {
 		recording: boolean,
 		recordingId?: number,
 		cursorCaptureMode?: import("../src/lib/recordingSession").CursorCaptureMode,
+		recordingMode?: import("../src/lib/recordingSession").RecordingMode,
 	) => {
-		return ipcRenderer.invoke("set-recording-state", recording, recordingId, cursorCaptureMode);
+		return ipcRenderer.invoke(
+			"set-recording-state",
+			recording,
+			recordingId,
+			cursorCaptureMode,
+			recordingMode,
+		);
 	},
 	isNativeWindowsCaptureAvailable: () => {
 		return ipcRenderer.invoke("is-native-windows-capture-available");
@@ -453,6 +463,11 @@ contextBridge.exposeInMainWorld("electronAPI", {
 		const listener = (_e: unknown, payload: AiEditionChatEvent) => callback(payload);
 		ipcRenderer.on("ai-edition.chat-event", listener);
 		return () => ipcRenderer.removeListener("ai-edition.chat-event", listener);
+	},
+	onMatteProgress: (callback: (event: MatteProgressEvent) => void) => {
+		const listener = (_e: unknown, payload: MatteProgressEvent) => callback(payload);
+		ipcRenderer.on("matte.progress", listener);
+		return () => ipcRenderer.removeListener("matte.progress", listener);
 	},
 	stt: {
 		transcribe: (request: SttTranscribeRequest): Promise<SttTranscribeResponse> => {

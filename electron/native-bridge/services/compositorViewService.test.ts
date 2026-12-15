@@ -364,4 +364,18 @@ describe("resolveSceneAssetPaths", () => {
 
 		expect(out.background.path).toBe("/wallpapers/absent.jpg");
 	});
+
+	it("resolves portrait.virtualBackground image paths against the unpacked resources dir", () => {
+		const out = resolved({
+			portrait: {
+				mode: "virtual",
+				virtualBackground: { kind: "image", path: "/wallpapers/wallpaper1.jpg" },
+			},
+		});
+
+		expect(out.portrait.virtualBackground.path).toBe(
+			path.join(resources, "wallpapers", "wallpaper1.jpg"),
+		);
+		expect(fs.existsSync(out.portrait.virtualBackground.path)).toBe(true);
+	});
 });

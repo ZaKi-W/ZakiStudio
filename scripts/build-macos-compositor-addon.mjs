@@ -32,6 +32,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(__dirname, "..");
 const CRATES_DIR = path.join(ROOT, "crates");
 const BUILD_OUT_DIR = path.join(ROOT, "electron", "native", "compositor-view", "build");
+const MATTE_HELPER_NAME = "openscreen-vision-matte-helper";
 
 /** Where crates/compositor/build.rs looks for the macOS ffmpeg tree when MAC_FFMPEG_DIR is unset. */
 const VENDORED_FFMPEG_DIR = path.join(
@@ -97,6 +98,15 @@ if (!fs.existsSync(cargo)) {
 await run(cargo, ["build", "-p", "compositor-view-napi", "--release"], {
 	env: { ...process.env, MAC_FFMPEG_DIR: macFfmpegDir },
 });
+// The matte helper lives in the same crate (it reuses the ffmpeg bindings) and ships
+// from the same directory, so it is built here rather than by a script of its own.
+await run(
+	cargo,
+	["build", "-p", "openscreen-compositor", "--bin", MATTE_HELPER_NAME, "--release"],
+	{
+		env: { ...process.env, MAC_FFMPEG_DIR: macFfmpegDir },
+	},
+);
 
 // cdylib on macOS is a .dylib; node's require() wants the .node extension but does not
 // care what is inside — it dlopens it and calls the napi entry point either way.
@@ -234,6 +244,46 @@ function vendorFfmpegDylibs(nodePath, ffmpegDir) {
 }
 
 /**
+ * Points an EXECUTABLE at the ffmpeg dylibs already vendored next to it.
+ *
+ * `vendorFfmpegDylibs` cannot be reused here: it copies the dylibs (already done by
+ * the addon call, into the same directory) and finishes by setting LC_ID_DYLIB, which
+ * only exists on a dylib. This does the executable half of that job — rewrite its own
+ * references to `@rpath`, give it `@loader_path` as an rpath, re-sign — and asserts the
+ * same invariant, because a helper that still points at the build machine is a helper
+ * that dies on the user's machine with a dyld error.
+ */
+function pointExecutableAtVendoredDylibs(binaryPath) {
+	const deps = execFileSync("otool", ["-L", binaryPath], { encoding: "utf8" })
+		.split("\n")
+		.map((line) => line.trim().split(" ")[0])
+		.filter((p) => p.startsWith("/") && /\/lib(av|sw)\w+\.\d+\.dylib$/.test(p));
+	for (const dep of deps) {
+		execFileSync("install_name_tool", ["-change", dep, `@rpath/${path.basename(dep)}`, binaryPath]);
+	}
+	execFileSync("install_name_tool", ["-add_rpath", "@loader_path", binaryPath]);
+	// install_name_tool invalidates the signature; macOS kills a process that faults a
+	// page of a binary whose signature no longer matches.
+	execFileSync("codesign", ["--force", "--sign", "-", binaryPath]);
+
+	const remaining = execFileSync("otool", ["-L", binaryPath], { encoding: "utf8" })
+		.split("\n")
+		// `otool -L` echoes the inspected file's own path as the first line. On a dylib
+		// that is the id it declares; on an EXECUTABLE it is just the path being
+		// inspected, and counting it as a dependency would fail every build with a
+		// reference to the checkout. Same reason `absolutePaths` above slices.
+		.slice(1)
+		.map((line) => line.trim().split(" ")[0])
+		.filter((p) => p.startsWith("/") && !p.startsWith("/usr/lib/") && !p.startsWith("/System/"));
+	if (remaining.length > 0) {
+		throw new Error(
+			`${path.basename(binaryPath)} still references build-machine paths: ${remaining.join(", ")}`,
+		);
+	}
+	console.log(`Rewrote ${deps.length} ffmpeg references in ${path.basename(binaryPath)} to @rpath`);
+}
+
+/**
  * Refuses to package a GPL ffmpeg. `--enable-gpl` pulls x264/x265 in and relicenses this
  * MIT app; a Homebrew ffmpeg is exactly that and is an easy thing to point MAC_FFMPEG_DIR
  * at by accident. Same check `fetch-ffmpeg.mjs` runs on the Windows build.
@@ -271,9 +321,23 @@ installAtomically(builtDylib, archDest);
 // is the one that gets its dylibs and its @rpath.
 vendorFfmpegDylibs(archDest, macFfmpegDir);
 
+// The matte helper ships from the same arch-tagged directory as the addon, which is
+// where `electron/matte/appleVision.ts` probes for it and where the mac
+// `extraResources` filter `darwin-*/*` picks it up.
+const builtHelper = path.join(CRATES_DIR, "target", "release", MATTE_HELPER_NAME);
+if (!fs.existsSync(builtHelper)) {
+	throw new Error(`Matte helper build completed but ${builtHelper} was not found.`);
+}
+const helperDest = path.join(archBinDir, MATTE_HELPER_NAME);
+installAtomically(builtHelper, helperDest);
+fs.chmodSync(helperDest, 0o755);
+// After the addon's vendor pass, so the dylibs it needs are already in place.
+pointExecutableAtVendoredDylibs(helperDest);
+
 console.log(`Built  ${builtDylib}`);
 console.log(`Copied ${dest}`);
 console.log(`Copied ${archDest}`);
+console.log(`Copied ${helperDest}`);
 console.log(
 	`\nThe shipped copy (${archDest}) carries its own LGPL ffmpeg dylibs and resolves them\n` +
 		"through @rpath/@loader_path, so the packaged app does not depend on this machine's\n" +

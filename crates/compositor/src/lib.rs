@@ -34,6 +34,12 @@ pub mod ffi;
 pub mod frame_geometry;
 pub mod gif_export;
 pub mod regions;
+// Matte helper: decode a camera file, segment the person, encode a grey-scale alpha
+// video. Lives in the lib (rather than in its own crate) so it can reuse this
+// crate's ffmpeg bindings, its shim, and its measured decode knowledge; the
+// `openscreen-vision-matte-helper` binary is a thin wrapper around
+// `matte::main_entry`.
+pub mod matte;
 // Multiplateforme à dessein : n'utilise que libavformat (liée sur les trois
 // cibles) et le shim C. Seul Linux l'appelle aujourd'hui, parce que c'est la
 // seule plateforme dont la capture passe par `MediaRecorder`, mais rien dedans

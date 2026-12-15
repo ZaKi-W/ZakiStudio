@@ -14,7 +14,11 @@ import {
 	type NativeWindowsRecordingRequest,
 	parseWindowHandleFromSourceId,
 } from "@/lib/nativeWindowsRecording";
-import type { CursorCaptureMode, RecordedVideoAssetInput } from "@/lib/recordingSession";
+import type {
+	CursorCaptureMode,
+	RecordedVideoAssetInput,
+	RecordingMode,
+} from "@/lib/recordingSession";
 import { requestCameraAccess } from "@/lib/requestCameraAccess";
 import { loadUserPreferences, saveUserPreferences } from "@/lib/userPreferences";
 import { type CameraPreviewPublisher, publishCameraPreview } from "./cameraPreviewPublisher";
@@ -50,6 +54,8 @@ const AUDIO_BITRATE_VOICE = 128_000;
 const AUDIO_BITRATE_SYSTEM = 192_000;
 
 const WEBCAM_TARGET_FRAME_RATE = 30;
+/** Camera-only asks for 60 fps but never rejects a device that only does 30. */
+const CAMERA_ONLY_TARGET_FRAME_RATE = 60;
 
 type UseScreenRecorderReturn = {
 	recording: boolean;
@@ -79,6 +85,9 @@ type UseScreenRecorderReturn = {
 	setWebcamEnabled: (enabled: boolean) => Promise<boolean>;
 	cursorCaptureMode: CursorCaptureMode;
 	setCursorCaptureMode: (mode: CursorCaptureMode) => void;
+	/** `"camera-only"` records the webcam as the main track (口播 / talking-head). */
+	recordingMode: RecordingMode;
+	setRecordingMode: (mode: RecordingMode) => void;
 	captureArea: CaptureAreaSelection | null;
 	setCaptureArea: (area: CaptureAreaSelection | null) => void;
 	softwareEncoderFallbackNoticeVisible: boolean;
@@ -172,6 +181,45 @@ export async function finalizeWebcamAsset(
 	}
 }
 
+/**
+ * Camera constraints for a camera-only take, best first. A webcam that refuses
+ * 1080p60 should still record rather than fail the take, so the list is walked
+ * in order until one is accepted.
+ */
+const CAMERA_ONLY_VIDEO_PREFERENCES: MediaTrackConstraints[] = [
+	{ width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 60 } },
+	{ width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } },
+	{ width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } },
+	// Last resort: no shape or rate at all, and no device pin — a camera that has
+	// just been unplugged falls back to whatever is still attached instead of
+	// failing outright.
+	{},
+];
+
+/**
+ * Acquire the camera for a camera-only (口播) take, degrading through
+ * {@link CAMERA_ONLY_VIDEO_PREFERENCES} rather than failing on the first
+ * constraint the device cannot meet.
+ *
+ * The requested device is pinned for every attempt but the last, so an explicit
+ * camera choice is honoured whenever it can be.
+ */
+export async function acquireCameraOnlyStream(deviceId?: string): Promise<MediaStream> {
+	let lastError: unknown;
+	for (const [index, video] of CAMERA_ONLY_VIDEO_PREFERENCES.entries()) {
+		const pinDevice = Boolean(deviceId) && index < CAMERA_ONLY_VIDEO_PREFERENCES.length - 1;
+		try {
+			return await navigator.mediaDevices.getUserMedia({
+				audio: false,
+				video: pinDevice ? { deviceId: { exact: deviceId }, ...video } : { ...video },
+			});
+		} catch (error) {
+			lastError = error;
+		}
+	}
+	throw lastError instanceof Error ? lastError : new Error("Failed to access the camera");
+}
+
 export function useScreenRecorder(): UseScreenRecorderReturn {
 	const t = useScopedT("editor");
 	const [recording, setRecording] = useState(false);
@@ -187,6 +235,7 @@ export function useScreenRecorder(): UseScreenRecorderReturn {
 	const [webcamEnabled, setWebcamEnabledState] = useState(false);
 	const [webcamAcquireVersion, setWebcamAcquireVersion] = useState(0);
 	const [cursorCaptureMode, setCursorCaptureMode] = useState<CursorCaptureMode>("editable-overlay");
+	const [recordingMode, setRecordingMode] = useState<RecordingMode>("screen");
 	const [captureArea, setCaptureArea] = useState<CaptureAreaSelection | null>(null);
 	const [softwareEncoderFallbackNoticeVisible, setSoftwareEncoderFallbackNoticeVisible] =
 		useState(false);
@@ -231,6 +280,20 @@ export function useScreenRecorder(): UseScreenRecorderReturn {
 	const cameraOverlayVisible = useRef(false);
 	const mixingContext = useRef<AudioContext | null>(null);
 	const recordingId = useRef<number>(0);
+	/**
+	 * Mode the take that is currently in flight was started under. Read at
+	 * finalize rather than captured, so a restart that re-enters `startRecording`
+	 * cannot finalize the previous run under the wrong mode.
+	 */
+	const activeRecordingMode = useRef<RecordingMode>("screen");
+	/**
+	 * The camera-only recorder's own stream. Deliberately not `stream.current`:
+	 * that one is torn down unconditionally, and when the take reuses the live
+	 * preview stream the preview owns the device and must survive a discarded
+	 * take.
+	 */
+	const cameraOnlyStream = useRef<MediaStream | null>(null);
+	const cameraOnlyOwnsStream = useRef(false);
 	const browserRecordingCursorMode = useRef<CursorCaptureMode>(cursorCaptureMode);
 	const accumulatedDurationMs = useRef(0);
 	const segmentStartedAt = useRef<number | null>(null);
@@ -314,6 +377,14 @@ export function useScreenRecorder(): UseScreenRecorderReturn {
 			});
 			mixingContext.current = null;
 		}
+		// Only a stream this take acquired itself is stopped here. A reused
+		// preview stream belongs to the camera preview effect, which keeps it
+		// alive across a restart so the self-view does not go black mid-session.
+		if (cameraOnlyStream.current && cameraOnlyOwnsStream.current) {
+			cameraOnlyStream.current.getTracks().forEach((track) => track.stop());
+		}
+		cameraOnlyStream.current = null;
+		cameraOnlyOwnsStream.current = false;
 	}, []);
 
 	const stopWebcamPreviewStream = useCallback(() => {
@@ -368,6 +439,15 @@ export function useScreenRecorder(): UseScreenRecorderReturn {
 
 		const acquire = async () => {
 			try {
+				// A camera-only take records this very stream, so it asks for the
+				// best rate the device will give (60 ideal, uncapped so a 30 fps
+				// webcam is not rejected). The PiP sidecar stays pinned to 30 fps:
+				// it is a small overlay, and capping it keeps a second encoder off
+				// the CPU during a screen recording.
+				const frameRate =
+					recordingMode === "camera-only"
+						? { ideal: CAMERA_ONLY_TARGET_FRAME_RATE }
+						: { ideal: WEBCAM_TARGET_FRAME_RATE, max: WEBCAM_TARGET_FRAME_RATE };
 				const stream = await navigator.mediaDevices.getUserMedia({
 					audio: false,
 					video: webcamDeviceId
@@ -375,12 +455,12 @@ export function useScreenRecorder(): UseScreenRecorderReturn {
 								deviceId: { exact: webcamDeviceId },
 								width: { ideal: 1920 },
 								height: { ideal: 1080 },
-								frameRate: { ideal: WEBCAM_TARGET_FRAME_RATE, max: WEBCAM_TARGET_FRAME_RATE },
+								frameRate,
 							}
 						: {
 								width: { ideal: 1920 },
 								height: { ideal: 1080 },
-								frameRate: { ideal: WEBCAM_TARGET_FRAME_RATE, max: WEBCAM_TARGET_FRAME_RATE },
+								frameRate,
 							},
 				});
 
@@ -406,9 +486,19 @@ export function useScreenRecorder(): UseScreenRecorderReturn {
 				webcamReady.current = true;
 
 				const platform = window.electronAPI.getPlatform();
-				const captureBackend = platform === "darwin" ? "native-mac" : "browser";
+				// Camera-only always previews through the renderer stream: the same
+				// stream the take is recorded from, so the preview can never fight
+				// the recording for an exclusive device claim and never shows a
+				// different picture than the one being saved.
+				const isCameraOnly = recordingMode === "camera-only";
+				const captureBackend = isCameraOnly
+					? "browser"
+					: platform === "darwin"
+						? "native-mac"
+						: "browser";
 				const overlayResult = await window.electronAPI.prepareCameraOverlay({
 					captureBackend,
+					mode: isCameraOnly ? "camera-only" : "pip",
 					deviceId: webcamDeviceId,
 					deviceName: webcamDeviceName,
 				});
@@ -418,7 +508,7 @@ export function useScreenRecorder(): UseScreenRecorderReturn {
 				}
 				if (overlayResult.shown) {
 					cameraOverlayVisible.current = true;
-					if (platform !== "darwin") {
+					if (captureBackend === "browser") {
 						cameraPreviewPublisher.current?.stop();
 						cameraPreviewPublisher.current = publishCameraPreview(stream);
 					}
@@ -458,7 +548,7 @@ export function useScreenRecorder(): UseScreenRecorderReturn {
 				webcamStream.current = null;
 			}
 		};
-	}, [webcamEnabled, webcamDeviceId, webcamDeviceName, webcamAcquireVersion, t]);
+	}, [webcamEnabled, webcamDeviceId, webcamDeviceName, webcamAcquireVersion, recordingMode, t]);
 
 	const finalizeRecording = useCallback(
 		(
@@ -491,7 +581,12 @@ export function useScreenRecorder(): UseScreenRecorderReturn {
 			setElapsedSeconds(0);
 			accumulatedDurationMs.current = 0;
 			segmentStartedAt.current = null;
-			window.electronAPI?.setRecordingState(false);
+			window.electronAPI?.setRecordingState(
+				false,
+				undefined,
+				undefined,
+				activeRecordingMode.current,
+			);
 
 			void (async () => {
 				// Each disk stream must end up either saved or explicitly discarded.
@@ -543,7 +638,12 @@ export function useScreenRecorder(): UseScreenRecorderReturn {
 								? { videoData: webcamVideoData, fileName: webcamFileName }
 								: undefined,
 						createdAt: activeRecordingId,
-						cursorCaptureMode: browserRecordingCursorMode.current,
+						// A camera-only take has no cursor and no screen to declare:
+						// the camera video IS the main track, so `cursorCaptureMode`
+						// stays undefined and the editor hides every cursor control.
+						...(activeRecordingMode.current === "camera-only"
+							? { recordingMode: "camera-only" as const }
+							: { cursorCaptureMode: browserRecordingCursorMode.current }),
 						durationMs: duration,
 					});
 
@@ -561,6 +661,11 @@ export function useScreenRecorder(): UseScreenRecorderReturn {
 					}
 
 					await window.electronAPI.switchToEditor();
+					// The take is saved and the editor is taking over, so the 口播
+					// stage has nothing left to preview.
+					if (activeRecordingMode.current === "camera-only") {
+						window.electronAPI?.hideCameraOverlay?.();
+					}
 				} catch (error) {
 					console.error("Error saving recording:", error);
 				} finally {
@@ -1060,6 +1165,7 @@ export function useScreenRecorder(): UseScreenRecorderReturn {
 		selectedSource: ProcessedDesktopSource,
 		countdownRunToken?: number,
 	) => {
+		let nativeWebcamRecorder: RecorderHandle | null = null;
 		try {
 			const platform = window.electronAPI.getPlatform();
 			if (platform !== "darwin") {
@@ -1091,7 +1197,6 @@ export function useScreenRecorder(): UseScreenRecorderReturn {
 			const displayId =
 				Number(selectedSource.display_id) || parseMacDisplayIdFromSourceId(selectedSource.id);
 			const windowId = parseMacWindowIdFromSourceId(selectedSource.id);
-			let nativeWebcamRecorder: RecorderHandle | null = null;
 			// createRecorderHandle() calls MediaRecorder.start() synchronously, so the
 			// webcam clip's first frame is captured right now -- before the native
 			// ScreenCaptureKit helper below has even been spawned. Stamp that instant
@@ -1214,6 +1319,7 @@ export function useScreenRecorder(): UseScreenRecorderReturn {
 				),
 			};
 			webcamRecorder.current = nativeWebcamRecorder;
+			nativeWebcamRecorder = null;
 			accumulatedDurationMs.current = 0;
 			segmentStartedAt.current = Date.now();
 			allowAutoFinalize.current = true;
@@ -1225,6 +1331,204 @@ export function useScreenRecorder(): UseScreenRecorderReturn {
 			window.electronAPI?.hideCameraOverlay?.();
 			console.error("Native macOS capture failed:", error);
 			throw error;
+		} finally {
+			// The sidecar starts before native capture. If capture fails or the run is
+			// cancelled before handoff, no session finalizer owns its stream or matte.
+			if (nativeWebcamRecorder) {
+				const pending = nativeWebcamRecorder;
+				if (pending.recorder.state !== "inactive") pending.recorder.stop();
+				void pending.recordedBlobPromise
+					.catch(() => undefined)
+					.then(() => pending.discard())
+					.catch(() => undefined);
+			}
+		}
+	};
+
+	/**
+	 * Camera-only (口播) recording.
+	 *
+	 * No native capture helper, no screen stream and no cursor telemetry: the
+	 * camera and the microphone are merged into one MediaStream and handed to a
+	 * single MediaRecorder, so picture and voice share one clock by construction
+	 * and there is no `webcamOffsetMs` to compensate for afterwards.
+	 */
+	const startCameraOnlyRecording = async (countdownRunToken?: number) => {
+		try {
+			if (!isCountdownRunActive(countdownRunToken)) {
+				teardownMedia();
+				return;
+			}
+
+			// Reuse the live preview stream when there is one: the take and the
+			// self-view then come from a single device session, so nothing can
+			// fight for an exclusive camera claim and the preview cannot disagree
+			// with what is being saved.
+			const previewStream = webcamStream.current;
+			const previewVideoTrack = previewStream?.getVideoTracks()[0];
+			const reusePreviewStream = Boolean(
+				previewVideoTrack && previewVideoTrack.readyState === "live",
+			);
+			const cameraCapture: Promise<MediaStream> = reusePreviewStream
+				? Promise.resolve(previewStream as MediaStream)
+				: acquireCameraOnlyStream(webcamDeviceId);
+
+			const micCapture: Promise<MediaStream | null> = microphoneEnabled
+				? (async () => {
+						try {
+							return await navigator.mediaDevices.getUserMedia({
+								audio: microphoneDeviceId
+									? {
+											deviceId: { exact: microphoneDeviceId },
+											echoCancellation: true,
+											noiseSuppression: true,
+											autoGainControl: true,
+										}
+									: {
+											echoCancellation: true,
+											noiseSuppression: true,
+											autoGainControl: true,
+										},
+								video: false,
+							});
+						} catch (audioError) {
+							console.warn("Failed to get microphone access:", audioError);
+							toast.error(t("recording.microphoneDenied"));
+							setMicrophoneEnabled(false);
+							return null;
+						}
+					})()
+				: Promise.resolve(null);
+
+			// Await both in-flight captures. If the camera rejects it would
+			// otherwise orphan a mic stream that resolved in parallel.
+			let cameraMediaStream: MediaStream;
+			try {
+				cameraMediaStream = await cameraCapture;
+			} catch (error) {
+				void micCapture
+					.then((micStream) => micStream?.getTracks().forEach((track) => track.stop()))
+					.catch(() => {
+						// Mic capture itself failed too; nothing left to stop.
+					});
+				throw error;
+			}
+			const micMediaStream = await micCapture;
+
+			// Assigned before the cancellation checks below so teardownMedia() can
+			// stop a freshly acquired mic if the countdown was cancelled mid-capture.
+			microphoneStream.current = micMediaStream;
+
+			if (!isCountdownRunActive(countdownRunToken)) {
+				teardownMedia();
+				return;
+			}
+
+			const videoTrack = cameraMediaStream.getVideoTracks()[0];
+			if (!videoTrack) {
+				throw new Error("Camera video track is not available.");
+			}
+
+			const merged = new MediaStream();
+			merged.addTrack(videoTrack);
+			const { context: mixingCtx, track: mixedTrack } = mixAudioTracks({
+				systemAudioTrack: null,
+				micAudioTrack: micMediaStream?.getAudioTracks()[0],
+			});
+			if (mixingCtx) {
+				mixingContext.current = mixingCtx;
+			}
+			if (mixedTrack) {
+				merged.addTrack(mixedTrack);
+			}
+
+			cameraOnlyStream.current = merged;
+			cameraOnlyOwnsStream.current = !reusePreviewStream;
+
+			if (!isCountdownRunActive(countdownRunToken)) {
+				teardownMedia();
+				return;
+			}
+
+			let {
+				width = DEFAULT_WIDTH,
+				height = DEFAULT_HEIGHT,
+				frameRate = TARGET_FRAME_RATE,
+			} = videoTrack.getSettings();
+			width = Math.floor(width / CODEC_ALIGNMENT) * CODEC_ALIGNMENT;
+			height = Math.floor(height / CODEC_ALIGNMENT) * CODEC_ALIGNMENT;
+
+			const videoBitsPerSecond = computeBitrate(width, height);
+			const mimeType = selectMimeType();
+			const activeRecordingId = Date.now();
+			recordingId.current = activeRecordingId;
+			activeRecordingMode.current = "camera-only";
+
+			console.log(
+				`Recording camera-only at ${width}x${height} @ ${frameRate ?? TARGET_FRAME_RATE}fps using ${mimeType} / ${Math.round(
+					videoBitsPerSecond / BITS_PER_MEGABIT,
+				)} Mbps`,
+			);
+
+			const activeRecorder = createRecorderHandle(
+				merged,
+				{
+					mimeType,
+					videoBitsPerSecond,
+					...(merged.getAudioTracks().length > 0
+						? { audioBitsPerSecond: AUDIO_BITRATE_VOICE }
+						: {}),
+				},
+				`${RECORDING_FILE_PREFIX}${activeRecordingId}${VIDEO_FILE_EXTENSION}`,
+				"camera-only",
+			);
+			// The camera video is the MAIN track, so it takes the screen recorder's
+			// slot. That is what lets pause / resume / restart / cancel / stop and
+			// the whole finalize path work unchanged.
+			screenRecorder.current = activeRecorder;
+			webcamRecorder.current = null;
+			activeRecorder.recorder.addEventListener(
+				"error",
+				() => {
+					setRecording(false);
+				},
+				{ once: true },
+			);
+
+			accumulatedDurationMs.current = 0;
+			segmentStartedAt.current = Date.now();
+			allowAutoFinalize.current = true;
+			setRecording(true);
+			setPaused(false);
+			setElapsedSeconds(0);
+			window.electronAPI?.setRecordingState(true, activeRecordingId, undefined, "camera-only");
+
+			activeRecorder.recorder.addEventListener(
+				"stop",
+				() => {
+					if (!allowAutoFinalize.current) {
+						return;
+					}
+					finalizeRecording(
+						activeRecorder,
+						null,
+						Math.max(0, getRecordingDurationMs()),
+						activeRecordingId,
+					);
+				},
+				{ once: true },
+			);
+		} catch (error) {
+			console.error("Failed to start the camera-only recording:", error);
+			toast.error(error instanceof Error ? error.message : "Failed to start the camera recording");
+			setRecording(false);
+			setPaused(false);
+			setElapsedSeconds(0);
+			accumulatedDurationMs.current = 0;
+			segmentStartedAt.current = null;
+			screenRecorder.current = null;
+			webcamRecorder.current = null;
+			teardownMedia();
 		}
 	};
 
@@ -1249,43 +1553,48 @@ export function useScreenRecorder(): UseScreenRecorderReturn {
 		const runId = countdownRunId.current + 1;
 		countdownRunId.current = runId;
 
-		let selectedSource: ProcessedDesktopSource | null = null;
-		try {
-			selectedSource = await window.electronAPI.getSelectedSource();
-		} catch (error) {
-			console.warn("Failed to read selected source before countdown:", error);
-		}
-
-		if (!isCountdownRunActive(runId)) {
-			return;
-		}
-
-		if (!selectedSource) {
-			if (countdownRunId.current === runId) {
-				setCountdownActive(false);
+		// Camera-only has no screen source to resolve and no cursor to preflight:
+		// the camera is the source, and nothing about this take reads the screen.
+		// Both gates below would otherwise stop a 口播 recording before it starts.
+		if (recordingMode !== "camera-only") {
+			let selectedSource: ProcessedDesktopSource | null = null;
+			try {
+				selectedSource = await window.electronAPI.getSelectedSource();
+			} catch (error) {
+				console.warn("Failed to read selected source before countdown:", error);
 			}
-			alert(t("recording.selectSource"));
-			return;
-		}
 
-		try {
-			const platform = window.electronAPI.getPlatform();
-			if (platform === "darwin" && cursorCaptureMode === "editable-overlay") {
-				const nativeCapture = await window.electronAPI.isNativeMacCaptureAvailable();
-				if (nativeCapture.available) {
-					// The main process shows a native dialog that deep-links to the
-					// Accessibility settings pane when access is missing, so we just stop
-					// here and let the user grant it and press record again.
-					const access = await window.electronAPI.requestNativeMacCursorAccess();
-					if (!access.granted) {
-						return;
-					}
+			if (!isCountdownRunActive(runId)) {
+				return;
+			}
+
+			if (!selectedSource) {
+				if (countdownRunId.current === runId) {
+					setCountdownActive(false);
 				}
-				// Ad-hoc/local packages use Chromium capture under the ScreenClub app identity.
-				// Do not let a separately signed cursor helper create a second preflight gate.
+				alert(t("recording.selectSource"));
+				return;
 			}
-		} catch (error) {
-			console.warn("Failed to preflight macOS cursor accessibility before countdown:", error);
+
+			try {
+				const platform = window.electronAPI.getPlatform();
+				if (platform === "darwin" && cursorCaptureMode === "editable-overlay") {
+					const nativeCapture = await window.electronAPI.isNativeMacCaptureAvailable();
+					if (nativeCapture.available) {
+						// The main process shows a native dialog that deep-links to the
+						// Accessibility settings pane when access is missing, so we just stop
+						// here and let the user grant it and press record again.
+						const access = await window.electronAPI.requestNativeMacCursorAccess();
+						if (!access.granted) {
+							return;
+						}
+					}
+					// Ad-hoc/local packages use Chromium capture under the ScreenClub app identity.
+					// Do not let a separately signed cursor helper create a second preflight gate.
+				}
+			} catch (error) {
+				console.warn("Failed to preflight macOS cursor accessibility before countdown:", error);
+			}
 		}
 
 		if (!isCountdownRunActive(runId)) {
@@ -1348,6 +1657,13 @@ export function useScreenRecorder(): UseScreenRecorderReturn {
 		try {
 			if (!isCountdownRunActive(countdownRunToken)) {
 				teardownMedia();
+				return;
+			}
+
+			// Camera-only never resolves a screen source and never reaches the
+			// native helpers: both would capture a screen this take does not want.
+			if (recordingMode === "camera-only") {
+				await startCameraOnlyRecording(countdownRunToken);
 				return;
 			}
 
@@ -1575,6 +1891,7 @@ export function useScreenRecorder(): UseScreenRecorderReturn {
 
 			recordingId.current = Date.now();
 			const activeRecordingId = recordingId.current;
+			activeRecordingMode.current = "screen";
 			screenRecorder.current = createRecorderHandle(
 				stream.current,
 				{
@@ -1608,7 +1925,12 @@ export function useScreenRecorder(): UseScreenRecorderReturn {
 			setRecording(true);
 			setPaused(false);
 			setElapsedSeconds(0);
-			window.electronAPI?.setRecordingState(true, recordingId.current, activeCursorCaptureMode);
+			window.electronAPI?.setRecordingState(
+				true,
+				recordingId.current,
+				activeCursorCaptureMode,
+				"screen",
+			);
 
 			const activeScreenRecorder = screenRecorder.current;
 			const activeWebcamRecorder = webcamRecorder.current;
@@ -1933,6 +2255,8 @@ export function useScreenRecorder(): UseScreenRecorderReturn {
 		setWebcamEnabled,
 		cursorCaptureMode,
 		setCursorCaptureMode,
+		recordingMode,
+		setRecordingMode,
 		captureArea,
 		setCaptureArea,
 		softwareEncoderFallbackNoticeVisible,

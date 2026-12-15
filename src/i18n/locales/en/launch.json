@@ -54,7 +54,9 @@
 		"unavailable": "Camera unavailable",
 		"camera": "Camera",
 		"cameraDevice": "Camera device",
-		"hidePreview": "Hide camera preview"
+		"hidePreview": "Hide camera preview",
+		"enableMirror": "Enable mirrored preview",
+		"disableMirror": "Disable mirrored preview"
 	},
 	"cursor": {
 		"useEditableCursor": "Use editable cursor",

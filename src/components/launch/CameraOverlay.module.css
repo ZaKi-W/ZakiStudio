@@ -24,8 +24,16 @@
 	width: 100%;
 	height: 100%;
 	object-fit: cover;
-	transform: scaleX(-1);
 	background: #17191c;
+}
+
+/*
+ * Self-view mirroring. Applied on the preview element only — the recorded file
+ * is written from the raw camera stream, so flipping here can never reverse
+ * text in the background of a saved 口播 take.
+ */
+.mirrored {
+	transform: scaleX(-1);
 }
 
 .fallback {
@@ -37,10 +45,17 @@
 	color: rgba(255, 255, 255, 0.48);
 }
 
-.hideButton {
+.controls {
 	position: absolute;
 	top: 10px;
 	right: 10px;
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.hideButton,
+.controlButton {
 	display: flex;
 	width: 30px;
 	height: 30px;
@@ -56,11 +71,18 @@
 	-webkit-app-region: no-drag;
 }
 
+.controlButton[aria-pressed="true"] {
+	color: #27e0c1;
+}
+
 .root:hover .hideButton,
-.hideButton:focus-visible {
+.root:hover .controlButton,
+.hideButton:focus-visible,
+.controlButton:focus-visible {
 	opacity: 1;
 }
 
-.hideButton:hover {
+.hideButton:hover,
+.controlButton:hover {
 	background: rgba(36, 38, 42, 0.94);
 }

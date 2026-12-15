@@ -19,6 +19,7 @@ import {
 import { AiEditionService } from "../native-bridge/services/aiEditionService";
 import { CompositorViewService } from "../native-bridge/services/compositorViewService";
 import { CursorService } from "../native-bridge/services/cursorService";
+import { MatteService } from "../native-bridge/services/matteService";
 import { ProjectService } from "../native-bridge/services/projectService";
 import { SystemService } from "../native-bridge/services/systemService";
 import { createNativeBridgeState } from "../native-bridge/store";
@@ -53,6 +54,11 @@ export interface NativeBridgeContext {
 	 */
 	getNativeWindowHandle?: (sender: import("electron").WebContents) => Buffer | null;
 	getAiEditionDocuments: () => DocumentService;
+	/**
+	 * Absolute `app.getPath("userData")`. Injected rather than read from `app` here
+	 * so the services that own on-disk caches stay testable without Electron.
+	 */
+	getUserDataDir: () => string;
 	getAiEditionLlmConfig: () => Promise<import("../ai-edition/llm-config-store").LlmConfigStore>;
 	runAiEditionChat: (
 		projectId: string,
@@ -222,6 +228,10 @@ export function registerNativeBridgeHandlers(context: NativeBridgeContext) {
 		getCursorCapabilities: () => cursorService.getCapabilities(),
 	});
 	const compositorViewService = new CompositorViewService();
+	const matteService = new MatteService({
+		userDataDir: context.getUserDataDir(),
+		platform: context.getPlatform(),
+	});
 	const aiEditionService = new AiEditionService({
 		documents: context.getAiEditionDocuments(),
 		// Passed uncalled on purpose — invoking it here would build the store (and
@@ -452,6 +462,47 @@ export function registerNativeBridgeHandlers(context: NativeBridgeContext) {
 								requestId,
 								"UNSUPPORTED_ACTION",
 								`Unsupported compositor action: ${action}`,
+							);
+					}
+				}
+
+				case "matte": {
+					const action = request.action as string;
+					switch (request.action) {
+						case "capabilities":
+							return createSuccessResponse(requestId, await matteService.capabilities());
+						case "probe":
+							return createSuccessResponse(
+								requestId,
+								await matteService.probe(request.payload.sourcePath),
+							);
+						case "generate": {
+							// Progress is pushed on the same webContents that asked for the job. A
+							// window closed mid-run must not take the generation down with it, so
+							// the send is guarded exactly like the export progress callback.
+							const sender = event.sender;
+							return createSuccessResponse(
+								requestId,
+								await matteService.generate(
+									request.payload.sourcePath,
+									request.payload.longEdgePx,
+									(progress) => {
+										if (!sender.isDestroyed()) {
+											sender.send("matte.progress", progress);
+										}
+									},
+								),
+							);
+						}
+						case "cancel":
+							return createSuccessResponse(requestId, matteService.cancel(request.payload.jobId));
+						case "ensureModel":
+							return createSuccessResponse(requestId, await matteService.ensureModel());
+						default:
+							return createErrorResponse(
+								requestId,
+								"UNSUPPORTED_ACTION",
+								`Unsupported matte action: ${action}`,
 							);
 					}
 				}

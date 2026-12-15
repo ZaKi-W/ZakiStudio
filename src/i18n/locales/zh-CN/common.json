@@ -57,6 +57,7 @@
 		"screen": "屏幕",
 		"area": "区域",
 		"virtual": "虚拟显示器",
-		"unknown": "屏幕录制"
+		"unknown": "屏幕录制",
+		"cameraOnly": "仅摄像头"
 	}
 }

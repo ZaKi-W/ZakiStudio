@@ -54,7 +54,9 @@
 		"unavailable": "Cámara no disponible",
 		"camera": "Cámara",
 		"cameraDevice": "Dispositivo de cámara",
-		"hidePreview": "Ocultar vista previa de la cámara"
+		"hidePreview": "Ocultar vista previa de la cámara",
+		"enableMirror": "Activar vista previa espejada",
+		"disableMirror": "Desactivar vista previa espejada"
 	},
 	"cursor": {
 		"useEditableCursor": "Usar cursor editable",

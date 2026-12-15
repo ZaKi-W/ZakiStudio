@@ -57,6 +57,7 @@
 		"screen": "Ekran",
 		"area": "Alan",
 		"virtual": "Sanal ekran",
-		"unknown": "Ekran kaydı"
+		"unknown": "Ekran kaydı",
+		"cameraOnly": "Yalnızca kamera"
 	}
 }

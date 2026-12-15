@@ -238,6 +238,63 @@ describe("axcut-schema v7", () => {
 		expect(asset.cameraTrack).toBeNull();
 	});
 
+	describe("cameraTrack matte fields", () => {
+		const parseTrack = (overrides: Record<string, unknown> = {}) =>
+			assetSchema.parse({
+				id: "asset_1",
+				kind: "video",
+				label: "x",
+				originalPath: "/x.mp4",
+				cameraTrack: { sourcePath: "/cam.mp4", ...overrides },
+			}).cameraTrack;
+
+		it("leaves every matte field absent on a track written before the feature", () => {
+			// Additive + optional, which is why `axcutSchemaVersion` stays at 7: an
+			// older build drops these keys on save rather than failing to parse.
+			const track = parseTrack();
+			expect(track?.mattePath).toBeUndefined();
+			expect(track?.matteKey).toBeUndefined();
+			expect(track?.matteEngine).toBeUndefined();
+			expect(track?.matteGeneratedAt).toBeUndefined();
+			// The pre-existing defaults must survive the addition untouched.
+			expect(track?.startMs).toBe(0);
+			expect(track?.offsetMs).toBe(0);
+			expect(track?.visible).toBe(true);
+		});
+
+		it("round-trips a fully populated matte", () => {
+			const track = parseTrack({
+				mattePath: "/userData/matte-cache/abc123.mp4",
+				matteKey: "abc123",
+				matteEngine: "apple-vision",
+				matteGeneratedAt: "2026-12-10T08:00:00.000Z",
+			});
+			expect(track?.mattePath).toBe("/userData/matte-cache/abc123.mp4");
+			expect(track?.matteKey).toBe("abc123");
+			expect(track?.matteEngine).toBe("apple-vision");
+			expect(track?.matteGeneratedAt).toBe("2026-12-10T08:00:00.000Z");
+		});
+
+		it("accepts the Windows engine tag", () => {
+			expect(parseTrack({ matteEngine: "onnx-rvm" })?.matteEngine).toBe("onnx-rvm");
+		});
+
+		it("rejects an unknown engine rather than persisting a lie", () => {
+			// A matte whose provenance we cannot name is worse than no matte: the
+			// cache key can no longer be validated against it.
+			expect(() => parseTrack({ matteEngine: "rembg" })).toThrow();
+		});
+
+		it("rejects an empty mattePath or matteKey", () => {
+			expect(() => parseTrack({ mattePath: "" })).toThrow();
+			expect(() => parseTrack({ matteKey: "" })).toThrow();
+		});
+
+		it("rejects a matteGeneratedAt that is not an ISO datetime", () => {
+			expect(() => parseTrack({ matteGeneratedAt: "yesterday" })).toThrow();
+		});
+	});
+
 	describe("v3 -> v4 cameraTrack migration", () => {
 		function v3Doc(overrides: Record<string, unknown> = {}) {
 			return {

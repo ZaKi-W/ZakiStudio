@@ -54,7 +54,9 @@
 		"unavailable": "Fotocamera non disponibile",
 		"camera": "Fotocamera",
 		"cameraDevice": "Dispositivo fotocamera",
-		"hidePreview": "Nascondi anteprima fotocamera"
+		"hidePreview": "Nascondi anteprima fotocamera",
+		"enableMirror": "Abilita anteprima specchiata",
+		"disableMirror": "Disabilita anteprima specchiata"
 	},
 	"cursor": {
 		"useEditableCursor": "Usa cursore modificabile",

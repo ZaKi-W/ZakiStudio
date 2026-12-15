@@ -11,6 +11,7 @@ import type { ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { I18nProvider } from "@/contexts/I18nContext";
 import { LOCALE_STORAGE_KEY } from "@/i18n/config";
+import { PortraitPane } from "./PortraitPane";
 import {
 	BackgroundPane,
 	CursorPane,
@@ -69,6 +70,13 @@ describe("right-rail panes are localized", () => {
 		expect(screen.getByRole("heading", { name: "Curseur" })).toBeInTheDocument();
 		expect(screen.getByText("Afficher le curseur")).toBeInTheDocument();
 		expect(screen.getByText("Style du curseur")).toBeInTheDocument();
+	});
+
+	it("renders the portrait pane in Chinese", () => {
+		renderIn("zh-CN", <PortraitPane />);
+		expect(screen.getByRole("heading", { name: "人像抠图" })).toBeInTheDocument();
+		expect(screen.getByText("背景模式")).toBeInTheDocument();
+		expect(screen.getByText("透明去背")).toBeInTheDocument();
 	});
 
 	it("falls back to English when the locale is English", () => {

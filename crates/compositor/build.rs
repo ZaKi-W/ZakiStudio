@@ -114,6 +114,12 @@ fn main() {
         .allowlist_type("AV.*")
         .allowlist_type("SwrContext")
         .allowlist_type("SwsContext")
+        // `SwsFlags` is an ENUM in swscale.h, not a set of `#define`s, so the
+        // `allowlist_var("SWS_.*")` above does not reach it. Without this the scaler
+        // flags would have to be hardcoded — the same mistake `AVERROR_EAGAIN` made
+        // (see `src/ffi.rs`), where a plausible-looking constant was wrong on macOS
+        // and the failure surfaced as "no frame is ever decoded".
+        .allowlist_type("SwsFlags")
         .allowlist_var("SWS_.*")
         .allowlist_var("AV_.*")
         .allowlist_var("AVERROR.*")

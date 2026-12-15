@@ -57,6 +57,7 @@
 		"screen": "화면",
 		"area": "영역",
 		"virtual": "가상 디스플레이",
-		"unknown": "화면 녹화"
+		"unknown": "화면 녹화",
+		"cameraOnly": "카메라 전용"
 	}
 }

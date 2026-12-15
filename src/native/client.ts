@@ -16,6 +16,11 @@ import {
 	type CursorCapabilities,
 	type CursorRecordingData,
 	type CursorTelemetryPoint,
+	type MatteCancelResult,
+	type MatteCapabilities,
+	type MatteGenerateResult,
+	type MatteModelStatus,
+	type MatteProbeResult,
 	NATIVE_BRIDGE_CHANNEL,
 	type NativeBridgeRequest,
 	type NativeBridgeResponse,
@@ -149,6 +154,36 @@ export const nativeBridgeClient = {
 				domain: "cursor",
 				action: "getTelemetry",
 				payload: videoPath ? { videoPath } : {},
+			}),
+	},
+	matte: {
+		getCapabilities: () =>
+			requireNativeBridgeData<MatteCapabilities>({
+				domain: "matte",
+				action: "capabilities",
+			}),
+		probe: (sourcePath: string) =>
+			requireNativeBridgeData<MatteProbeResult>({
+				domain: "matte",
+				action: "probe",
+				payload: { sourcePath },
+			}),
+		generate: (sourcePath: string, longEdgePx?: number) =>
+			requireNativeBridgeData<MatteGenerateResult>({
+				domain: "matte",
+				action: "generate",
+				payload: longEdgePx === undefined ? { sourcePath } : { sourcePath, longEdgePx },
+			}),
+		cancel: (jobId: string) =>
+			requireNativeBridgeData<MatteCancelResult>({
+				domain: "matte",
+				action: "cancel",
+				payload: { jobId },
+			}),
+		ensureModel: () =>
+			requireNativeBridgeData<MatteModelStatus>({
+				domain: "matte",
+				action: "ensureModel",
 			}),
 	},
 	aiEdition: {

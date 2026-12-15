@@ -57,6 +57,7 @@
 		"screen": "Tela",
 		"area": "Área",
 		"virtual": "Tela virtual",
-		"unknown": "Gravação de tela"
+		"unknown": "Gravação de tela",
+		"cameraOnly": "Somente câmera"
 	}
 }

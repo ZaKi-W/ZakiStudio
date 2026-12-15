@@ -54,7 +54,9 @@
 		"unavailable": "Kamera kullanılamıyor",
 		"camera": "Kamera",
 		"cameraDevice": "Kamera cihazı",
-		"hidePreview": "Kamera önizlemesini gizle"
+		"hidePreview": "Kamera önizlemesini gizle",
+		"enableMirror": "Aynalı önizlemeyi etkinleştir",
+		"disableMirror": "Aynalı önizlemeyi devre dışı bırak"
 	},
 	"cursor": {
 		"useEditableCursor": "Düzenlenebilir imleci kullan",

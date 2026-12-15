@@ -42,8 +42,26 @@ describe("createRecorderHandle", () => {
 	});
 
 	afterEach(() => {
+		vi.restoreAllMocks();
 		vi.unstubAllGlobals();
 		window.electronAPI = undefined as unknown as ElectronAPI;
+	});
+
+	it("closes a pending camera stream when the recorder fails to start", async () => {
+		const closeRecordingStream = vi.fn(async () => ({ success: true }));
+		stubElectronAPI({
+			openRecordingStream: vi.fn(async () => ({ success: true })),
+			appendRecordingChunk: vi.fn(async () => ({ success: true })),
+			closeRecordingStream,
+		});
+		vi.spyOn(FakeMediaRecorder.prototype, "start").mockImplementation(() => {
+			throw new Error("camera unavailable");
+		});
+		expect(() => createRecorderHandle({} as MediaStream, {}, "rec.webm", "camera-only")).toThrow(
+			"camera unavailable",
+		);
+		await tick();
+		expect(closeRecordingStream).toHaveBeenCalledWith("rec.webm");
 	});
 
 	it("streams chunks to disk in arrival order and resolves an empty blob", async () => {

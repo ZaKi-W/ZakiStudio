@@ -21,6 +21,7 @@ import { toAspectRatioToken } from "../../../utils/aspectRatioUtils";
 // transitive value-imports (region-ventilation, virtual-preview) import from this
 // module TYPE-ONLY, so requiring them here never re-enters schema at runtime.
 import { createId } from "../document/ids";
+import { MATTE_ENGINES } from "../portrait/config";
 import { anchorRegionsWithDerivedMs } from "../timeline/timelineMap";
 
 //   4. v5 — modifiers (zoom / annotation / speed / cameraFullscreen) become
@@ -114,12 +115,30 @@ export const assetAudioSchema = z.object({
 // Lives on the asset (not the document) since P4 (per-asset media links) —
 // a project can hold multiple assets, each recorded with its own camera (or
 // none). See technical-documentation/architecture/document-model.md.
+// ponytail: the matte fields below are ADDITIVE and optional, so `axcutSchemaVersion`
+// stays at 7 — an older build simply drops the keys on save, exactly like
+// `assetSchema.transcriptionFailure`. A bump would force a migration for a field that
+// is absent on every document written before this feature.
+//
+// `mattePath` is the GENERATED grey-scale alpha video, produced lazily in the editor
+// (never during recording) by the platform matte engine and cached under the userData
+// matte cache. It is per-asset for the same reason `sourcePath` is: the matte is
+// derived from ONE camera file, and a project can hold several.
+//
+// `matteKey` is what makes reuse safe. A path alone would happily serve a stale matte
+// after the camera file was re-recorded or the engine changed; the key encodes the
+// source identity plus the engine/model/parameter set, so a mismatch is detectable
+// without re-deriving anything. See `electron/matte/cacheKey.ts`.
 export const cameraTrackSchema = z
 	.object({
 		sourcePath: z.string().min(1),
 		startMs: z.number().nonnegative().default(0),
 		offsetMs: z.number().int().default(0),
 		visible: z.boolean().default(true),
+		mattePath: z.string().min(1).optional(),
+		matteKey: z.string().min(1).optional(),
+		matteEngine: z.enum(MATTE_ENGINES).optional(),
+		matteGeneratedAt: isoDateSchema.optional(),
 	})
 	.nullable()
 	.default(null);
@@ -153,6 +172,16 @@ export const assetSchema = z.object({
 	// no schema-version bump (an older build simply drops the key on save).
 	transcriptionFailure: assetTranscriptionFailureSchema.nullish(),
 	cameraTrack: cameraTrackSchema,
+	// Camera-only recordings use the main video, without a second webcam slot.
+	mainMatte: z
+		.object({
+			sourcePath: z.string().min(1),
+			mattePath: z.string().min(1),
+			matteKey: z.string().min(1),
+			matteEngine: z.enum(MATTE_ENGINES),
+			matteGeneratedAt: isoDateSchema,
+		})
+		.optional(),
 });
 
 // A crop is a sub-rectangle of the source video, expressed as fractions
@@ -828,6 +857,14 @@ export type AxcutTimelineOperation = z.infer<typeof timelineOperationSchema>;
 export type AxcutAnnotationRegion = z.infer<typeof annotationRegionSchema>;
 export type AxcutZoomRegion = z.infer<typeof zoomRegionSchema>;
 export type AxcutCameraTrack = z.infer<typeof cameraTrackSchema>;
+/**
+ * Which platform engine produced a camera track's matte.
+ *
+ * Re-exported from the pure portrait module rather than re-derived from the zod
+ * enum, so the schema, the IPC contract and the main-process cache key cannot
+ * drift into three different unions.
+ */
+export type { MatteEngineId as AxcutMatteEngine } from "../portrait/config";
 export type AxcutLegacyEditor = z.infer<typeof legacyEditorSchema>;
 export type AxcutDocument = z.infer<typeof documentSchema>;
 export type AxcutDocumentInput = z.input<typeof documentSchema>;

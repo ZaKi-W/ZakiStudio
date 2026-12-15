@@ -201,21 +201,51 @@ pub(crate) unsafe fn walk_timeline_frames(
     let cursor_smoothing = scene.as_ref().map(|s| s.cursor.smoothing).unwrap_or(0.0);
     let mut cursor_tracks: HashMap<String, CursorTrack> = HashMap::new();
     let mut cursor_active_path: Option<String> = None;
+    let portrait_needs_matte = scene
+        .as_ref()
+        .and_then(|s| s.portrait.as_ref())
+        .is_some_and(|p| p.needs_matte());
+    let mut matte_decs: HashMap<String, Decoder> = HashMap::new();
 
     let mut frames: u64 = 0;
 
     for (clip_index, clip) in clips.iter().enumerate() {
         let has_real_webcam = webcam_is_real(&clip.webcam, &clip.screen);
         comp.set_has_webcam(has_real_webcam);
+        comp.set_matte_frame(std::ptr::null());
         if !screen_decs.contains_key(&clip.screen) {
             screen_decs.insert(clip.screen.clone(), Decoder::open(&clip.screen, gpu)?);
         }
         if has_real_webcam && !webcam_decs.contains_key(&clip.webcam) {
             webcam_decs.insert(clip.webcam.clone(), Decoder::open(&clip.webcam, gpu)?);
         }
+        let has_matte_path = portrait_needs_matte && !clip.matte.is_empty();
+        let matte_offset_sec = if has_real_webcam {
+            clip.webcam_offset_sec
+        } else {
+            0.0
+        };
+        if has_matte_path && !matte_decs.contains_key(&clip.matte) {
+            match Decoder::open(&clip.matte, gpu) {
+                Ok(dec) => {
+                    matte_decs.insert(clip.matte.clone(), dec);
+                }
+                Err(e) => {
+                    eprintln!(
+                        "[pipeline] warning: clip #{}: impossible d'ouvrir la piste matte \"{}\": {e:#}",
+                        clip_index, clip.matte
+                    );
+                }
+            }
+        }
         let sdec = screen_decs.get_mut(&clip.screen).unwrap();
         let mut wdec = if has_real_webcam {
             webcam_decs.get_mut(&clip.webcam)
+        } else {
+            None
+        };
+        let mut mdec = if has_matte_path {
+            matte_decs.get_mut(&clip.matte)
         } else {
             None
         };
@@ -292,6 +322,21 @@ pub(crate) unsafe fn walk_timeline_frames(
                 continue;
             }
         }
+        if let Some(ref mut md) = mdec {
+            match md.seek_to((clip.source_start_sec - matte_offset_sec).max(0.0)) {
+                Ok(ptr) if !ptr.is_null() => {}
+                Ok(_) => {
+                    mdec = None;
+                }
+                Err(e) => {
+                    eprintln!(
+                        "[pipeline] warning: clip #{}: seek matte échoué: {e:#}",
+                        clip_index
+                    );
+                    mdec = None;
+                }
+            }
+        }
 
         if cursor_enabled {
             if !cursor_tracks.contains_key(&clip.screen) {
@@ -325,7 +370,13 @@ pub(crate) unsafe fn walk_timeline_frames(
                         break 'clip_frames;
                     }
                 }
+                if let Some(ref mut md) = mdec {
+                    if !advance_decoder_to(md, target_source_time, matte_offset_sec)? {
+                        mdec = None;
+                    }
+                }
                 if crate::is_export_cancelled() {
+                    comp.set_matte_frame(std::ptr::null());
                     comp.set_cursor_time(None);
                     anyhow::bail!(crate::EXPORT_CANCELLED_ERR);
                 }
@@ -342,7 +393,12 @@ pub(crate) unsafe fn walk_timeline_frames(
                 if sf.is_null() || wf.is_null() {
                     break 'clip_frames;
                 }
+                let mf = mdec
+                    .as_ref()
+                    .map(|md| md.cur_frame())
+                    .unwrap_or(std::ptr::null_mut());
 
+                comp.set_matte_frame(mf);
                 comp.set_timeline_time(Some(target_source_time as f32));
                 if cursor_enabled && cursor_active_path.is_some() {
                     comp.set_cursor_time(Some(target_source_time as f32));
@@ -352,6 +408,7 @@ pub(crate) unsafe fn walk_timeline_frames(
                 frames += 1;
             }
         }
+        comp.set_matte_frame(std::ptr::null());
         on_clip_end(
             clip_index,
             source_end_sec,
@@ -360,6 +417,7 @@ pub(crate) unsafe fn walk_timeline_frames(
         )?;
     }
 
+    comp.set_matte_frame(std::ptr::null());
     comp.set_cursor_time(None);
     comp.set_timeline_time(None);
     Ok(frames)

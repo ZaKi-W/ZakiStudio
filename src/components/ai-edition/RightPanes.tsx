@@ -94,7 +94,7 @@ interface PaneProps {
 	children: ReactNode;
 }
 
-function Pane({ title, icon, helpText, children }: PaneProps) {
+export function Pane({ title, icon, helpText, children }: PaneProps) {
 	const ts = useScopedT("settings");
 	const helpLabel = ts("panes.help");
 	const [helpOpen, setHelpOpen] = useState(false);
@@ -1868,17 +1868,25 @@ export function AnimationPane() {
 			motionBlurPan: value.motionBlurPan,
 			cursorSmoothing: value.cursor.smoothing,
 			cursorMotionBlur: value.cursor.motionBlur,
+			recordingMode: value.recordingMode,
 		})),
 	);
 	const hasDocument = useProjectStore((state) => state.document !== null);
 	const { set, setLive, commit } = useEditorSettingsActions();
 	const [advancedOpen, setAdvancedOpen] = useState(false);
+	// A camera-only (口播) take carries no cursor telemetry, so cursor smoothing and
+	// cursor motion blur have nothing to act on. Hide them instead of shipping
+	// controls that silently do nothing.
+	const isCameraOnly = settings.recordingMode === "camera-only";
 	const cursorStyle = cursorAnimationStyleForSmoothing(settings.cursorSmoothing);
 	const selectedScreen =
 		SCREEN_ANIMATION_OPTIONS.find((option) => option.value === settings.screenAnimationStyle) ??
 		SCREEN_ANIMATION_OPTIONS[0];
-	const globalMotionBlur =
-		((settings.motionBlurZoom + settings.motionBlurPan + settings.cursorMotionBlur) / 3) * 100;
+	// Without a cursor channel the aggregate is just the screen average — otherwise
+	// the slider would read a third of a value the user cannot see or change.
+	const globalMotionBlur = isCameraOnly
+		? ((settings.motionBlurZoom + settings.motionBlurPan) / 2) * 100
+		: ((settings.motionBlurZoom + settings.motionBlurPan + settings.cursorMotionBlur) / 3) * 100;
 
 	const setMotionBlurLive = (zoom: number, pan: number, cursor: number) => {
 		// Keep the old aggregate value meaningful for older renderers. New renderers
@@ -1927,33 +1935,35 @@ export function AnimationPane() {
 				<p className={styles.animationDescription}>{ts(selectedScreen.descriptionKey)}</p>
 			</div>
 
-			<div className={styles.animationSection}>
-				<div className={styles.animationSectionTitle}>{ts("animation.cursor.title")}</div>
-				<div className={`${styles.animationPresetGrid} ${styles.fourColumns}`}>
-					{CURSOR_ANIMATION_OPTIONS.map(({ value, labelKey, icon: Icon }) => {
-						const active = cursorStyle === value;
-						return (
-							<button
-								type="button"
-								key={value}
-								className={`${styles.animationPresetCard} ${active ? styles.isActive : ""}`}
-								aria-pressed={active}
-								disabled={!hasDocument}
-								onClick={() => {
-									const smoothing = CURSOR_ANIMATION_SMOOTHING[value];
-									void set({ cursor: { smoothing } });
-									if (isNativeCompositorActive()) {
-										setNativeParam("cursorSmoothing", smoothing);
-									}
-								}}
-							>
-								<Icon size={20} strokeWidth={1.8} />
-								<span>{ts(labelKey)}</span>
-							</button>
-						);
-					})}
+			{isCameraOnly ? null : (
+				<div className={styles.animationSection}>
+					<div className={styles.animationSectionTitle}>{ts("animation.cursor.title")}</div>
+					<div className={`${styles.animationPresetGrid} ${styles.fourColumns}`}>
+						{CURSOR_ANIMATION_OPTIONS.map(({ value, labelKey, icon: Icon }) => {
+							const active = cursorStyle === value;
+							return (
+								<button
+									type="button"
+									key={value}
+									className={`${styles.animationPresetCard} ${active ? styles.isActive : ""}`}
+									aria-pressed={active}
+									disabled={!hasDocument}
+									onClick={() => {
+										const smoothing = CURSOR_ANIMATION_SMOOTHING[value];
+										void set({ cursor: { smoothing } });
+										if (isNativeCompositorActive()) {
+											setNativeParam("cursorSmoothing", smoothing);
+										}
+									}}
+								>
+									<Icon size={20} strokeWidth={1.8} />
+									<span>{ts(labelKey)}</span>
+								</button>
+							);
+						})}
+					</div>
 				</div>
-			</div>
+			)}
 
 			<div className={styles.animationSection}>
 				<div className={styles.animationSectionTitle}>{ts("animation.motionBlur.title")}</div>
@@ -1966,7 +1976,13 @@ export function AnimationPane() {
 						max={100}
 						suffix="%"
 						disabled={!hasDocument}
-						onChange={(value) => setMotionBlurLive(value / 100, value / 100, value / 100)}
+						onChange={(value) =>
+							setMotionBlurLive(
+								value / 100,
+								value / 100,
+								isCameraOnly ? settings.cursorMotionBlur : value / 100,
+							)
+						}
 						onCommit={() => void commit()}
 					/>
 				</div>
@@ -1981,18 +1997,20 @@ export function AnimationPane() {
 				</button>
 				{advancedOpen ? (
 					<div className={styles.animationAdvancedBody}>
-						<SliderCell
-							label={ts("animation.motionBlur.cursorMovement")}
-							value={settings.cursorMotionBlur * 100}
-							min={0}
-							max={100}
-							suffix="%"
-							disabled={!hasDocument}
-							onChange={(value) =>
-								setMotionBlurLive(settings.motionBlurZoom, settings.motionBlurPan, value / 100)
-							}
-							onCommit={() => void commit()}
-						/>
+						{isCameraOnly ? null : (
+							<SliderCell
+								label={ts("animation.motionBlur.cursorMovement")}
+								value={settings.cursorMotionBlur * 100}
+								min={0}
+								max={100}
+								suffix="%"
+								disabled={!hasDocument}
+								onChange={(value) =>
+									setMotionBlurLive(settings.motionBlurZoom, settings.motionBlurPan, value / 100)
+								}
+								onCommit={() => void commit()}
+							/>
+						)}
 						<SliderCell
 							label={ts("animation.motionBlur.screenZooming")}
 							value={settings.motionBlurZoom * 100}

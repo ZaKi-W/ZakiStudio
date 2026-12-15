@@ -287,6 +287,21 @@ export function NewEditorShell() {
 				const label = screenPath.split(/[\\/]/).pop() || "Recording";
 				await createProject(`Recording ${new Date().toLocaleString()}`);
 				await addAsset(screenPath, label);
+				// A camera-only (口播) take has to carry its mode into the document:
+				// the v4 shell reads it back out of the passthrough `legacyEditor`
+				// envelope to pick the 口播 framing defaults and to hide the
+				// screen-only controls. Stamped once, here, so the project is
+				// self-describing from its first save onward.
+				if (result.session.recordingMode === "camera-only") {
+					const doc = useProjectStore.getState().document;
+					if (doc) {
+						const legacy = (doc.legacyEditor as Record<string, unknown>) ?? {};
+						await saveDocument({
+							...doc,
+							legacyEditor: { ...legacy, recordingMode: "camera-only" },
+						});
+					}
+				}
 				// ponytail: MediaRecorder WebMs ship with duration = NaN until
 				// fix-webm-duration patches the EBML header; until that flows
 				// through the asset, drop a default 60s clip into the timeline
@@ -306,7 +321,7 @@ export function NewEditorShell() {
 				});
 			}
 		})();
-	}, [addAsset, createProject, loadProject]);
+	}, [addAsset, createProject, loadProject, saveDocument]);
 
 	// Warn on close when dirty
 	useEffect(() => {

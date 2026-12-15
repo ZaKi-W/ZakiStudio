@@ -57,6 +57,7 @@
 		"screen": "螢幕",
 		"area": "區域",
 		"virtual": "虛擬顯示器",
-		"unknown": "螢幕錄製"
+		"unknown": "螢幕錄製",
+		"cameraOnly": "僅攝影機"
 	}
 }

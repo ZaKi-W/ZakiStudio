@@ -43,6 +43,7 @@ xcuserdata/
 release/**
 *.kiro/
 .claude/
+.workbuddy/
 .worktrees/
 # npx electron-builder --mac --win
 

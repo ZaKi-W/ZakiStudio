@@ -1,5 +1,9 @@
+import type { MatteEngineId } from "../lib/ai-edition/portrait/config";
+
 export const NATIVE_BRIDGE_CHANNEL = "native-bridge:invoke";
 export const NATIVE_BRIDGE_VERSION = 1;
+
+export type { MatteEngineId };
 
 export type NativePlatform = "darwin" | "win32" | "linux";
 export type CursorProviderKind = "native" | "none";
@@ -143,6 +147,8 @@ export interface CompositorFramePacket {
 export interface CompositorClipInput {
 	screenPath: string;
 	webcamPath: string;
+	/** Optional grey-scale alpha matte video aligned with `webcamPath` (portrait cutout/blur/virtual). */
+	mattePath?: string;
 	sourceStartSec: number;
 	sourceEndSec: number;
 	/** temps source webcam = temps source screen − ceci. */
@@ -205,6 +211,72 @@ export interface CompositorExportGifResult {
 	/** Taille du fichier `.gif` final sur disque (octets), mesurée après
 	 *  le drop de l'encodeur (donc après le flush du trailer GIF89a). */
 	fileBytes: number;
+}
+
+// ---- Matte domain (portrait matting) ---------------------------------------
+// Generates the grey-scale alpha video for a camera file. The renderer never runs
+// inference itself: it asks for a matte, watches progress, and cancels. Every path
+// the service hands back is one it derived itself from a validated cache key — see
+// `electron/matte/paths.ts`.
+
+/** What the host can do, and why not when it cannot. */
+export interface MatteCapabilities {
+	/** Engine this host would run, or null when none is available at all. */
+	engine: MatteEngineId | null;
+	available: boolean;
+	/** Shown verbatim in the UI when `available` is false. */
+	reason?: string;
+	/**
+	 * False while a model still has to be downloaded (Windows RVM). macOS has no
+	 * download step, so it is always true there.
+	 */
+	modelReady: boolean;
+}
+
+/** Cache lookup only — never starts a generation. */
+export interface MatteProbeResult {
+	/**
+	 * Key this source would use, or null when this host has no engine and therefore
+	 * cannot derive one. Returned whether or not a matte exists, so the UI can show
+	 * "already generated" without a round trip per render.
+	 */
+	matteKey: string | null;
+	/** Absolute path of a usable cached matte, or null. */
+	mattePath: string | null;
+	cached: boolean;
+}
+
+export interface MatteGenerateResult {
+	/** Null when the cache already held a valid matte and no job was started. */
+	jobId: string | null;
+	matteKey: string;
+	mattePath: string | null;
+	cached: boolean;
+	/** Engine that produced (or will produce) the matte. */
+	engine: MatteEngineId;
+}
+
+export interface MatteCancelResult {
+	/** False when the job had already finished or was never known. */
+	cancelled: boolean;
+}
+
+export interface MatteModelStatus {
+	ready: boolean;
+	downloadedBytes?: number;
+	totalBytes?: number;
+}
+
+export type MatteProgressPhase = "preparing" | "processing" | "finalizing";
+
+/** Streamed while a job runs; one event per progress tick from the helper. */
+export interface MatteProgressEvent {
+	jobId: string;
+	phase: MatteProgressPhase;
+	processedFrames: number;
+	totalFrames: number;
+	/** 0..100, derived from frames unless the helper reports a finer value. */
+	percent: number;
 }
 
 // ---- AI Edition domain (Phase 1+) -----------------------------------------
@@ -771,13 +843,49 @@ export type NativeBridgeRequest =
 			action: "cancelExport";
 			payload?: Record<string, never>;
 			requestId?: string;
+	  }
+	| {
+			domain: "matte";
+			action: "capabilities";
+			payload?: EmptyPayload;
+			requestId?: string;
+	  }
+	| {
+			domain: "matte";
+			action: "probe";
+			/** Pure cache lookup. Cheap enough to call when a pane opens. */
+			payload: { sourcePath: string };
+			requestId?: string;
+	  }
+	| {
+			domain: "matte";
+			action: "generate";
+			payload: {
+				sourcePath: string;
+				/** Target long edge; omitted → the service default. Part of the cache key. */
+				longEdgePx?: number;
+			};
+			requestId?: string;
+	  }
+	| {
+			domain: "matte";
+			action: "cancel";
+			payload: { jobId: string };
+			requestId?: string;
+	  }
+	| {
+			domain: "matte";
+			action: "ensureModel";
+			payload?: EmptyPayload;
+			requestId?: string;
 	  };
 
 export type NativeBridgeEventName =
 	| "project.contextChanged"
 	| "cursor.providerChanged"
 	| "cursor.telemetryLoaded"
-	| "ai-edition.chat-event";
+	| "ai-edition.chat-event"
+	| "matte.progress";
 
 // streamed chat-progress event broadcast by runChat so the renderer
 // can render text deltas + tool ops live instead of waiting for the final RPC

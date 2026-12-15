@@ -54,7 +54,9 @@
 		"unavailable": "الكاميرا غير متوفرة",
 		"camera": "الكاميرا",
 		"cameraDevice": "جهاز الكاميرا",
-		"hidePreview": "إخفاء معاينة الكاميرا"
+		"hidePreview": "إخفاء معاينة الكاميرا",
+		"enableMirror": "تفعيل المعاينة المعكوسة",
+		"disableMirror": "تعطيل المعاينة المعكوسة"
 	},
 	"sourceSelector": {
 		"loading": "جاري تحميل المصادر...",

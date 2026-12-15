@@ -85,6 +85,8 @@ export function LaunchWindow() {
 		setWebcamDeviceName,
 		cursorCaptureMode,
 		setCursorCaptureMode,
+		recordingMode,
+		setRecordingMode,
 		captureArea,
 		setCaptureArea,
 		softwareEncoderFallbackNoticeVisible,
@@ -111,6 +113,7 @@ export function LaunchWindow() {
 
 	const isVertical = trayLayout === "vertical";
 	const controlsLocked = recording || saving;
+	const isCameraOnly = recordingMode === "camera-only";
 
 	const hudAnchorRef = useRef<HTMLDivElement | null>(null);
 	const hudBarRef = useRef<HTMLDivElement | null>(null);
@@ -129,12 +132,16 @@ export function LaunchWindow() {
 	} = useCameraDevices(true);
 	// The microphone list stays lazy: enumerating it asks for mic permission,
 	// which would light the OS "in use" indicator just for opening the HUD.
+	// Camera-only mode is the exception — it wants the mic on by default, so it
+	// has to enumerate to know whether a device is even there.
 	const {
 		devices: micDevices,
 		selectedDeviceId: selectedMicId,
 		setSelectedDeviceId: setSelectedMicId,
 		isLoading: isMicDevicesLoading,
-	} = useMicrophoneDevices(microphoneEnabled || pendingNativeInputMenu === "microphone");
+	} = useMicrophoneDevices(
+		microphoneEnabled || isCameraOnly || pendingNativeInputMenu === "microphone",
+	);
 
 	useEffect(() => {
 		if (selectedMicId && selectedMicId !== "default") {
@@ -456,20 +463,113 @@ export function LaunchWindow() {
 		},
 		[openSourceSelector, recording, toggleRecording],
 	);
+	// What the screen-mode device toggles were before camera-only took them over,
+	// so switching back restores them instead of leaving the user in a
+	// configuration they never chose (camera-only forces the mic on and system
+	// audio off).
+	const screenModePrefsRef = useRef<{ systemAudio: boolean; webcam: boolean } | null>(null);
+
+	const enterCameraOnlyMode = useCallback(async () => {
+		if (controlsLocked) return;
+		closePopovers();
+		// Ask before touching any state. A talking-head take is impossible without
+		// camera permission, so entering the mode with a dead preview would only
+		// leave the user staring at a black stage with a record button that cannot
+		// work. When the OS says no, hand them straight to the privacy pane — that
+		// is the only place the decision can be reversed.
+		let access: Awaited<ReturnType<typeof requestCameraAccess>>;
+		try {
+			access = await requestCameraAccess();
+		} catch {
+			access = { success: false, granted: false, status: "error" };
+		}
+		if (!access.granted) {
+			await window.electronAPI?.openCameraSettings?.().catch(() => undefined);
+			return;
+		}
+		screenModePrefsRef.current = {
+			systemAudio: systemAudioEnabled,
+			webcam: webcamEnabled,
+		};
+		// Nothing to select: camera-only never opens the source or area picker, so
+		// any pending "record once a source is chosen" intent is stale.
+		recordAfterSourceSelectionRef.current = false;
+		captureAreaRef.current = null;
+		setCaptureArea(null);
+		setSelectedSourceKind(null);
+		setHasSelectedSource(false);
+		setRecordingMode("camera-only");
+		// A talking-head take has no system audio to mix in, and leaving it on
+		// risks recording notification chimes over the voice.
+		setSystemAudioEnabled(false);
+		// Camera permission only — deliberately NOT requestScreenAccess(), which
+		// would put a Screen Recording prompt in front of a mode that never
+		// captures the screen.
+		await setWebcamEnabled(true);
+	}, [
+		closePopovers,
+		controlsLocked,
+		setCaptureArea,
+		setRecordingMode,
+		setSystemAudioEnabled,
+		setWebcamEnabled,
+		systemAudioEnabled,
+		webcamEnabled,
+	]);
+
+	const exitCameraOnlyMode = useCallback(() => {
+		const prefs = screenModePrefsRef.current;
+		screenModePrefsRef.current = null;
+		setRecordingMode("screen");
+		setSystemAudioEnabled(prefs?.systemAudio ?? systemAudioEnabled);
+		void setWebcamEnabled(prefs?.webcam ?? webcamEnabled);
+	}, [
+		setRecordingMode,
+		setSystemAudioEnabled,
+		setWebcamEnabled,
+		systemAudioEnabled,
+		webcamEnabled,
+	]);
+
+	// Camera-only turns the microphone on as soon as a device shows up rather
+	// than at mode entry: the list is enumerated lazily, so at entry it can
+	// still be empty for reasons that have nothing to do with hardware.
+	useEffect(() => {
+		if (!isCameraOnly || microphoneEnabled || micDevices.length === 0) return;
+		setMicrophoneEnabled(true);
+	}, [isCameraOnly, microphoneEnabled, micDevices.length, setMicrophoneEnabled]);
+
+	const hasCameraDevice = cameraDevices.length > 0;
+
+	const handleCameraModeClick = useCallback(() => {
+		if (controlsLocked) return;
+		if (!isCameraOnly) {
+			void enterCameraOnlyMode();
+			return;
+		}
+		// Already in camera-only, so there is no source left to pick and this is
+		// the record trigger. A camera has to exist for the take to be possible.
+		if (!hasCameraDevice) return;
+		toggleRecording();
+	}, [controlsLocked, enterCameraOnlyMode, hasCameraDevice, isCameraOnly, toggleRecording]);
+
 	const openScreenSourceSelector = useCallback(() => {
+		if (isCameraOnly) exitCameraOnlyMode();
 		captureAreaRef.current = null;
 		setCaptureArea(null);
 		setSelectedSourceKind((kind) => (kind === "area" ? "screen" : kind));
 		void openSourceSelectorAndStart("screen");
-	}, [openSourceSelectorAndStart, setCaptureArea]);
+	}, [exitCameraOnlyMode, isCameraOnly, openSourceSelectorAndStart, setCaptureArea]);
 	const openWindowSourceSelector = useCallback(() => {
+		if (isCameraOnly) exitCameraOnlyMode();
 		captureAreaRef.current = null;
 		setCaptureArea(null);
 		setSelectedSourceKind((kind) => (kind === "area" ? "screen" : kind));
 		void openSourceSelectorAndStart("window");
-	}, [openSourceSelectorAndStart, setCaptureArea]);
+	}, [exitCameraOnlyMode, isCameraOnly, openSourceSelectorAndStart, setCaptureArea]);
 	const openAreaSelector = useCallback(async () => {
 		if (controlsLocked || !isMacHud) return;
+		if (isCameraOnly) exitCameraOnlyMode();
 		closePopovers();
 		try {
 			const access = await window.electronAPI.requestScreenAccess();
@@ -507,6 +607,8 @@ export function LaunchWindow() {
 		applySelectedSource,
 		closePopovers,
 		controlsLocked,
+		exitCameraOnlyMode,
+		isCameraOnly,
 		isMacHud,
 		setCaptureArea,
 		toggleRecording,
@@ -520,7 +622,12 @@ export function LaunchWindow() {
 			// Linux never detours through the in-app picker: there is nothing for
 			// it to select, and waiting for a selection that can never arrive left
 			// the record button opening a modal instead of recording.
-			const sourceSelected = portalOwnsSource || (sourceSelectedOverride ?? hasSelectedSource);
+			// Camera-only short-circuits the same way for the same reason: the
+			// camera is the source, and asking for a screen source here would put
+			// a picker (and a Screen Recording prompt) in front of a take that
+			// never captures the screen.
+			const sourceSelected =
+				isCameraOnly || portalOwnsSource || (sourceSelectedOverride ?? hasSelectedSource);
 			if (!sourceSelected && !recording) {
 				recordAfterSourceSelectionRef.current = true;
 				void openSourceSelector()
@@ -548,7 +655,15 @@ export function LaunchWindow() {
 
 			toggleRecording();
 		},
-		[hasSelectedSource, portalOwnsSource, openSourceSelector, recording, saving, toggleRecording],
+		[
+			hasSelectedSource,
+			isCameraOnly,
+			portalOwnsSource,
+			openSourceSelector,
+			recording,
+			saving,
+			toggleRecording,
+		],
 	);
 	const handleRecordClick = useCallback(() => handleRecordButtonClick(), [handleRecordButtonClick]);
 
@@ -586,8 +701,8 @@ export function LaunchWindow() {
 		if (!saving) window.electronAPI.switchToEditor();
 	}, [saving]);
 	const openNotes = useCallback(() => {
-		if (!saving) window.electronAPI.openNotes();
-	}, [saving]);
+		if (!saving) window.electronAPI.openNotes({ cameraOnly: isCameraOnly });
+	}, [isCameraOnly, saving]);
 
 	const setTrayLayoutPreference = useCallback((layout: "horizontal" | "vertical") => {
 		saveUserPreferences({ trayLayout: layout });
@@ -993,6 +1108,16 @@ export function LaunchWindow() {
 											onClick={openAreaSelector}
 										/>
 									)}
+									<HudCaptureModeButton
+										kind="camera"
+										label={commonT("recordingSource.cameraOnly")}
+										active={isCameraOnly}
+										// Entering the mode is always allowed; the
+										// record click it doubles as needs a camera.
+										disabled={controlsLocked || (isCameraOnly && !hasCameraDevice)}
+										compact={isVertical}
+										onClick={handleCameraModeClick}
+									/>
 								</div>
 							)}
 							{portalOwnsSource && (
@@ -1034,7 +1159,10 @@ export function LaunchWindow() {
 								<HudStatusToggleButton
 									kind="system-audio"
 									enabled={systemAudioEnabled}
-									disabled={controlsLocked}
+									// Camera-only has no screen track to mix system
+									// audio into, so the control is locked off rather
+									// than silently ignored.
+									disabled={controlsLocked || isCameraOnly}
 									label={
 										systemAudioEnabled
 											? t("audio.disableSystemAudio")

@@ -11,6 +11,7 @@ import {
 	screen,
 } from "electron";
 import type {
+	CameraOverlayMode,
 	CameraOverlayPrepareRequest,
 	RendererCameraPreviewFrame,
 } from "../src/lib/cameraOverlay";
@@ -21,6 +22,16 @@ import type {
 	HudNativeSettingsMenuRequest,
 	HudNativeSettingsMenuResult,
 } from "../src/lib/hudNativeMenu";
+import {
+	CAMERA_ONLY_OVERLAY_MIN_HEIGHT,
+	CAMERA_ONLY_OVERLAY_MIN_WIDTH,
+	clampRectToWorkArea,
+	defaultCameraOverlayBounds,
+	NOTES_WINDOW_HEIGHT,
+	NOTES_WINDOW_WIDTH,
+	notesWindowBoundsForCameraOnly,
+	resolveCameraOverlayBounds,
+} from "./windowPlacement";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -119,50 +130,45 @@ let resolveAreaSelection: ((selection: CaptureAreaSelection | null) => void) | n
 // self-corrects on the next one instead of leaving the window permanently offset.
 let hudDragOrigin: { x: number; y: number } | null = null;
 
-const CAMERA_OVERLAY_WIDTH = 292;
-const CAMERA_OVERLAY_HEIGHT = 228;
-const CAMERA_OVERLAY_MARGIN = 24;
 const cameraOverlayPositionPath = path.join(
 	app.getPath("userData"),
 	"camera-overlay-position.json",
+);
+// Separate file on purpose: the corner PiP and the camera-only stage are two
+// different layouts, and sharing one would make entering camera-only teleport
+// the PiP (or vice versa) to wherever the other was last left.
+const cameraOnlyOverlayPositionPath = path.join(
+	app.getPath("userData"),
+	"camera-only-overlay-position.json",
 );
 
 function clampBoundsToWorkArea(bounds: Rectangle): Rectangle {
 	const display = screen.getDisplayMatching(bounds);
 	const { workArea } = display;
-	return {
-		x: Math.min(Math.max(workArea.x, bounds.x), workArea.x + workArea.width - bounds.width),
-		y: Math.min(Math.max(workArea.y, bounds.y), workArea.y + workArea.height - bounds.height),
-		width: bounds.width,
-		height: bounds.height,
-	};
+	return clampRectToWorkArea(bounds, workArea);
 }
 
-async function loadCameraOverlayBounds(): Promise<Rectangle> {
+function cameraOverlayPositionPathFor(mode: CameraOverlayMode): string {
+	return mode === "camera-only" ? cameraOnlyOverlayPositionPath : cameraOverlayPositionPath;
+}
+
+async function loadCameraOverlayBounds(mode: CameraOverlayMode): Promise<Rectangle> {
 	const { workArea } = screen.getPrimaryDisplay();
-	const fallback = {
-		x: workArea.x + workArea.width - CAMERA_OVERLAY_WIDTH - CAMERA_OVERLAY_MARGIN,
-		y: workArea.y + workArea.height - CAMERA_OVERLAY_HEIGHT - CAMERA_OVERLAY_MARGIN,
-		width: CAMERA_OVERLAY_WIDTH,
-		height: CAMERA_OVERLAY_HEIGHT,
-	};
 	try {
-		const raw = JSON.parse(await readFile(cameraOverlayPositionPath, "utf8")) as Partial<Rectangle>;
-		if (!Number.isFinite(raw.x) || !Number.isFinite(raw.y)) return fallback;
-		return clampBoundsToWorkArea({
-			...fallback,
-			x: Math.round(raw.x ?? fallback.x),
-			y: Math.round(raw.y ?? fallback.y),
-		});
+		const raw = JSON.parse(
+			await readFile(cameraOverlayPositionPathFor(mode), "utf8"),
+		) as Partial<Rectangle>;
+		return resolveCameraOverlayBounds(mode, workArea, raw);
 	} catch {
-		return fallback;
+		return defaultCameraOverlayBounds(mode, workArea);
 	}
 }
 
-function persistCameraOverlayPosition(win: BrowserWindow) {
-	const { x, y } = win.getBounds();
-	void writeFile(cameraOverlayPositionPath, JSON.stringify({ x, y }), "utf8").catch((error) =>
-		console.warn("Failed to remember camera preview position:", error),
+function persistCameraOverlayPosition(win: BrowserWindow, mode: CameraOverlayMode) {
+	const { x, y, width, height } = win.getBounds();
+	const payload = mode === "camera-only" ? { x, y, width, height } : { x, y };
+	void writeFile(cameraOverlayPositionPathFor(mode), JSON.stringify(payload), "utf8").catch(
+		(error) => console.warn("Failed to remember camera preview position:", error),
 	);
 }
 
@@ -179,14 +185,19 @@ export function closeCameraOverlayWindow() {
 export async function createCameraOverlayWindow(
 	request: CameraOverlayPrepareRequest,
 ): Promise<BrowserWindow | null> {
+	const mode: CameraOverlayMode = request.mode === "camera-only" ? "camera-only" : "pip";
 	// Wayland does not let clients position their own windows or exclude them from a
 	// portal capture. Showing the preview there would silently burn it into the screen track.
 	if (process.platform === "linux") {
 		return null;
 	}
+	// The browser-bridged preview is skipped on macOS 26 because it cannot be kept
+	// out of a screen capture there. Camera-only never captures the screen, so the
+	// preview cannot end up in the recording and the guard does not apply.
 	if (
 		process.platform === "darwin" &&
 		request.captureBackend === "browser" &&
+		mode !== "camera-only" &&
 		CONTENT_PROTECTION_BREAKS_DISPLAY &&
 		!CONTENT_PROTECTION_FORCED
 	) {
@@ -194,11 +205,15 @@ export async function createCameraOverlayWindow(
 	}
 
 	closeCameraOverlayWindow();
-	const bounds = await loadCameraOverlayBounds();
+	const bounds = await loadCameraOverlayBounds(mode);
 	const win = new BrowserWindow({
 		...bounds,
 		frame: false,
-		resizable: false,
+		// The PiP is a fixed thumbnail; the 口播 stage is meant to be framed.
+		resizable: mode === "camera-only",
+		...(mode === "camera-only"
+			? { minWidth: CAMERA_ONLY_OVERLAY_MIN_WIDTH, minHeight: CAMERA_ONLY_OVERLAY_MIN_HEIGHT }
+			: {}),
 		alwaysOnTop: true,
 		skipTaskbar: true,
 		transparent: true,
@@ -230,7 +245,11 @@ export async function createCameraOverlayWindow(
 		if (clamped.x !== win.getBounds().x || clamped.y !== win.getBounds().y) {
 			win.setBounds(clamped, false);
 		}
-		persistCameraOverlayPosition(win);
+		persistCameraOverlayPosition(win, mode);
+	});
+	win.on("resized", () => {
+		if (win.isDestroyed()) return;
+		persistCameraOverlayPosition(win, mode);
 	});
 	win.on("closed", () => {
 		if (cameraOverlayWindow === win) cameraOverlayWindow = null;
@@ -244,6 +263,7 @@ export async function createCameraOverlayWindow(
 
 	const query = {
 		windowType: "camera-overlay",
+		mode,
 		previewSource:
 			request.captureBackend === "native-windows"
 				? "native"
@@ -970,10 +990,10 @@ export function createCountdownOverlayWindow(): BrowserWindow {
 }
 
 // Frameless Notes Window for taking notes during a recording.
-export function createNotesWindow(): BrowserWindow {
+export function createNotesWindow(options: { cameraOnly?: boolean } = {}): BrowserWindow {
 	const win = new BrowserWindow({
-		width: 400,
-		height: 540,
+		width: NOTES_WINDOW_WIDTH,
+		height: NOTES_WINDOW_HEIGHT,
 		minWidth: 360,
 		minHeight: 400,
 		maxWidth: 640,
@@ -991,6 +1011,16 @@ export function createNotesWindow(): BrowserWindow {
 			contextIsolation: true,
 		},
 	});
+
+	// Camera-only (口播) opens the teleprompter top-centre, hugging the physical
+	// camera, so reading the script does not drag the speaker's eyes down the
+	// screen. Applied only at creation: once the window exists the user owns its
+	// position, and a later open-notes call just focuses it. Every other mode
+	// keeps the OS default placement.
+	if (options.cameraOnly) {
+		const { workArea } = screen.getPrimaryDisplay();
+		win.setBounds(notesWindowBoundsForCameraOnly(workArea), false);
+	}
 
 	// Match the editor: no native OS menu bar on Windows/Linux (reachable via Alt).
 	if (process.platform !== "darwin") {

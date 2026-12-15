@@ -54,7 +54,9 @@
 		"unavailable": "カメラが利用できません",
 		"camera": "カメラ",
 		"cameraDevice": "カメラデバイス",
-		"hidePreview": "カメラプレビューを非表示"
+		"hidePreview": "カメラプレビューを非表示",
+		"enableMirror": "ミラー表示を有効にする",
+		"disableMirror": "ミラー表示を無効にする"
 	},
 	"cursor": {
 		"useEditableCursor": "編集可能なカーソルを使う",
