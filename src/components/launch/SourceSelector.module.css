@@ -70,12 +70,12 @@
 }
 
 .selected {
-	border-color: #27e0c1;
-	box-shadow: 0 0 0 3px rgba(39, 224, 193, 0.16);
+	border-color: #7366ff;
+	box-shadow: 0 0 0 3px rgba(115, 102, 255, 0.18);
 }
 
 .selected:hover {
-	border-color: #27e0c1;
+	border-color: #7366ff;
 	transform: translateY(-2px);
 }
 

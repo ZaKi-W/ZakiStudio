@@ -146,10 +146,10 @@ export function ShortcutsSettingsPanel({ active, onCancel, onSaved }: ShortcutsS
 										className={[
 											"px-2 py-1 rounded text-xs font-mono border transition-all min-w-[90px] text-center select-none",
 											isCapturing
-												? "bg-[#27E0C1]/20 border-[#27E0C1] text-[#27E0C1] animate-pulse"
+												? "bg-[#7366FF]/20 border-[#7366FF] text-[#9388FF] animate-pulse"
 												: hasConflict
 													? "bg-amber-500/10 border-amber-500/50 text-amber-400"
-													: "bg-white/5 border-white/10 text-slate-200 hover:border-[#27E0C1]/50 hover:text-[#27E0C1] cursor-pointer",
+													: "bg-white/5 border-white/10 text-slate-200 hover:border-[#7366FF]/50 hover:text-[#9388FF] cursor-pointer",
 										].join(" ")}
 									>
 										{isCapturing ? t("pressKey") : formatBinding(draft[action], isMac)}
@@ -221,7 +221,7 @@ export function ShortcutsSettingsPanel({ active, onCancel, onSaved }: ShortcutsS
 					) : null}
 					<Button
 						size="sm"
-						className="bg-[#27E0C1] hover:bg-[#8AF7E3] text-[#001B16]"
+						className="bg-[#7366FF] hover:bg-[#9388FF] text-white"
 						onClick={handleSave}
 					>
 						{tc("actions.save")}
@@ -247,7 +247,7 @@ export function ShortcutsConfigDialog() {
 			<DialogContent className="bg-[#09090b] border-white/10 text-white max-w-[420px] max-h-[85vh] flex flex-col">
 				<DialogHeader className="shrink-0">
 					<DialogTitle className="flex items-center gap-2 text-sm">
-						<Keyboard className="w-4 h-4 text-[#27E0C1]" />
+						<Keyboard className="w-4 h-4 text-[#7366FF]" />
 						{t("title")}
 					</DialogTitle>
 				</DialogHeader>

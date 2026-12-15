@@ -55,13 +55,13 @@
 }
 
 .hudSplitControlOn {
-	border-color: rgba(39, 224, 193, 0.32);
-	background: rgba(39, 224, 193, 0.12);
+	border-color: rgba(115, 102, 255, 0.34);
+	background: rgba(115, 102, 255, 0.14);
 }
 
 .hudSplitControlOn:hover {
-	border-color: rgba(39, 224, 193, 0.48);
-	background: rgba(39, 224, 193, 0.17);
+	border-color: rgba(115, 102, 255, 0.50);
+	background: rgba(115, 102, 255, 0.20);
 }
 
 .hudSplitControlCompact {
@@ -87,7 +87,7 @@
 }
 
 .hudSplitControlOn .hudSplitMain {
-	color: #e8fff9;
+	color: #eeecff;
 }
 
 .hudSplitChevron {
@@ -110,8 +110,8 @@
 }
 
 .hudSplitControlOn .hudSplitChevron {
-	border-left-color: rgba(39, 224, 193, 0.24);
-	color: rgba(39, 224, 193, 0.85);
+	border-left-color: rgba(115, 102, 255, 0.26);
+	color: rgba(147, 136, 255, 0.90);
 }
 
 .hudStatusDot {
@@ -119,8 +119,8 @@
 	height: 6px;
 	border-radius: 999px;
 	flex-shrink: 0;
-	background: #27e0c1;
-	box-shadow: 0 0 0 3px rgba(39, 224, 193, 0.22);
+	background: #7366ff;
+	box-shadow: 0 0 0 3px rgba(115, 102, 255, 0.24);
 }
 
 .hudRecordCta {
@@ -434,7 +434,7 @@
 }
 
 .levelSegmentOn {
-	background: #27e0c1;
+	background: #7366ff;
 }
 
 .cameraPreview {
@@ -490,7 +490,7 @@
 }
 
 .languageMenuItemActive {
-	background: rgba(39, 224, 193, 0.14);
+	background: rgba(115, 102, 255, 0.15);
 	color: #ffffff;
 }
 

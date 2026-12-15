@@ -330,7 +330,7 @@ function MosaicItem({
 									left: -5,
 									top: -5,
 									borderRadius: "50%",
-									background: "#27E0C1",
+									background: "#7366FF",
 									border: "2px solid #0b1015",
 								},
 								topRight: {
@@ -339,7 +339,7 @@ function MosaicItem({
 									right: -5,
 									top: -5,
 									borderRadius: "50%",
-									background: "#27E0C1",
+									background: "#7366FF",
 									border: "2px solid #0b1015",
 								},
 								bottomLeft: {
@@ -348,7 +348,7 @@ function MosaicItem({
 									left: -5,
 									bottom: -5,
 									borderRadius: "50%",
-									background: "#27E0C1",
+									background: "#7366FF",
 									border: "2px solid #0b1015",
 								},
 								bottomRight: {
@@ -357,7 +357,7 @@ function MosaicItem({
 									right: -5,
 									bottom: -5,
 									borderRadius: "50%",
-									background: "#27E0C1",
+									background: "#7366FF",
 									border: "2px solid #0b1015",
 								},
 							}

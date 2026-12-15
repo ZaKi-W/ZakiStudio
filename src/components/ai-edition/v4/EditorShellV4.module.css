@@ -1575,7 +1575,7 @@
 	   video, while electric cyan identifies a zoom/effect span. Keeping them off the
 	   app-wide accent prevents every editable object from reading as the same type. */
 	--timeline-video: #ffb454;
-	--timeline-zoom: #27e0c1;
+	--timeline-zoom: #7366ff;
 	/* The playhead's head sits ENTIRELY above the ruler, its tip landing on the
 	   line's top edge — that's what keeps it clear of the tick labels below. It
 	   deliberately overshoots the timeline body by --playhead-head-overshoot, so
@@ -2283,9 +2283,9 @@
 	z-index: 6;
 	pointer-events: none;
 	border-radius: 6px;
-	background: rgba(39, 224, 193, 0.2);
-	border: 1.5px solid rgba(39, 224, 193, 0.85);
-	box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35), inset 0 0 12px rgba(39, 224, 193, 0.14);
+	background: rgba(115, 102, 255, 0.22);
+	border: 1.5px solid rgba(115, 102, 255, 0.85);
+	box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35), inset 0 0 12px rgba(115, 102, 255, 0.16);
 	transition: left 0.12s ease, width 0.12s ease;
 }
 .tlDropHint {

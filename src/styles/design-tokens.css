@@ -1,7 +1,8 @@
-/* ScreenClub design system — light + dark.
- * Pure black and graphite create the studio environment. Electric cyan is the
- * brand/action accent; amber identifies temporal effects. Red remains reserved
- * for REC / cut / skip / trim / transcript-highlight only. */
+/* ZakiStudio design system — light + dark.
+ * Obsidian graphite and porcelain slate create the studio environment.
+ * Electric indigo is the brand/action accent; amber and coral identify
+ * temporal effects. Crimson remains reserved for REC / cut / skip / trim /
+ * transcript-highlight only. */
 
 /* :root:root (doubled pseudo-class) deliberately outranks a plain `:root` —
  * src/index.css's shadcn/Tailwind base ALSO declares --accent/--border/
@@ -12,51 +13,49 @@
  * depending on import order. */
 :root:root {
 	/* canvas */
-	--bg: #f3f7f6;
-	--bg-grad: radial-gradient(ellipse 1200px 800px at 50% -200px, #ffffff 0%, #e9efed 80%);
+	--bg: #f6f7fb;
+	--bg-grad: radial-gradient(ellipse 1200px 800px at 50% -200px, #ffffff 0%, #eceef7 80%);
 	--surface: #ffffff;
-	--surface-1: #edf2f0;
-	--surface-2: #dfe8e5;
-	--surface-3: #cbd8d4;
+	--surface-1: #eef0f7;
+	--surface-2: #e2e5f0;
+	--surface-3: #cfd4e5;
 	--surface-hi: #ffffff;
-	--surface-warm: #f1f3ee;
+	--surface-warm: #f5f3f7;
 
 	/* lines */
-	--border: #d9e3e0;
-	--border-soft: #e4ebe9;
-	--border-hi: #b9c9c4;
-	--border-dark: #0a0c0f;
+	--border: #dce0ed;
+	--border-soft: #e7eaf3;
+	--border-hi: #bdc4da;
+	--border-dark: #08090d;
 
 	/* foreground */
-	--fg: #10201d;
-	--fg-2: #203833;
-	--fg-emphasis: #020706;
-	--muted: #5d716c;
-	--muted-soft: #879b95;
-	--meta: #738781;
-	--dim: #b0c0bb;
+	--fg: #121521;
+	--fg-2: #22273a;
+	--fg-emphasis: #06070d;
+	--muted: #5f667d;
+	--muted-soft: #8a91a8;
+	--meta: #757c94;
+	--dim: #b4bad0;
 
-	/* ScreenClub electric cyan */
-	--brand: #12bfa5;
-	--brand-lo: #079b85;
-	--brand-glow: rgba(18, 191, 165, 0.28);
-	--brand-soft: rgba(18, 191, 165, 0.11);
-	--accent: #12bfa5;
-	--accent-on: #001b16;
-	--accent-soft: rgba(18, 191, 165, 0.11);
-	--accent-wash: rgba(18, 191, 165, 0.07);
-	--accent-border: rgba(18, 191, 165, 0.30);
-	--accent-ring: rgba(18, 191, 165, 0.30);
-	--accent-stripe: rgba(18, 191, 165, 0.34);
+	/* ZakiStudio electric indigo */
+	--brand: #5b4ce6;
+	--brand-lo: #4939d4;
+	--brand-glow: rgba(91, 76, 230, 0.26);
+	--brand-soft: rgba(91, 76, 230, 0.11);
+	--accent: #5b4ce6;
+	--accent-on: #ffffff;
+	--accent-soft: rgba(91, 76, 230, 0.11);
+	--accent-wash: rgba(91, 76, 230, 0.06);
+	--accent-border: rgba(91, 76, 230, 0.30);
+	--accent-ring: rgba(91, 76, 230, 0.30);
+	--accent-stripe: rgba(91, 76, 230, 0.34);
 
-	/* Timeline playhead — deliberately not the cyan accent. The scrub cursor
-	   crosses every lane, including the accent-coloured zoom pills, so it needs
-	   a hue of its own to stay readable on top of them. One value for both
-	   themes (the dark block doesn't override it): this crisp blue carries against
-	   the light and the dark timeline surfaces alike without returning to violet. */
-	--playhead: #5aa7ff;
-	--playhead-glow: rgba(90, 167, 255, 0.68);
-	--playhead-shadow: rgba(90, 167, 255, 0.36);
+	/* Timeline playhead — deliberately distinct from the indigo accent. The scrub
+	   cursor crosses every lane, including the accent-coloured zoom pills, so it
+	   uses crisp sky blue to stay readable across both light and dark surfaces. */
+	--playhead: #38bdf8;
+	--playhead-glow: rgba(56, 189, 248, 0.68);
+	--playhead-shadow: rgba(56, 189, 248, 0.36);
 
 	/* legacy shadcn-style aliases → canonical tokens. Referenced by the
 	   TimelinePane / TranscriptEditor / VirtualPreview / NewEditorShell module
@@ -70,24 +69,24 @@
 	--muted-foreground: var(--muted);
 
 	/* semantic */
-	--danger: #e94758;
-	--danger-lo: #d43849;
-	--danger-soft: rgba(233, 71, 88, 0.11);
-	--danger-wash: rgba(233, 71, 88, 0.07);
-	--danger-hatch: rgba(233, 71, 88, 0.34);
-	--warn: #d98224;
-	--warn-soft: rgba(217, 130, 36, 0.13);
+	--danger: #e11d48;
+	--danger-lo: #be123c;
+	--danger-soft: rgba(225, 29, 72, 0.11);
+	--danger-wash: rgba(225, 29, 72, 0.07);
+	--danger-hatch: rgba(225, 29, 72, 0.34);
+	--warn: #d97706;
+	--warn-soft: rgba(217, 119, 6, 0.13);
 
 	/* timeline pills */
-	--annotation: #d89b15;
-	--annotation-soft: rgba(216, 155, 21, 0.15);
-	--annotation-wash: rgba(216, 155, 21, 0.15);
-	--speed: #e86d3f;
-	--speed-soft: rgba(232, 109, 63, 0.14);
-	--speed-wash: rgba(232, 109, 63, 0.14);
+	--annotation: #d99414;
+	--annotation-soft: rgba(217, 148, 20, 0.15);
+	--annotation-wash: rgba(217, 148, 20, 0.15);
+	--speed: #e55a37;
+	--speed-soft: rgba(229, 90, 55, 0.14);
+	--speed-wash: rgba(229, 90, 55, 0.14);
 
-	--success: #149f80;
-	--success-soft: rgba(20, 159, 128, 0.11);
+	--success: #16a34a;
+	--success-soft: rgba(22, 163, 74, 0.11);
 
 	/* macOS traffic lights */
 	--light-red: #ff5f57;
@@ -159,7 +158,7 @@
 	--elev-card-soft: 0 1px 2px rgba(15, 23, 42, 0.03);
 	--elev-pop: 0 8px 24px -8px rgba(15, 23, 42, 0.10), 0 2px 4px rgba(15, 23, 42, 0.04);
 
-	--focus-ring: 0 0 0 3px rgba(18, 191, 165, 0.22);
+	--focus-ring: 0 0 0 3px rgba(91, 76, 230, 0.22);
 
 	--motion-fast: 120ms;
 	--motion-base: 180ms;
@@ -167,80 +166,80 @@
 }
 
 :root[data-theme="dark"] {
-	--bg: #000000;
-	--bg-grad: radial-gradient(ellipse at 50% 0%, #11161a 0%, #000000 62%);
-	--surface: #0a0c0f;
-	--surface-1: #0f1216;
-	--surface-2: #161b20;
-	--surface-3: #20272e;
-	--surface-hi: #2a333c;
-	--surface-warm: #151713;
+	--bg: #08090d;
+	--bg-grad: radial-gradient(ellipse at 50% 0%, #151726 0%, #08090d 62%);
+	--surface: #0d0f15;
+	--surface-1: #12151e;
+	--surface-2: #181c28;
+	--surface-3: #222738;
+	--surface-hi: #2d3348;
+	--surface-warm: #17151c;
 
 	--fg-emphasis: #ffffff;
-	--border: #20272e;
-	--border-soft: #151a1f;
-	--border-hi: #34414a;
-	--border-dark: #000000;
+	--border: #222738;
+	--border-soft: #171a26;
+	--border-hi: #353c54;
+	--border-dark: #050608;
 
-	--fg: #e8f0f1;
-	--fg-2: #f7fbfb;
-	--muted: #95a4aa;
-	--meta: #66767d;
-	--dim: #182027;
+	--fg: #eceef5;
+	--fg-2: #f8f9fc;
+	--muted: #949cb2;
+	--meta: #687086;
+	--dim: #1a1e2b;
 
-	--brand: #27e0c1;
-	--brand-lo: #17bfa5;
-	--brand-glow: rgba(39, 224, 193, 0.38);
-	--brand-soft: rgba(39, 224, 193, 0.14);
-	--accent: #27e0c1;
-	--accent-on: #001b16;
-	--accent-soft: rgba(39, 224, 193, 0.14);
-	--accent-wash: rgba(39, 224, 193, 0.07);
-	--accent-border: rgba(39, 224, 193, 0.30);
-	--accent-ring: rgba(39, 224, 193, 0.34);
-	--accent-stripe: rgba(39, 224, 193, 0.38);
+	--brand: #7366ff;
+	--brand-lo: #5e50f0;
+	--brand-glow: rgba(115, 102, 255, 0.38);
+	--brand-soft: rgba(115, 102, 255, 0.15);
+	--accent: #7366ff;
+	--accent-on: #ffffff;
+	--accent-soft: rgba(115, 102, 255, 0.15);
+	--accent-wash: rgba(115, 102, 255, 0.08);
+	--accent-border: rgba(115, 102, 255, 0.34);
+	--accent-ring: rgba(115, 102, 255, 0.38);
+	--accent-stripe: rgba(115, 102, 255, 0.40);
 
-	--danger: #ff5f6d;
-	--danger-lo: #e94758;
-	--danger-soft: rgba(255, 95, 109, 0.15);
-	--danger-wash: rgba(255, 95, 109, 0.08);
-	--danger-hatch: rgba(255, 95, 109, 0.42);
+	--danger: #f43f5e;
+	--danger-lo: #e11d48;
+	--danger-soft: rgba(244, 63, 94, 0.16);
+	--danger-wash: rgba(244, 63, 94, 0.08);
+	--danger-hatch: rgba(244, 63, 94, 0.42);
 
-	--warn: #ffb454;
-	--warn-soft: rgba(255, 180, 84, 0.15);
+	--warn: #fbbf24;
+	--warn-soft: rgba(251, 191, 36, 0.15);
 
-	--annotation: #ffd166;
-	--annotation-soft: rgba(255, 209, 102, 0.16);
-	--annotation-wash: rgba(255, 209, 102, 0.16);
-	--speed: #ff8a5b;
-	--speed-soft: rgba(255, 138, 91, 0.16);
-	--speed-wash: rgba(255, 138, 91, 0.16);
+	--annotation: #f5b942;
+	--annotation-soft: rgba(245, 185, 66, 0.16);
+	--annotation-wash: rgba(245, 185, 66, 0.16);
+	--speed: #fb7155;
+	--speed-soft: rgba(251, 113, 85, 0.16);
+	--speed-wash: rgba(251, 113, 85, 0.16);
 
-	--success: #44d69e;
-	--success-soft: rgba(68, 214, 158, 0.14);
+	--success: #34d399;
+	--success-soft: rgba(52, 211, 153, 0.14);
 
-	--scene-sky-hi: #303b42;
-	--scene-sky-mid: #20292f;
-	--scene-foliage: #10171a;
-	--scene-foliage-d: #000000;
-	--scene-overlay: rgba(0, 0, 0, 0.30);
+	--scene-sky-hi: #30364a;
+	--scene-sky-mid: #212536;
+	--scene-foliage: #131622;
+	--scene-foliage-d: #08090d;
+	--scene-overlay: rgba(8, 9, 13, 0.32);
 
-	--pip-bg-1: #0f1216;
-	--pip-bg-2: #000000;
-	--pip-bg-3: #20272e;
+	--pip-bg-1: #12151e;
+	--pip-bg-2: #08090d;
+	--pip-bg-3: #222738;
 	--pip-skin-hi: #bcc0c6;
 	--pip-skin-lo: #8b95a3;
-	--pip-hair: #000000;
+	--pip-hair: #08090d;
 	--pip-shadow: rgba(0, 0, 0, 0.50);
 
-	--overlay-dark: rgba(0, 0, 0, 0.55);
-	--overlay-light: rgba(15, 18, 22, 0.88);
-	--overlay-text: rgba(232, 240, 241, 0.82);
-	--overlay-text-2: rgba(232, 240, 241, 0.72);
+	--overlay-dark: rgba(8, 9, 13, 0.58);
+	--overlay-light: rgba(18, 21, 30, 0.88);
+	--overlay-text: rgba(236, 238, 245, 0.84);
+	--overlay-text-2: rgba(236, 238, 245, 0.72);
 	--overlay-border: rgba(255, 255, 255, 0.08);
 
-	--elev-card: 0 1px 2px rgba(0, 0, 0, 0.40), 0 4px 12px -4px rgba(0, 0, 0, 0.50);
-	--elev-card-soft: 0 1px 2px rgba(0, 0, 0, 0.30);
-	--elev-pop: 0 8px 24px -8px rgba(0, 0, 0, 0.60);
-	--focus-ring: 0 0 0 3px rgba(39, 224, 193, 0.30);
+	--elev-card: 0 1px 2px rgba(0, 0, 0, 0.42), 0 4px 12px -4px rgba(0, 0, 0, 0.52);
+	--elev-card-soft: 0 1px 2px rgba(0, 0, 0, 0.32);
+	--elev-pop: 0 8px 24px -8px rgba(0, 0, 0, 0.62);
+	--focus-ring: 0 0 0 3px rgba(115, 102, 255, 0.32);
 }

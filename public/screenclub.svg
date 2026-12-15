@@ -1,26 +1,31 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-labelledby="title description">
-	<title id="title">ScreenClub</title>
-	<desc id="description">A cyan screen frame with an amber play mark on black.</desc>
+	<title id="title">ZakiStudio</title>
+	<desc id="description">ZakiStudio emblem: a precision Swiss geometric Z in crisp off-white and electric indigo on matte obsidian.</desc>
 	<defs>
-		<linearGradient id="surface" x1="160" y1="96" x2="864" y2="928" gradientUnits="userSpaceOnUse">
-			<stop stop-color="#151B20" />
-			<stop offset="1" stop-color="#050607" />
+		<linearGradient id="matteDark" x1="512" y1="0" x2="512" y2="1024" gradientUnits="userSpaceOnUse">
+			<stop offset="0%" stop-color="#191B24" />
+			<stop offset="100%" stop-color="#0D0E14" />
 		</linearGradient>
-		<linearGradient id="cyan" x1="240" y1="252" x2="784" y2="772" gradientUnits="userSpaceOnUse">
-			<stop stop-color="#8AF7E3" />
-			<stop offset="1" stop-color="#27E0C1" />
+		<linearGradient id="subtleRim" x1="512" y1="0" x2="512" y2="1024" gradientUnits="userSpaceOnUse">
+			<stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.14" />
+			<stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.02" />
 		</linearGradient>
-		<filter id="cyanGlow" x="-40%" y="-40%" width="180%" height="180%">
-			<feGaussianBlur stdDeviation="18" result="blur" />
-			<feMerge>
-				<feMergeNode in="blur" />
-				<feMergeNode in="SourceGraphic" />
-			</feMerge>
-		</filter>
+		<linearGradient id="indigoSlash" x1="700" y1="244" x2="324" y2="780" gradientUnits="userSpaceOnUse">
+			<stop offset="0%" stop-color="#7B6FFF" />
+			<stop offset="100%" stop-color="#5847EB" />
+		</linearGradient>
 	</defs>
-	<rect width="1024" height="1024" rx="224" fill="#000000" />
-	<rect x="38" y="38" width="948" height="948" rx="194" fill="url(#surface)" stroke="#2B343B" stroke-width="12" />
-	<path d="M304 246H720C752 246 778 272 778 304V386H704V332C704 325 699 320 692 320H332C325 320 320 325 320 332V692C320 699 325 704 332 704H692C699 704 704 699 704 692V638H778V720C778 752 752 778 720 778H304C272 778 246 752 246 720V304C246 272 272 246 304 246Z" fill="url(#cyan)" filter="url(#cyanGlow)" />
-	<path d="M642 512L458 620V404L642 512Z" fill="#FFB454" />
-	<circle cx="778" cy="246" r="30" fill="#FFB454" />
+
+	<!-- Matte obsidian squircle -->
+	<rect width="1024" height="1024" rx="228" fill="url(#matteDark)" />
+	<rect x="4" y="4" width="1016" height="1016" rx="224" fill="none" stroke="url(#subtleRim)" stroke-width="8" />
+
+	<!-- Top-left wing (parallel 0.7015 slope seam) -->
+	<path d="M268 244 H568 C582 244 590 259 582 271 L504 371 C500 377 493 380 486 380 H268 C255 380 244 369 244 356 V268 C244 255 255 244 268 244 Z" fill="#F4F5FA" />
+
+	<!-- Center diagonal slash (signature electric indigo) -->
+	<path d="M624 244 H756 C771 244 780 260 772 272 L421 771 C417 777 410 780 402 780 H268 C253 780 244 764 252 752 L603 253 C607 247 615 244 624 244 Z" fill="url(#indigoSlash)" />
+
+	<!-- Bottom-right wing (exact 180-degree rotational twin) -->
+	<path d="M538 644 H756 C769 644 780 655 780 668 V756 C780 769 769 780 756 780 H456 C442 780 434 765 442 753 L520 653 C524 647 531 644 538 644 Z" fill="#F4F5FA" />
 </svg>
