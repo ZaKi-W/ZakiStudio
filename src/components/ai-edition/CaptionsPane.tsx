@@ -176,12 +176,12 @@ export function CaptionsPane() {
 	return (
 		<div className={`${styles.pane} ${styles.isActive}`}>
 			<header className={styles.paneHead}>
-				<h2>{t("facets.captions")}</h2>
-				<span style={{ marginLeft: "auto", display: "inline-flex", alignItems: "center", gap: 6 }}>
-					<CaptionsIcon size={14} style={{ color: "var(--muted)" }} />
+				<span className={styles.paneHeadIcon}>
+					<CaptionsIcon size={14} />
 				</span>
+				<h2>{t("facets.captions")}</h2>
 			</header>
-			<div className={styles.paneBody} style={{ padding: 0 }}>
+			<div className={styles.paneBody}>
 				<div className={styles.paneRow}>
 					<span className="label">{t("captions.show")}</span>
 					<Toggle
@@ -194,10 +194,10 @@ export function CaptionsPane() {
 				{!hasTranscript ? (
 					<div
 						style={{
-							margin: "0 var(--sp-4) 12px",
 							padding: "14px",
 							border: "1px dashed var(--border-hi)",
 							borderRadius: 10,
+							background: "var(--surface-1)",
 							display: "flex",
 							flexDirection: "column",
 							gap: 10,
@@ -236,9 +236,9 @@ export function CaptionsPane() {
 				) : (
 					<p
 						style={{
-							margin: "0 var(--sp-4) 12px",
+							margin: 0,
 							font: "400 11.5px/1.5 var(--font-body)",
-							color: "var(--meta)",
+							color: "var(--muted)",
 						}}
 					>
 						{/* The cue count is only meaningful while the layer is on — deriving
@@ -253,11 +253,10 @@ export function CaptionsPane() {
 				{legacyCaptionAnnotations.length > 0 ? (
 					<div
 						style={{
-							margin: "0 var(--sp-4) 12px",
 							padding: "12px 14px",
 							border: "1px solid var(--border)",
 							borderRadius: 10,
-							background: "var(--surface-warm)",
+							background: "var(--surface-1)",
 							display: "flex",
 							flexDirection: "column",
 							gap: 8,
@@ -298,7 +297,6 @@ export function CaptionsPane() {
 
 				<div
 					style={{
-						margin: "0 var(--sp-4) 12px",
 						display: "flex",
 						alignItems: "center",
 						gap: 8,
@@ -331,7 +329,6 @@ export function CaptionsPane() {
 					<button
 						type="button"
 						className={`${styles.btn} ${styles.btnSecondary}`}
-						style={{ margin: "0 var(--sp-4) 12px" }}
 						disabled={disabled}
 						onClick={() => void deleteTranslation(settings.language as string)}
 					>
@@ -342,7 +339,7 @@ export function CaptionsPane() {
 				{translateError ? (
 					<p
 						style={{
-							margin: "0 var(--sp-4) 12px",
+							margin: 0,
 							font: "400 11.5px/1.5 var(--font-body)",
 							color: "var(--danger)",
 						}}
@@ -352,7 +349,7 @@ export function CaptionsPane() {
 				) : null}
 				<p
 					style={{
-						margin: "0 var(--sp-4) 14px",
+						margin: 0,
 						font: "400 11px/1.5 var(--font-body)",
 						color: "var(--meta)",
 					}}
@@ -507,7 +504,7 @@ export function CaptionsPane() {
 						))}
 					</select>
 				</div>
-				<div className={styles.paneRow} style={{ marginBottom: 16 }}>
+				<div className={styles.paneRow}>
 					<span className="label">{t("captions.maxWords")}</span>
 					<select
 						value={settings.maxWordsPerLine}
@@ -530,13 +527,13 @@ export function CaptionsPane() {
 const WORD_COUNTS = Array.from({ length: 12 }, (_, i) => i + 1);
 
 const selectStyle: React.CSSProperties = {
-	height: 32,
-	padding: "0 8px",
-	borderRadius: 8,
+	height: 30,
+	padding: "0 9px",
+	borderRadius: 7,
 	border: "1px solid var(--border)",
-	background: "var(--surface)",
+	background: "var(--surface-2)",
 	color: "var(--fg)",
-	font: "500 12.5px var(--font-body)",
+	font: "500 12px var(--font-body)",
 	maxWidth: 160,
 };
 

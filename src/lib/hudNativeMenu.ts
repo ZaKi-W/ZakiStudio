@@ -41,7 +41,6 @@ export interface HudNativeSettingsMenuRequest {
 		horizontalLayout: string;
 		verticalLayout: string;
 		language: string;
-		openStudio: string;
 	};
 }
 
@@ -51,5 +50,4 @@ export type HudNativeSettingsMenuResult =
 	| { action: "layout"; layout: "horizontal" | "vertical" }
 	| { action: "countdown"; seconds: 3 | 5 | 10 }
 	| { action: "locale"; locale: string }
-	| { action: "studio" }
 	| null;

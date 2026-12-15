@@ -1,8 +1,8 @@
 .body {
 	display: flex;
 	flex-direction: column;
-	gap: 14px;
-	padding: 6px var(--sp-4) 16px;
+	gap: 12px;
+	padding: 0;
 }
 
 .section {
@@ -38,7 +38,7 @@
 	padding: 10px 11px;
 	border-radius: 10px;
 	border: 1px solid var(--border);
-	background: var(--bg);
+	background: var(--surface-1);
 	color: var(--fg-2);
 	font: 500 12px/1.2 var(--font-body);
 	cursor: pointer;
@@ -102,9 +102,9 @@
 	flex-direction: column;
 	gap: 12px;
 	padding: 12px;
-	border-radius: 12px;
+	border-radius: 10px;
 	border: 1px solid var(--border);
-	background: var(--bg);
+	background: var(--surface-1);
 }
 
 .cardDisabled {

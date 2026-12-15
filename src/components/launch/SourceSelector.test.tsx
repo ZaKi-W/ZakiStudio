@@ -107,4 +107,68 @@ describe("SourceSelector", () => {
 
 		expect(window.electronAPI.openScreenRecordingSettings).toHaveBeenCalledTimes(1);
 	});
+
+	it("shows only screens without window tabs when preferredSourceKind=screen", async () => {
+		window.history.replaceState({}, "", "/?preferredSourceKind=screen");
+		const getSources = vi.fn().mockResolvedValue([
+			{
+				id: "screen:1:0",
+				name: "Display 1",
+				thumbnail: "data:image/png;base64,abc",
+				display_id: "1",
+				appIcon: null,
+			},
+			{
+				id: "screen:2:0",
+				name: "Display 2",
+				thumbnail: "data:image/png;base64,def",
+				display_id: "2",
+				appIcon: null,
+			},
+		]);
+		window.electronAPI = {
+			...window.electronAPI,
+			getSources,
+			selectSource: vi.fn(),
+		} as typeof window.electronAPI;
+
+		render(<SourceSelector />);
+
+		await screen.findByText("Display 1");
+		expect(screen.getByText("Display 2")).toBeInTheDocument();
+		expect(screen.getByText("Screens (2)")).toBeInTheDocument();
+		expect(screen.queryByRole("tab")).not.toBeInTheDocument();
+		expect(getSources).toHaveBeenCalledWith(
+			expect.objectContaining({ types: ["screen"], fetchWindowIcons: false }),
+		);
+		window.history.replaceState({}, "", "/");
+	});
+
+	it("shows only windows without screen tabs when preferredSourceKind=window", async () => {
+		window.history.replaceState({}, "", "/?preferredSourceKind=window");
+		const getSources = vi.fn().mockResolvedValue([
+			{
+				id: "window:10:0",
+				name: "Browser",
+				thumbnail: "data:image/png;base64,abc",
+				display_id: "1",
+				appIcon: null,
+			},
+		]);
+		window.electronAPI = {
+			...window.electronAPI,
+			getSources,
+			selectSource: vi.fn(),
+		} as typeof window.electronAPI;
+
+		render(<SourceSelector />);
+
+		await screen.findByText("Browser");
+		expect(screen.getByText("Windows (1)")).toBeInTheDocument();
+		expect(screen.queryByRole("tab")).not.toBeInTheDocument();
+		expect(getSources).toHaveBeenCalledWith(
+			expect.objectContaining({ types: ["window"], fetchWindowIcons: true }),
+		);
+		window.history.replaceState({}, "", "/");
+	});
 });

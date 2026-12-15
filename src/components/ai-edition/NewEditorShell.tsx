@@ -1236,23 +1236,12 @@ export function NewEditorShell() {
 								style={{
 									position: "absolute",
 									inset: 0,
-									// Right padding reserves just enough room for the floating
-									// inspector (facet rail ~74px, or the full panel ~320px when
-									// open) so the video resizes into the remaining space instead
-									// of sitting underneath it. Nothing floats over the other
-									// edges — playback transport lives in the timeline header
-									// (TransportBar, rendered from V4Timeline) instead of
-									// overlaying the preview — so top/bottom/left only need a
-									// thin margin off the stage's rounded corners, not a large
-									// fixed chunk that dwarfs the card on smaller windows.
-									//
-									// Native compositor: the D3D overlay is an opaque, always-on-top
-									// design lets the translucent panel float over the video, but the
-									// preview is now a plain in-DOM <canvas> (no OS window/airspace
-									// issue) — still reserve the inspector's real footprint (right:20 +
-									// rail:50 + gap:10 + panel:300 ≈ 380, +a small gap) so it doesn't
-									// draw its own translucent panel flush against the canvas edge.
-									padding: `60px ${inspectorOpen ? 400 : 74}px 16px 16px`,
+									// Right padding reserves the docked inspector footprint (64px facet rail,
+									// plus 320px inspector drawer when open or when a timeline region is selected)
+									// so the video smoothly resizes into the remaining space instead of sitting
+									// underneath the panel.
+									padding: `60px ${inspectorOpen || tl.selection !== null ? 396 : 76}px 16px 16px`,
+									transition: "padding-right var(--motion-base) var(--ease)",
 									boxSizing: "border-box",
 								}}
 							>

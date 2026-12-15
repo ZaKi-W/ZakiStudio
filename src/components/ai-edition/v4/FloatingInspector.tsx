@@ -95,18 +95,35 @@ export type Facet =
 	| "captions"
 	| "transcript";
 
-const FACETS: Array<{ id: Facet; labelKey: string; icon: typeof SlidersHorizontal }> = [
-	{ id: "effects", labelKey: "effects.title", icon: SlidersHorizontal },
-	{ id: "portrait", labelKey: "portrait.title", icon: ScanFace },
-	{ id: "layout", labelKey: "layout.title", icon: LayoutIcon },
-	{ id: "cursor", labelKey: "cursor.title", icon: MousePointer2 },
-	{ id: "animation", labelKey: "animation.title", icon: Activity },
-	{ id: "tilt3d", labelKey: "tilt3d.title", icon: Box },
-	{ id: "mosaic", labelKey: "mosaic.title", icon: Grid3x3 },
+type FacetGroup = "visual" | "motion" | "text";
+
+const FACETS: Array<{
+	id: Facet;
+	labelKey: string;
+	icon: typeof SlidersHorizontal;
+	group: FacetGroup;
+}> = [
+	{ id: "effects", labelKey: "effects.title", icon: SlidersHorizontal, group: "visual" },
+	{ id: "portrait", labelKey: "portrait.title", icon: ScanFace, group: "visual" },
+	{ id: "layout", labelKey: "layout.title", icon: LayoutIcon, group: "visual" },
+	{ id: "cursor", labelKey: "cursor.title", icon: MousePointer2, group: "motion" },
+	{ id: "animation", labelKey: "animation.title", icon: Activity, group: "motion" },
+	{ id: "tilt3d", labelKey: "tilt3d.title", icon: Box, group: "motion" },
+	{ id: "mosaic", labelKey: "mosaic.title", icon: Grid3x3, group: "motion" },
 	...(TRANSCRIPTION_FEATURE_ENABLED
 		? [
-				{ id: "captions" as const, labelKey: "facets.captions", icon: CaptionsIcon },
-				{ id: "transcript" as const, labelKey: "facets.transcript", icon: FileText },
+				{
+					id: "captions" as const,
+					labelKey: "facets.captions",
+					icon: CaptionsIcon,
+					group: "text" as const,
+				},
+				{
+					id: "transcript" as const,
+					labelKey: "facets.transcript",
+					icon: FileText,
+					group: "text" as const,
+				},
 			]
 		: []),
 ];
@@ -171,28 +188,37 @@ export function FloatingInspector({
 					)}
 				</div>
 			) : null}
-			<div className={styles.facetRail}>
-				{facets.map(({ id, labelKey, icon: Icon }) => (
-					<button
-						key={id}
-						type="button"
-						title={ts(labelKey)}
-						aria-label={ts(labelKey)}
-						aria-pressed={!selection && open && visibleFacet === id}
-						onClick={() => {
-							// Switching facets while an element is selected should show
-							// the facet, not leave the selection pane on top of it.
-							if (selection) tl.clearSelection();
-							if (facet === id && open) {
-								onToggleOpen();
-							} else {
-								onFacetChange(id);
-							}
-						}}
-					>
-						<Icon size={17} />
-					</button>
-				))}
+			<div className={styles.facetRail} data-open={effectiveOpen ? "true" : "false"}>
+				{facets.map(({ id, labelKey, icon: Icon, group }, index) => {
+					const label = ts(labelKey);
+					const prevGroup = index > 0 ? facets[index - 1].group : group;
+					return (
+						<div key={id} style={{ display: "contents" }}>
+							{index > 0 && prevGroup !== group ? (
+								<div className={styles.facetSep} role="separator" aria-hidden="true" />
+							) : null}
+							<button
+								type="button"
+								title={label}
+								aria-label={label}
+								aria-pressed={!selection && open && visibleFacet === id}
+								onClick={() => {
+									// Switching facets while an element is selected should show
+									// the facet, not leave the selection pane on top of it.
+									if (selection) tl.clearSelection();
+									if (facet === id && open) {
+										onToggleOpen();
+									} else {
+										onFacetChange(id);
+									}
+								}}
+							>
+								<Icon size={16} />
+								<span className={styles.facetBtnLabel}>{label}</span>
+							</button>
+						</div>
+					);
+				})}
 			</div>
 		</div>
 	);
@@ -200,46 +226,15 @@ export function FloatingInspector({
 
 function paneHeader(icon: React.ReactNode, title: string, onClose: () => void, closeLabel: string) {
 	return (
-		<header
-			style={{
-				display: "flex",
-				alignItems: "center",
-				gap: 8,
-				padding: "14px 16px 12px",
-				borderBottom: "1px solid var(--border-soft)",
-				// Le corps défile sous l'en-tête : sans ça, l'en-tête se comprime avec lui.
-				flexShrink: 0,
-			}}
-		>
-			<span style={{ display: "grid", placeItems: "center", color: "var(--muted)" }}>{icon}</span>
-			<h2
-				style={{
-					margin: 0,
-					flex: 1,
-					fontSize: 14,
-					fontWeight: 600,
-					color: "var(--fg-emphasis)",
-					letterSpacing: "-0.01em",
-				}}
-			>
-				{title}
-			</h2>
+		<header className={styles.inspectorHeader}>
+			<span className={styles.inspectorHeaderIcon}>{icon}</span>
+			<h2 className={styles.inspectorHeaderTitle}>{title}</h2>
 			<button
 				type="button"
 				title={closeLabel}
 				aria-label={closeLabel}
 				onClick={onClose}
-				style={{
-					width: 26,
-					height: 26,
-					display: "grid",
-					placeItems: "center",
-					borderRadius: 8,
-					color: "var(--muted)",
-					background: "transparent",
-					border: 0,
-					cursor: "pointer",
-				}}
+				className={styles.inspectorCloseBtn}
 			>
 				<X size={15} />
 			</button>
@@ -249,15 +244,8 @@ function paneHeader(icon: React.ReactNode, title: string, onClose: () => void, c
 
 function paneRow(label: string, control: React.ReactNode) {
 	return (
-		<div
-			style={{
-				display: "flex",
-				alignItems: "center",
-				justifyContent: "space-between",
-				gap: 10,
-			}}
-		>
-			<span style={{ fontSize: 12.5, color: "var(--fg-2)", fontWeight: 500 }}>{label}</span>
+		<div className={styles.inspectorRow}>
+			<span className={styles.inspectorRowLabel}>{label}</span>
 			{control}
 		</div>
 	);
@@ -369,7 +357,7 @@ export function SpeedControl({
 				<select
 					value={region.speed}
 					onChange={(e) => void tl.updateSpeedValue(region.id, Number(e.target.value))}
-					style={selectStyle}
+					className={styles.inspectorSelect}
 				>
 					{options.map((speed) => (
 						<option key={speed} value={speed}>
@@ -392,7 +380,8 @@ export function SpeedControl({
 					onKeyDown={(e) => {
 						if (e.key === "Enter") e.currentTarget.blur();
 					}}
-					style={{ ...selectStyle, width: 84, textAlign: "right" }}
+					className={styles.inspectorInput}
+					style={{ width: 84, textAlign: "right" }}
 				/>,
 			)}
 			{/* No hint past 16×. There is nothing for the user to do about it and nothing that
@@ -444,45 +433,14 @@ function SelectionPane({ tl, onClose }: { tl: TimelineApi; onClose: () => void }
 		onClose();
 	};
 
-	// Le panneau découpe son contenu (coins arrondis + flou), donc un corps sans ascenseur perd
-	// silencieusement ce qui dépasse — c'est ce qui arrivait au pane d'annotation, le plus haut de
-	// tous, dès qu'on réduisait la fenêtre. L'en-tête reste fixe, le corps défile, comme les
-	// panneaux de facette (cf. `.paneBody` de NewEditorShell).
-	const bodyStyle: React.CSSProperties = {
-		padding: "16px",
-		display: "flex",
-		flexDirection: "column",
-		gap: 16,
-		flex: "1 1 auto",
-		minHeight: 0,
-		overflowY: "auto",
-		overflowX: "hidden",
-		overscrollBehavior: "contain",
-		scrollbarWidth: "thin",
-		scrollbarColor: "var(--border) transparent",
-	};
-	const deleteBtnStyle: React.CSSProperties = {
-		display: "inline-flex",
-		alignItems: "center",
-		justifyContent: "center",
-		gap: 7,
-		padding: "9px 14px",
-		borderRadius: 10,
-		border: "1px solid var(--danger)",
-		background: "var(--danger-soft)",
-		color: "var(--danger)",
-		font: "600 13px var(--font-display)",
-		cursor: "pointer",
-	};
-
 	if (selection.kind === "zoom") {
 		const region = tl.zoomRegions.find((z) => z.id === selection.id);
 		if (!region) return null;
 		const focusMode = effectiveZoomFocusMode(region, { cameraOnly, autoFocusAll });
 		return (
-			<div style={{ display: "flex", flexDirection: "column", minHeight: 0 }}>
-				{paneHeader(<ZoomIn size={15} />, tt("labels.zoom"), onClose, tc("actions.close"))}
-				<div style={bodyStyle}>
+			<div className={styles.inspectorPaneShell}>
+				{paneHeader(<ZoomIn size={14} />, tt("labels.zoom"), onClose, tc("actions.close"))}
+				<div className={styles.inspectorBody}>
 					{paneRow(
 						ts("zoom.level"),
 						<select
@@ -490,7 +448,7 @@ function SelectionPane({ tl, onClose }: { tl: TimelineApi; onClose: () => void }
 							onChange={(e) =>
 								void tl.updateZoomDepth(region.id, Number(e.target.value) as 1 | 2 | 3 | 4 | 5 | 6)
 							}
-							style={selectStyle}
+							className={styles.inspectorSelect}
 						>
 							{ZOOM_DEPTHS.map((d) => (
 								<option key={d} value={d}>
@@ -515,7 +473,7 @@ function SelectionPane({ tl, onClose }: { tl: TimelineApi; onClose: () => void }
 										: (e.target.value as "iso" | "left" | "right"),
 								)
 							}
-							style={selectStyle}
+							className={styles.inspectorSelect}
 						>
 							<option value="none">{ts("zoom.threeD.none")}</option>
 							<option value="iso">{ts("zoom.threeD.preset.iso")}</option>
@@ -538,11 +496,7 @@ function SelectionPane({ tl, onClose }: { tl: TimelineApi; onClose: () => void }
 									onChange={(e) =>
 										void tl.updateZoomFocusMode(region.id, e.target.value as "manual" | "auto")
 									}
-									style={
-										autoFocusAll
-											? { ...selectStyle, opacity: 0.5, cursor: "not-allowed" }
-											: selectStyle
-									}
+									className={styles.inspectorSelect}
 								>
 									<option value="manual">{ts("zoom.focusMode.manual")}</option>
 									<option value="auto">{ts("zoom.focusMode.auto")}</option>
@@ -553,7 +507,7 @@ function SelectionPane({ tl, onClose }: { tl: TimelineApi; onClose: () => void }
 						// point to reset and no gimbal on the canvas (ZoomFocusOverlay bows out) — the
 						// reset button would be a no-op. When the global toggle is what forced auto, say
 						// so, and say where to turn it off.
-						<p style={{ margin: 0, font: "400 11px/1.45 var(--font-sans)", color: "var(--fg-2)" }}>
+						<p className={styles.inspectorDesc}>
 							{ts(
 								autoFocusAll ? "zoom.focusMode.lockedDisclaimer" : "zoom.focusMode.autoDescription",
 							)}
@@ -565,12 +519,12 @@ function SelectionPane({ tl, onClose }: { tl: TimelineApi; onClose: () => void }
 								tl.updateZoomFocusLive(region.id, { cx: 0.5, cy: 0.5 });
 								void tl.commitZoomFocus();
 							}}
-							style={secondaryBtnStyle}
+							className={styles.inspectorSecondaryBtn}
 						>
 							{te("inspector.resetFocusPoint")}
 						</button>
 					)}
-					<button type="button" onClick={deleteAndClose} style={deleteBtnStyle}>
+					<button type="button" onClick={deleteAndClose} className={styles.inspectorDangerBtn}>
 						<Trash2 size={14} />
 						{ts("zoom.deleteZoom")}
 					</button>
@@ -583,11 +537,11 @@ function SelectionPane({ tl, onClose }: { tl: TimelineApi; onClose: () => void }
 		const region = tl.speedRegions.find((s) => s.id === selection.id);
 		if (!region) return null;
 		return (
-			<div style={{ display: "flex", flexDirection: "column", minHeight: 0 }}>
-				{paneHeader(<ZoomIn size={15} />, tt("labels.speed"), onClose, tc("actions.close"))}
-				<div style={bodyStyle}>
+			<div className={styles.inspectorPaneShell}>
+				{paneHeader(<ZoomIn size={14} />, tt("labels.speed"), onClose, tc("actions.close"))}
+				<div className={styles.inspectorBody}>
 					<SpeedControl region={region} tl={tl} />
-					<button type="button" onClick={deleteAndClose} style={deleteBtnStyle}>
+					<button type="button" onClick={deleteAndClose} className={styles.inspectorDangerBtn}>
 						<Trash2 size={14} />
 						{ts("speed.deleteRegion")}
 					</button>
@@ -601,14 +555,14 @@ function SelectionPane({ tl, onClose }: { tl: TimelineApi; onClose: () => void }
 		if (!region) return null;
 		const hasBackground = hasTextBackground(region.style);
 		return (
-			<div style={{ display: "flex", flexDirection: "column", minHeight: 0 }}>
+			<div className={styles.inspectorPaneShell}>
 				{paneHeader(
-					<FileText size={15} />,
+					<FileText size={14} />,
 					tt("labels.annotationItem"),
 					onClose,
 					tc("actions.close"),
 				)}
-				<div style={bodyStyle}>
+				<div className={styles.inspectorBody}>
 					{/* Type switch. Only text annotations could ever be created, so image, arrow and
 					    blur were unreachable even though the compositor renders all four and every
 					    label here already shipped translated. Converting keeps the span and box, so
@@ -624,7 +578,7 @@ function SelectionPane({ tl, onClose }: { tl: TimelineApi; onClose: () => void }
 								);
 								void tl.commitAnnotationChange();
 							}}
-							style={selectStyle}
+							className={styles.inspectorSelect}
 						>
 							<option value="text">{ts("annotation.typeText")}</option>
 							<option value="image">{ts("annotation.typeImage")}</option>
@@ -633,37 +587,24 @@ function SelectionPane({ tl, onClose }: { tl: TimelineApi; onClose: () => void }
 						</select>,
 					)}
 					{region.type === "text" ? (
-						<div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-							<span style={{ fontSize: 12.5, color: "var(--fg-2)", fontWeight: 500 }}>
-								{ts("annotation.textContent")}
-							</span>
+						<div className={styles.inspectorCard}>
+							<span className={styles.inspectorRowLabel}>{ts("annotation.textContent")}</span>
 							<textarea
 								value={region.content ?? ""}
 								placeholder={ts("annotation.textPlaceholder")}
 								onChange={(e) => tl.updateAnnotationLive(region.id, { content: e.target.value })}
 								onBlur={commitAnnotation}
 								rows={2}
-								style={{
-									resize: "vertical",
-									padding: "8px 10px",
-									borderRadius: 9,
-									border: "1px solid var(--border)",
-									background: "var(--surface)",
-									color: "var(--fg)",
-									font: "500 13px var(--font-display)",
-								}}
+								className={styles.inspectorTextarea}
 							/>
 						</div>
 					) : null}
 					{region.type === "image" ? (
-						<div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+						<div className={styles.inspectorSection}>
 							{/* Read as a data URL, which is what the renderer expects: `content` holds
 							    "Separate storage for image data URL" (types.ts) and both the preview
 							    overlay and the compositor read it from there. */}
-							<label
-								style={{ ...secondaryBtnStyle, textAlign: "center", cursor: "pointer" }}
-								htmlFor={`ann-img-${region.id}`}
-							>
+							<label className={styles.inspectorSecondaryBtn} htmlFor={`ann-img-${region.id}`}>
 								{ts("annotation.uploadImage")}
 							</label>
 							<input
@@ -687,9 +628,7 @@ function SelectionPane({ tl, onClose }: { tl: TimelineApi; onClose: () => void }
 									reader.readAsDataURL(file);
 								}}
 							/>
-							<span style={{ font: "400 11px/1.4 var(--font-sans)", color: "var(--fg-2)" }}>
-								{ts("annotation.supportedFormats")}
-							</span>
+							<span className={styles.inspectorDesc}>{ts("annotation.supportedFormats")}</span>
 						</div>
 					) : null}
 					{region.type === "figure" ? (
@@ -707,7 +646,7 @@ function SelectionPane({ tl, onClose }: { tl: TimelineApi; onClose: () => void }
 										});
 										void tl.commitAnnotationChange();
 									}}
-									style={selectStyle}
+									className={styles.inspectorSelect}
 								>
 									{ARROW_DIRECTIONS.map((d) => (
 										<option key={d} value={d}>
@@ -768,7 +707,7 @@ function SelectionPane({ tl, onClose }: { tl: TimelineApi; onClose: () => void }
 										});
 										void tl.commitAnnotationChange();
 									}}
-									style={selectStyle}
+									className={styles.inspectorSelect}
 								>
 									<option value="blur">{ts("annotation.blurTypeBlur")}</option>
 									<option value="mosaic">{ts("annotation.blurTypeMosaic")}</option>
@@ -787,7 +726,7 @@ function SelectionPane({ tl, onClose }: { tl: TimelineApi; onClose: () => void }
 										});
 										void tl.commitAnnotationChange();
 									}}
-									style={selectStyle}
+									className={styles.inspectorSelect}
 								>
 									<option value="rectangle">{ts("annotation.blurShapeRectangle")}</option>
 									<option value="oval">{ts("annotation.blurShapeOval")}</option>
@@ -806,15 +745,7 @@ function SelectionPane({ tl, onClose }: { tl: TimelineApi; onClose: () => void }
 								// Say it rather than let the user discover it: the compositor masks the
 								// bounding box for a freehand shape, deliberately over-covering instead
 								// of leaving anything the user marked private visible in the export.
-								<p
-									style={{
-										margin: 0,
-										font: "400 11px/1.45 var(--font-sans)",
-										color: "var(--fg-2)",
-									}}
-								>
-									{te("inspector.freehandRendersAsBox")}
-								</p>
+								<p className={styles.inspectorDesc}>{te("inspector.freehandRendersAsBox")}</p>
 							) : null}
 						</>
 					) : null}
@@ -836,7 +767,8 @@ function SelectionPane({ tl, onClose }: { tl: TimelineApi; onClose: () => void }
 										})
 									}
 									onBlur={commitAnnotation}
-									style={{ ...selectStyle, width: 84, textAlign: "right" }}
+									className={styles.inspectorInput}
+									style={{ width: 84, textAlign: "right" }}
 								/>,
 							)
 						: null}
@@ -889,7 +821,7 @@ function SelectionPane({ tl, onClose }: { tl: TimelineApi; onClose: () => void }
 										});
 										void tl.commitAnnotationChange();
 									}}
-									style={selectStyle}
+									className={styles.inspectorSelect}
 								>
 									{TEXT_ANIMATION_VALUES.map((value) => (
 										<option key={value} value={value}>
@@ -914,7 +846,7 @@ function SelectionPane({ tl, onClose }: { tl: TimelineApi; onClose: () => void }
 								/>,
 							)
 						: null}
-					<button type="button" onClick={deleteAndClose} style={deleteBtnStyle}>
+					<button type="button" onClick={deleteAndClose} className={styles.inspectorDangerBtn}>
 						<Trash2 size={14} />
 						{ts("annotation.deleteAnnotation")}
 					</button>
@@ -927,9 +859,9 @@ function SelectionPane({ tl, onClose }: { tl: TimelineApi; onClose: () => void }
 		const region = tl.tilt3DRegions.find((r) => r.id === selection.id);
 		if (!region) return null;
 		return (
-			<div style={{ display: "flex", flexDirection: "column", minHeight: 0 }}>
-				{paneHeader(<Box size={15} />, ts("tilt3d.title"), onClose, tc("actions.close"))}
-				<div style={bodyStyle}>
+			<div className={styles.inspectorPaneShell}>
+				{paneHeader(<Box size={14} />, ts("tilt3d.title"), onClose, tc("actions.close"))}
+				<div className={styles.inspectorBody}>
 					<Tilt3DEditor
 						config={{
 							preset: region.preset,
@@ -946,7 +878,7 @@ function SelectionPane({ tl, onClose }: { tl: TimelineApi; onClose: () => void }
 							else void tl.commitTilt3D();
 						}}
 					/>
-					<button type="button" onClick={deleteAndClose} style={deleteBtnStyle}>
+					<button type="button" onClick={deleteAndClose} className={styles.inspectorDangerBtn}>
 						<Trash2 size={14} />
 						{te("inspector.deleteRegion")}
 					</button>
@@ -959,9 +891,9 @@ function SelectionPane({ tl, onClose }: { tl: TimelineApi; onClose: () => void }
 		const region = tl.mosaicRegions.find((r) => r.id === selection.id);
 		if (!region) return null;
 		return (
-			<div style={{ display: "flex", flexDirection: "column", minHeight: 0 }}>
-				{paneHeader(<Grid3x3 size={15} />, ts("mosaic.title"), onClose, tc("actions.close"))}
-				<div style={bodyStyle}>
+			<div className={styles.inspectorPaneShell}>
+				{paneHeader(<Grid3x3 size={14} />, ts("mosaic.title"), onClose, tc("actions.close"))}
+				<div className={styles.inspectorBody}>
 					<MosaicEditor
 						config={{
 							x: region.x,
@@ -981,7 +913,7 @@ function SelectionPane({ tl, onClose }: { tl: TimelineApi; onClose: () => void }
 							else void tl.commitMosaic();
 						}}
 					/>
-					<button type="button" onClick={deleteAndClose} style={deleteBtnStyle}>
+					<button type="button" onClick={deleteAndClose} className={styles.inspectorDangerBtn}>
 						<Trash2 size={14} />
 						{te("inspector.deleteRegion")}
 					</button>
@@ -994,18 +926,16 @@ function SelectionPane({ tl, onClose }: { tl: TimelineApi; onClose: () => void }
 		const region = tl.cameraFullscreenRegions.find((c) => c.id === selection.id);
 		if (!region) return null;
 		return (
-			<div style={{ display: "flex", flexDirection: "column", minHeight: 0 }}>
+			<div className={styles.inspectorPaneShell}>
 				{paneHeader(
-					<Maximize2 size={15} />,
+					<Maximize2 size={14} />,
 					tt("labels.cameraFullscreen"),
 					onClose,
 					tc("actions.close"),
 				)}
-				<div style={bodyStyle}>
-					<p style={{ margin: 0, fontSize: 12, lineHeight: 1.5, color: "var(--muted)" }}>
-						{te("inspector.cameraFullscreenDescription")}
-					</p>
-					<button type="button" onClick={deleteAndClose} style={deleteBtnStyle}>
+				<div className={styles.inspectorBody}>
+					<p className={styles.inspectorDesc}>{te("inspector.cameraFullscreenDescription")}</p>
+					<button type="button" onClick={deleteAndClose} className={styles.inspectorDangerBtn}>
 						<Trash2 size={14} />
 						{te("inspector.deleteRegion")}
 					</button>
@@ -1029,13 +959,13 @@ function SelectionPane({ tl, onClose }: { tl: TimelineApi; onClose: () => void }
 		onClose();
 	};
 	return (
-		<div style={{ display: "flex", flexDirection: "column", minHeight: 0 }}>
-			{paneHeader(<Scissors size={15} />, tt("labels.trim"), onClose, tc("actions.close"))}
-			<div style={bodyStyle}>
-				<p style={{ margin: 0, fontSize: 12, lineHeight: 1.5, color: "var(--muted)" }}>
+		<div className={styles.inspectorPaneShell}>
+			{paneHeader(<Scissors size={14} />, tt("labels.trim"), onClose, tc("actions.close"))}
+			<div className={styles.inspectorBody}>
+				<p className={styles.inspectorDesc}>
 					{te("inspector.trimHiddenDuration", { duration: durationSec.toFixed(1) })}
 				</p>
-				<button type="button" onClick={deleteTrimGroup} style={deleteBtnStyle}>
+				<button type="button" onClick={deleteTrimGroup} className={styles.inspectorDangerBtn}>
 					<Trash2 size={14} />
 					{te("inspector.restoreDeleteTrim")}
 				</button>
@@ -1043,26 +973,6 @@ function SelectionPane({ tl, onClose }: { tl: TimelineApi; onClose: () => void }
 		</div>
 	);
 }
-
-const selectStyle: React.CSSProperties = {
-	height: 32,
-	padding: "0 8px",
-	borderRadius: 8,
-	border: "1px solid var(--border)",
-	background: "var(--surface)",
-	color: "var(--fg)",
-	font: "500 12.5px var(--font-display)",
-};
-
-const secondaryBtnStyle: React.CSSProperties = {
-	padding: "9px 14px",
-	borderRadius: 10,
-	border: "1px solid var(--border-hi)",
-	background: "var(--surface-2)",
-	color: "var(--fg-2)",
-	font: "600 13px var(--font-display)",
-	cursor: "pointer",
-};
 
 const ZERO_SNAP_THRESHOLD = 2;
 const snapNearZero = (val: number) => (Math.abs(val) <= ZERO_SNAP_THRESHOLD ? 0 : val);
@@ -1079,11 +989,9 @@ function Tilt3DEditor({
 	const ts = useScopedT("settings");
 	return (
 		<>
-			<div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-				<span style={{ fontSize: 12.5, color: "var(--fg-2)", fontWeight: 500 }}>
-					{ts("tilt3d.direction")}
-				</span>
-				<div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 6 }}>
+			<div className={styles.inspectorSection}>
+				<span className={styles.inspectorSectionLabel}>{ts("tilt3d.direction")}</span>
+				<div className={styles.inspectorSegGrid}>
 					{TILT_3D_PRESET_ORDER.map((presetId) => {
 						const active = config.preset === presetId;
 						return (
@@ -1091,25 +999,14 @@ function Tilt3DEditor({
 								key={presetId}
 								type="button"
 								aria-pressed={active}
+								data-active={active ? "true" : "false"}
 								onClick={() =>
 									onCommit({
 										preset: presetId,
 										...TILT_3D_PRESETS[presetId],
 									})
 								}
-								style={{
-									height: 32,
-									padding: "0 8px",
-									borderRadius: 8,
-									border: active ? "1px solid var(--accent)" : "1px solid var(--border)",
-									background: active ? "var(--accent-soft)" : "var(--surface)",
-									color: active ? "var(--accent)" : "var(--fg-2)",
-									font: "600 12px var(--font-display)",
-									cursor: "pointer",
-									whiteSpace: "nowrap",
-									overflow: "hidden",
-									textOverflow: "ellipsis",
-								}}
+								className={styles.inspectorSegBtn}
 							>
 								{ts(`tilt3d.presets.${presetId}`)}
 							</button>
@@ -1119,20 +1016,7 @@ function Tilt3DEditor({
 						type="button"
 						onClick={() => onCommit({ ...ZERO_TILT_3D_CONFIG })}
 						title={ts("tilt3d.reset")}
-						style={{
-							height: 32,
-							padding: "0 8px",
-							borderRadius: 8,
-							border: "1px solid var(--border)",
-							background: "var(--surface)",
-							color: "var(--muted)",
-							font: "500 12px var(--font-display)",
-							cursor: "pointer",
-							display: "inline-flex",
-							alignItems: "center",
-							justifyContent: "center",
-							gap: 4,
-						}}
+						className={styles.inspectorSegBtn}
 					>
 						<RotateCcw size={12} />
 						{ts("tilt3d.reset")}
@@ -1209,46 +1093,15 @@ function Tilt3DFacetPane({ tl }: { tl: TimelineApi }) {
 	const { settings, setLive, commit, set } = useEditorSettings();
 	const currentConfig = settings.defaultTilt3D;
 	return (
-		<div style={{ display: "flex", flexDirection: "column", minHeight: 0 }}>
-			<header
-				style={{
-					display: "flex",
-					alignItems: "center",
-					gap: 8,
-					padding: "14px 44px 12px 16px",
-					borderBottom: "1px solid var(--border-soft)",
-					flexShrink: 0,
-				}}
-			>
-				<span style={{ display: "grid", placeItems: "center", color: "var(--muted)" }}>
-					<Box size={15} />
+		<div className={styles.inspectorPaneShell}>
+			<header className={`${styles.inspectorHeader} ${styles.inspectorHeaderWithCollapse}`}>
+				<span className={styles.inspectorHeaderIcon}>
+					<Box size={14} />
 				</span>
-				<h2
-					style={{
-						margin: 0,
-						flex: 1,
-						fontSize: 14,
-						fontWeight: 600,
-						color: "var(--fg-emphasis)",
-						letterSpacing: "-0.01em",
-					}}
-				>
-					{ts("tilt3d.title")}
-				</h2>
+				<h2 className={styles.inspectorHeaderTitle}>{ts("tilt3d.title")}</h2>
 			</header>
-			<div
-				style={{
-					padding: 16,
-					display: "flex",
-					flexDirection: "column",
-					gap: 14,
-					overflowY: "auto",
-					minHeight: 0,
-				}}
-			>
-				<p style={{ margin: 0, fontSize: 12, lineHeight: 1.5, color: "var(--muted)" }}>
-					{ts("tilt3d.description")}
-				</p>
+			<div className={styles.inspectorBody}>
+				<p className={styles.inspectorDesc}>{ts("tilt3d.description")}</p>
 				<Tilt3DEditor
 					config={currentConfig}
 					onChangeLive={(patch) => setLive({ defaultTilt3D: { ...currentConfig, ...patch } })}
@@ -1261,21 +1114,7 @@ function Tilt3DFacetPane({ tl }: { tl: TimelineApi }) {
 					type="button"
 					onClick={() => void tl.addTilt3D(undefined, undefined, currentConfig)}
 					disabled={!tl.hasDoc || tl.clips.length === 0}
-					style={{
-						display: "inline-flex",
-						alignItems: "center",
-						justifyContent: "center",
-						gap: 6,
-						height: 36,
-						padding: "0 14px",
-						borderRadius: 10,
-						border: "1px solid var(--accent)",
-						background: "var(--accent)",
-						color: "#fff",
-						font: "600 13px var(--font-display)",
-						cursor: !tl.hasDoc || tl.clips.length === 0 ? "not-allowed" : "pointer",
-						opacity: !tl.hasDoc || tl.clips.length === 0 ? 0.5 : 1,
-					}}
+					className={styles.inspectorPrimaryBtn}
 				>
 					<Plus size={14} />
 					{ts("tilt3d.addAtPlayhead")}
@@ -1297,28 +1136,13 @@ function FacetBody({
 	tl: TimelineApi;
 }) {
 	const te = useScopedT("editor");
-	// A small collapse affordance floated over the reused pane header.
 	const collapse = (
 		<button
 			type="button"
 			title={te("inspector.collapseInspector")}
 			aria-label={te("inspector.collapseInspector")}
 			onClick={onCollapse}
-			style={{
-				position: "absolute",
-				top: 12,
-				right: 12,
-				width: 26,
-				height: 26,
-				display: "grid",
-				placeItems: "center",
-				borderRadius: 8,
-				color: "var(--muted)",
-				background: "var(--surface-1)",
-				border: 0,
-				cursor: "pointer",
-				zIndex: 5,
-			}}
+			className={styles.inspectorCollapseBtn}
 		>
 			<ChevronRight size={15} />
 		</button>
@@ -1337,7 +1161,7 @@ function FacetBody({
 
 function wrap(collapse: React.ReactNode, body: React.ReactNode) {
 	return (
-		<div style={{ position: "relative", display: "flex", flexDirection: "column", minHeight: 0 }}>
+		<div className={styles.inspectorPaneShell}>
 			{collapse}
 			{body}
 		</div>
@@ -1357,39 +1181,19 @@ function MosaicEditor({
 
 	return (
 		<>
-			<div>
-				<div
-					style={{
-						fontSize: 11,
-						fontWeight: 600,
-						color: "var(--muted)",
-						marginBottom: 8,
-						letterSpacing: "0.02em",
-					}}
-				>
-					{ts("mosaic.style")}
-				</div>
-				<div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 6 }}>
+			<div className={styles.inspectorSection}>
+				<span className={styles.inspectorSectionLabel}>{ts("mosaic.style")}</span>
+				<div className={styles.inspectorSegGrid}>
 					{MOSAIC_STYLES.map((styleId) => {
 						const active = config.style === styleId;
 						return (
 							<button
 								key={styleId}
 								type="button"
+								aria-pressed={active}
+								data-active={active ? "true" : "false"}
 								onClick={() => onCommit({ style: styleId })}
-								style={{
-									padding: "7px 6px",
-									borderRadius: 8,
-									border: active
-										? "1px solid rgba(245, 158, 11, 0.7)"
-										: "1px solid var(--border-subtle)",
-									background: active ? "rgba(245, 158, 11, 0.16)" : "var(--surface-1)",
-									color: active ? "var(--text)" : "var(--muted)",
-									fontSize: 11.5,
-									fontWeight: 600,
-									cursor: "pointer",
-									whiteSpace: "nowrap",
-								}}
+								className={styles.inspectorSegBtn}
 							>
 								{ts(`mosaic.styles.${styleId}`)}
 							</button>
@@ -1398,39 +1202,19 @@ function MosaicEditor({
 				</div>
 			</div>
 
-			<div>
-				<div
-					style={{
-						fontSize: 11,
-						fontWeight: 600,
-						color: "var(--muted)",
-						marginBottom: 8,
-						letterSpacing: "0.02em",
-					}}
-				>
-					{ts("mosaic.shape")}
-				</div>
-				<div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 6 }}>
+			<div className={styles.inspectorSection}>
+				<span className={styles.inspectorSectionLabel}>{ts("mosaic.shape")}</span>
+				<div className={styles.inspectorSegGrid}>
 					{MOSAIC_SHAPES.map((shapeId) => {
 						const active = config.shape === shapeId;
 						return (
 							<button
 								key={shapeId}
 								type="button"
+								aria-pressed={active}
+								data-active={active ? "true" : "false"}
 								onClick={() => onCommit({ shape: shapeId })}
-								style={{
-									padding: "7px 6px",
-									borderRadius: 8,
-									border: active
-										? "1px solid rgba(245, 158, 11, 0.7)"
-										: "1px solid var(--border-subtle)",
-									background: active ? "rgba(245, 158, 11, 0.16)" : "var(--surface-1)",
-									color: active ? "var(--text)" : "var(--muted)",
-									fontSize: 11.5,
-									fontWeight: 600,
-									cursor: "pointer",
-									whiteSpace: "nowrap",
-								}}
+								className={styles.inspectorSegBtn}
 							>
 								{ts(`mosaic.shapes.${shapeId}`)}
 							</button>
@@ -1439,13 +1223,13 @@ function MosaicEditor({
 				</div>
 			</div>
 
-			<div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-				<span style={{ fontSize: 12, color: "var(--muted)" }}>{ts("mosaic.followZoom")}</span>
+			{paneRow(
+				ts("mosaic.followZoom"),
 				<Toggle
 					checked={config.followZoom !== false}
 					onChange={(checked) => onCommit({ followZoom: checked })}
-				/>
-			</div>
+				/>,
+			)}
 
 			{config.style !== "solid" ? (
 				<SliderCell
@@ -1459,15 +1243,15 @@ function MosaicEditor({
 					onCommit={() => onCommit()}
 				/>
 			) : (
-				<div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-					<span style={{ fontSize: 12, color: "var(--muted)" }}>{ts("mosaic.color")}</span>
+				paneRow(
+					ts("mosaic.color"),
 					<ColorField
 						label={ts("mosaic.color")}
 						value={config.color}
 						onChange={(color) => onChangeLive({ color })}
 						onCommit={() => onCommit()}
-					/>
-				</div>
+					/>,
+				)
 			)}
 
 			{config.shape === "rounded" ? (
@@ -1582,42 +1366,17 @@ function MosaicFacetPane({ tl }: { tl: TimelineApi }) {
 	const ts = useScopedT("settings");
 
 	return (
-		<div style={{ display: "flex", flexDirection: "column", minHeight: 0 }}>
-			<div
-				style={{
-					display: "flex",
-					alignItems: "center",
-					gap: 8,
-					padding: "13px 44px 12px 16px",
-					borderBottom: "1px solid var(--border-subtle)",
-				}}
-			>
-				<Grid3x3 size={15} />
-				<span style={{ fontSize: 13, fontWeight: 600, color: "var(--text)" }}>
-					{ts("mosaic.title")}
+		<div className={styles.inspectorPaneShell}>
+			<header className={`${styles.inspectorHeader} ${styles.inspectorHeaderWithCollapse}`}>
+				<span className={styles.inspectorHeaderIcon}>
+					<Grid3x3 size={14} />
 				</span>
-			</div>
-			<div
-				style={{
-					padding: "14px 16px 18px",
-					display: "flex",
-					flexDirection: "column",
-					gap: 14,
-					overflowY: "auto",
-				}}
-			>
-				<p
-					style={{
-						margin: 0,
-						fontSize: 12,
-						lineHeight: 1.5,
-						color: "var(--muted)",
-					}}
-				>
-					{ts("mosaic.description")}
-				</p>
+				<h2 className={styles.inspectorHeaderTitle}>{ts("mosaic.title")}</h2>
+			</header>
+			<div className={styles.inspectorBody}>
+				<p className={styles.inspectorDesc}>{ts("mosaic.description")}</p>
 
-				<div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+				<div className={styles.inspectorSection}>
 					{MOSAIC_STYLES.map((styleId) => (
 						<div
 							key={styleId}
@@ -1627,21 +1386,12 @@ function MosaicFacetPane({ tl }: { tl: TimelineApi }) {
 								e.dataTransfer.effectAllowed = "copy";
 							}}
 							onClick={() => void tl.addMosaic(undefined, undefined, { style: styleId })}
-							style={{
-								display: "flex",
-								alignItems: "center",
-								gap: 10,
-								padding: "9px 10px",
-								borderRadius: 10,
-								border: "1px solid var(--border-subtle)",
-								background: "var(--surface-1)",
-								cursor: "grab",
-							}}
+							className={styles.mosaicStyleCard}
 						>
 							<GripVertical size={13} style={{ color: "var(--muted)", flexShrink: 0 }} />
 							<MosaicStylePreviewSwatch styleId={styleId} />
 							<div style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
-								<span style={{ fontSize: 12.5, fontWeight: 600, color: "var(--text)" }}>
+								<span style={{ fontSize: 12.5, fontWeight: 600, color: "var(--fg)" }}>
 									{ts(`mosaic.styles.${styleId}`)}
 								</span>
 								<span style={{ fontSize: 11, color: "var(--muted)" }}>{ts("mosaic.dragHint")}</span>
@@ -1653,21 +1403,8 @@ function MosaicFacetPane({ tl }: { tl: TimelineApi }) {
 				<button
 					type="button"
 					onClick={() => void tl.addMosaic()}
-					style={{
-						display: "flex",
-						alignItems: "center",
-						justifyContent: "center",
-						gap: 6,
-						width: "100%",
-						padding: "9px 12px",
-						borderRadius: 10,
-						border: "1px solid rgba(245, 158, 11, 0.55)",
-						background: "rgba(245, 158, 11, 0.16)",
-						color: "var(--text)",
-						fontSize: 12.5,
-						fontWeight: 600,
-						cursor: "pointer",
-					}}
+					disabled={!tl.hasDoc || tl.clips.length === 0}
+					className={styles.inspectorPrimaryBtn}
 				>
 					<Plus size={14} />
 					{ts("mosaic.addAtPlayhead")}
