@@ -57,6 +57,7 @@
 		"screen": "Écran",
 		"area": "Zone",
 		"virtual": "Écran virtuel",
-		"unknown": "Enregistrement d'écran"
+		"unknown": "Enregistrement d'écran",
+		"cameraOnly": "Caméra seule"
 	}
 }

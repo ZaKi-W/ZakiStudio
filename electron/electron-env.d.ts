@@ -47,7 +47,7 @@ interface Window {
 				error?: string;
 			};
 		}>;
-		openNotes: () => Promise<{
+		openNotes: (options?: { cameraOnly?: boolean }) => Promise<{
 			opened: boolean;
 			reason?: string;
 		}>;
@@ -66,12 +66,18 @@ interface Window {
 		onAiEditionChatEvent: (
 			callback: (event: import("../src/native/contracts").AiEditionChatEvent) => void,
 		) => () => void;
+		/** Portrait matte generation progress, pushed per helper tick while a job runs. */
+		onMatteProgress: (
+			callback: (event: import("../src/native/contracts").MatteProgressEvent) => void,
+		) => () => void;
 		requestCameraAccess: () => Promise<{
 			success: boolean;
 			granted: boolean;
 			status: string;
 			error?: string;
 		}>;
+		/** Deep-links to the OS camera privacy pane. Fails on platforms without one. */
+		openCameraSettings: () => Promise<{ success: boolean; error?: string }>;
 		requestScreenAccess: () => Promise<{
 			success: boolean;
 			granted: boolean;
@@ -104,7 +110,10 @@ interface Window {
 			message?: string;
 			error?: string;
 		}>;
-		openRecordingStream: (fileName: string) => Promise<{ success: boolean; error?: string }>;
+		openRecordingStream: (
+			fileName: string,
+			source?: "camera-only",
+		) => Promise<{ success: boolean; error?: string }>;
 		appendRecordingChunk: (
 			fileName: string,
 			chunk: ArrayBuffer,
@@ -120,6 +129,7 @@ interface Window {
 			recording: boolean,
 			recordingId?: number,
 			cursorCaptureMode?: import("../src/lib/recordingSession").CursorCaptureMode,
+			recordingMode?: import("../src/lib/recordingSession").RecordingMode,
 		) => Promise<void>;
 		isNativeWindowsCaptureAvailable: () => Promise<{
 			success: boolean;

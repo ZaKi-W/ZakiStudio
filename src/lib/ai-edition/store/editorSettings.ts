@@ -29,11 +29,26 @@ import {
 	type WebcamSizePreset,
 } from "@/components/video-editor/types";
 import {
+	DEFAULT_PORTRAIT_BLUR_STRENGTH,
+	DEFAULT_PORTRAIT_MODE,
+	DEFAULT_PORTRAIT_OUTLINE_COLOR,
+	DEFAULT_PORTRAIT_OUTLINE_ENABLED,
+	DEFAULT_PORTRAIT_OUTLINE_WIDTH,
+	DEFAULT_PORTRAIT_VIRTUAL_BACKGROUND,
+	normalizePortraitBlurStrength,
+	normalizePortraitMode,
+	normalizePortraitOutlineColor,
+	normalizePortraitOutlineWidth,
+	normalizePortraitVirtualBackground,
+	type PortraitBackgroundMode,
+} from "@/lib/ai-edition/portrait/config";
+import {
 	DEFAULT_TILT_3D_CONFIG,
 	normalizeTilt3DConfig,
 	type Tilt3DConfig,
 } from "@/lib/ai-edition/timeline/tilt3d";
 import { DEFAULT_CURSOR_THEME_ID } from "@/lib/cursor/cursorThemes";
+import { normalizeRecordingMode, type RecordingMode } from "@/lib/recordingSession";
 import { DEFAULT_WALLPAPER } from "@/lib/wallpaper";
 import type { ScreenAnimationStyle as ZoomScreenAnimationStyle } from "@/lib/zoomMath/constants";
 import type { AspectRatio } from "@/utils/aspectRatioUtils";
@@ -95,11 +110,30 @@ export interface EditorSettingsSnapshot {
 	webcamReactiveZoom: boolean;
 	webcamSizePreset: WebcamSizePreset;
 	webcamPosition: WebcamPosition | null;
+	// ---- Portrait (人像抠图) --------------------------------------------------
+	// The LOOK lives here, next to the other camera appearance settings, because it
+	// is a project-wide appearance choice and because it has to ride the same
+	// `setLive` / `commit` slider-gesture model as every other continuous control.
+	// The generated matte VIDEO does not live here — it is derived from one specific
+	// camera file, so it hangs off that asset's `cameraTrack.mattePath`.
+	/** What happens to the camera's original background. `none` disables the feature. */
+	portraitMode: PortraitBackgroundMode;
+	/** 0..1 — mapped to a blur radius per render size by `portrait/renderParams`. */
+	portraitBlurStrength: number;
+	/** Same string grammar as `wallpaper`: `#hex`, `linear-gradient(...)`, `/wallpapers/…`, `data:`. */
+	portraitVirtualBackground: string;
+	portraitOutlineEnabled: boolean;
+	/** `#rrggbb`, normalised. Default white. */
+	portraitOutlineColor: string;
+	/** Width in output px at a 1080p-tall frame; rescaled per render size. */
+	portraitOutlineWidth: number;
 	cursor: CursorVisualSettings;
 	cursorShow: boolean;
 	cursorTheme: string;
 	autoFocusAll: boolean;
 	defaultTilt3D: Tilt3DConfig;
+	/** How the recording behind this project was captured. */
+	recordingMode: RecordingMode;
 }
 
 export const DEFAULT_EDITOR_SETTINGS: EditorSettingsSnapshot = {
@@ -122,6 +156,12 @@ export const DEFAULT_EDITOR_SETTINGS: EditorSettingsSnapshot = {
 	webcamReactiveZoom: DEFAULT_WEBCAM_REACTIVE_ZOOM,
 	webcamSizePreset: DEFAULT_WEBCAM_SIZE_PRESET,
 	webcamPosition: DEFAULT_WEBCAM_POSITION,
+	portraitMode: DEFAULT_PORTRAIT_MODE,
+	portraitBlurStrength: DEFAULT_PORTRAIT_BLUR_STRENGTH,
+	portraitVirtualBackground: DEFAULT_PORTRAIT_VIRTUAL_BACKGROUND,
+	portraitOutlineEnabled: DEFAULT_PORTRAIT_OUTLINE_ENABLED,
+	portraitOutlineColor: DEFAULT_PORTRAIT_OUTLINE_COLOR,
+	portraitOutlineWidth: DEFAULT_PORTRAIT_OUTLINE_WIDTH,
 	cursor: {
 		size: DEFAULT_CURSOR_SIZE,
 		smoothing: DEFAULT_CURSOR_SMOOTHING,
@@ -133,6 +173,25 @@ export const DEFAULT_EDITOR_SETTINGS: EditorSettingsSnapshot = {
 	cursorTheme: DEFAULT_CURSOR_THEME_ID,
 	autoFocusAll: true,
 	defaultTilt3D: DEFAULT_TILT_3D_CONFIG,
+	recordingMode: "screen",
+};
+
+/**
+ * Defaults for a camera-only (口播) project.
+ *
+ * The camera already fills the frame, so a wallpaper margin, card rounding and a
+ * drop shadow would only box the speaker into a card they never asked for. These
+ * are FALLBACKS, not overrides: {@link getEditorSettings} still prefers whatever
+ * the project persisted, so a user who deliberately dials padding back in keeps
+ * it across reopens. Only the three framing keys differ — everything else is the
+ * same default a screen project gets.
+ */
+export const CAMERA_ONLY_EDITOR_SETTINGS: EditorSettingsSnapshot = {
+	...DEFAULT_EDITOR_SETTINGS,
+	padding: 0,
+	borderRadius: 0,
+	shadowIntensity: 0,
+	recordingMode: "camera-only",
 };
 
 interface LegacyShape {
@@ -153,6 +212,16 @@ interface LegacyShape {
 	webcamReactiveZoom?: boolean;
 	webcamSizePreset?: WebcamSizePreset;
 	webcamPosition?: WebcamPosition | null;
+	// Portrait keys are stored under their own names rather than nested under a
+	// `portrait` object: `nextLegacy` flattens every patch key straight onto the
+	// envelope, and a nested object would have to be special-cased there (the way
+	// `cursor` is) for no benefit — nothing reads a `portrait` sub-object.
+	portraitMode?: PortraitBackgroundMode;
+	portraitBlurStrength?: number;
+	portraitVirtualBackground?: string;
+	portraitOutlineEnabled?: boolean;
+	portraitOutlineColor?: string;
+	portraitOutlineWidth?: number;
 	cursorSize?: number;
 	cursorSmoothing?: number;
 	cursorMotionBlur?: number;
@@ -162,6 +231,7 @@ interface LegacyShape {
 	cursorTheme?: string;
 	autoFocusAll?: boolean;
 	defaultTilt3D?: Partial<Tilt3DConfig>;
+	recordingMode?: unknown;
 }
 function isShape(value: unknown): value is LegacyShape {
 	return typeof value === "object" && value !== null;
@@ -207,17 +277,24 @@ export function getEditorSettings(doc: AxcutDocument | null | undefined): Editor
 		legacy?.motionBlurAmount,
 		DEFAULT_EDITOR_SETTINGS.motionBlurAmount,
 	);
+	// A camera-only project frames the speaker instead of a screen, so its
+	// framing keys fall back to the 口播 defaults. Anything the project actually
+	// persisted still wins, which is what keeps a reopened 口播 edit looking the
+	// way the user left it.
+	const recordingMode = normalizeRecordingMode(legacy?.recordingMode);
+	const framingDefaults =
+		recordingMode === "camera-only" ? CAMERA_ONLY_EDITOR_SETTINGS : DEFAULT_EDITOR_SETTINGS;
 	return {
 		wallpaper: str(legacy?.wallpaper, DEFAULT_EDITOR_SETTINGS.wallpaper),
 		aspectRatio: legacy?.aspectRatio ?? DEFAULT_EDITOR_SETTINGS.aspectRatio,
-		shadowIntensity: num(legacy?.shadowIntensity, DEFAULT_EDITOR_SETTINGS.shadowIntensity),
+		shadowIntensity: num(legacy?.shadowIntensity, framingDefaults.shadowIntensity),
 		showBlur: bool(legacy?.showBlur, DEFAULT_EDITOR_SETTINGS.showBlur),
 		motionBlurAmount: legacyScreenMotionBlur,
 		motionBlurZoom: num(legacy?.motionBlurZoom, legacyScreenMotionBlur),
 		motionBlurPan: num(legacy?.motionBlurPan, legacyScreenMotionBlur),
 		screenAnimationStyle: screenAnimationStyle(legacy?.screenAnimationStyle),
-		borderRadius: num(legacy?.borderRadius, DEFAULT_EDITOR_SETTINGS.borderRadius),
-		padding: num(legacy?.padding, DEFAULT_EDITOR_SETTINGS.padding),
+		borderRadius: num(legacy?.borderRadius, framingDefaults.borderRadius),
+		padding: num(legacy?.padding, framingDefaults.padding),
 		cropRegion: legacy?.cropRegion ?? DEFAULT_EDITOR_SETTINGS.cropRegion,
 		webcamLayoutPreset: legacy?.webcamLayoutPreset ?? DEFAULT_EDITOR_SETTINGS.webcamLayoutPreset,
 		webcamMaskShape: legacy?.webcamMaskShape ?? DEFAULT_EDITOR_SETTINGS.webcamMaskShape,
@@ -228,11 +305,26 @@ export function getEditorSettings(doc: AxcutDocument | null | undefined): Editor
 		),
 		webcamSizePreset: num(legacy?.webcamSizePreset, DEFAULT_EDITOR_SETTINGS.webcamSizePreset),
 		webcamPosition: normaliseWebcamPosition(legacy?.webcamPosition),
+		// Normalised rather than trusted: these come from a passthrough envelope that
+		// any build (or a hand edit) can write, so an unknown mode or an out-of-range
+		// slider value must degrade to a sane render instead of reaching a shader.
+		portraitMode: normalizePortraitMode(legacy?.portraitMode),
+		portraitBlurStrength: normalizePortraitBlurStrength(legacy?.portraitBlurStrength),
+		portraitVirtualBackground: normalizePortraitVirtualBackground(
+			legacy?.portraitVirtualBackground,
+		),
+		portraitOutlineEnabled: bool(
+			legacy?.portraitOutlineEnabled,
+			DEFAULT_EDITOR_SETTINGS.portraitOutlineEnabled,
+		),
+		portraitOutlineColor: normalizePortraitOutlineColor(legacy?.portraitOutlineColor),
+		portraitOutlineWidth: normalizePortraitOutlineWidth(legacy?.portraitOutlineWidth),
 		cursor,
 		cursorShow: bool(legacy?.cursorShow, DEFAULT_EDITOR_SETTINGS.cursorShow),
 		cursorTheme: str(legacy?.cursorTheme, DEFAULT_EDITOR_SETTINGS.cursorTheme),
 		autoFocusAll: bool(legacy?.autoFocusAll, DEFAULT_EDITOR_SETTINGS.autoFocusAll),
 		defaultTilt3D: normalizeTilt3DConfig(legacy?.defaultTilt3D),
+		recordingMode,
 	};
 }
 export interface EditorSettingsPatch {
@@ -253,6 +345,12 @@ export interface EditorSettingsPatch {
 	webcamReactiveZoom?: boolean;
 	webcamSizePreset?: WebcamSizePreset;
 	webcamPosition?: WebcamPosition | null;
+	portraitMode?: PortraitBackgroundMode;
+	portraitBlurStrength?: number;
+	portraitVirtualBackground?: string;
+	portraitOutlineEnabled?: boolean;
+	portraitOutlineColor?: string;
+	portraitOutlineWidth?: number;
 	cursor?: Partial<CursorVisualSettings> & { theme?: string; show?: boolean };
 	autoFocusAll?: boolean;
 	defaultTilt3D?: Tilt3DConfig;

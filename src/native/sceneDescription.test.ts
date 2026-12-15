@@ -1669,3 +1669,96 @@ describe("buildSceneDescription.captions", () => {
 		expect(text?.color).toBe("#ffffff");
 	});
 });
+
+describe("buildSceneDescription.portrait", () => {
+	it("serializes normalized portrait settings and per-clip mattePath", () => {
+		const asset = makeAsset({
+			id: "a1",
+			originalPath: "/screen.mp4",
+			cameraTrack: {
+				sourcePath: "/cam.mp4",
+				visible: true,
+				startMs: 0,
+				offsetMs: 0,
+				mattePath: "/cache/matte.mp4",
+			},
+		});
+		const clip = makeClip({
+			id: "c1",
+			assetId: "a1",
+			sourceStartSec: 0,
+			sourceEndSec: 5,
+			timelineStartSec: 0,
+			timelineEndSec: 5,
+		});
+		const doc = makeDoc({
+			assets: [asset],
+			timeline: { clips: [clip], trimRanges: [] },
+			legacyEditor: {
+				portraitMode: "virtual",
+				portraitBlurStrength: 0.75,
+				portraitOutlineEnabled: true,
+				portraitOutlineColor: "#00FF88",
+				portraitOutlineWidth: 8,
+				portraitVirtualBackground: "/wallpapers/wallpaper2.jpg",
+			},
+		});
+
+		const scene = buildSceneDescription(doc);
+		expect(scene.clips[0].mattePath).toBe("/cache/matte.mp4");
+		expect(scene.portrait).toEqual({
+			mode: "virtual",
+			blurStrength: 0.75,
+			outlineEnabled: true,
+			outlineColor: "#00ff88",
+			outlineWidth: 8,
+			virtualBackground: { kind: "image", path: "/wallpapers/wallpaper2.jpg" },
+		});
+	});
+
+	it("disables outline in portrait payload when mode is none", () => {
+		const doc = makeDoc({
+			legacyEditor: {
+				portraitMode: "none",
+				portraitOutlineEnabled: true,
+			},
+		});
+		const scene = buildSceneDescription(doc);
+		expect(scene.portrait?.mode).toBe("none");
+		expect(scene.portrait?.outlineEnabled).toBe(false);
+	});
+
+	it("serializes asset.mainMatte.mattePath in camera-only recording mode", () => {
+		const asset = makeAsset({
+			id: "a1",
+			originalPath: "/talking-head.mp4",
+			mainMatte: {
+				sourcePath: "/talking-head.mp4",
+				mattePath: "/cache/main-matte.mp4",
+				matteKey: "k1",
+				matteEngine: "apple-vision",
+				matteGeneratedAt: "2026-12-15T00:00:00.000Z",
+			},
+		});
+		const clip = makeClip({
+			id: "c1",
+			assetId: "a1",
+			sourceStartSec: 0,
+			sourceEndSec: 5,
+			timelineStartSec: 0,
+			timelineEndSec: 5,
+		});
+		const doc = makeDoc({
+			assets: [asset],
+			timeline: { clips: [clip], trimRanges: [] },
+			legacyEditor: {
+				recordingMode: "camera-only",
+				portraitMode: "cutout",
+			},
+		});
+
+		const scene = buildSceneDescription(doc);
+		expect(scene.clips[0].mattePath).toBe("/cache/main-matte.mp4");
+		expect(scene.portrait?.mode).toBe("cutout");
+	});
+});

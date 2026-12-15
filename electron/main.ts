@@ -477,9 +477,9 @@ function createSourceSelectorWindowWrapper(preferredSourceKind?: "screen" | "win
 	return sourceSelectorWindow;
 }
 
-function createNotesWindowWrapper() {
+function createNotesWindowWrapper(options: { cameraOnly?: boolean } = {}) {
 	{
-		notesWindow = createNotesWindow();
+		notesWindow = createNotesWindow(options);
 		notesWindow.on("closed", () => {
 			notesWindow = null;
 			if (mainWindow && !mainWindow.isDestroyed()) {

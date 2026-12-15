@@ -54,7 +54,9 @@
 		"unavailable": "Caméra non disponible",
 		"camera": "Caméra",
 		"cameraDevice": "Périphérique caméra",
-		"hidePreview": "Masquer l’aperçu de la caméra"
+		"hidePreview": "Masquer l’aperçu de la caméra",
+		"enableMirror": "Activer l’aperçu en miroir",
+		"disableMirror": "Désactiver l’aperçu en miroir"
 	},
 	"cursor": {
 		"useEditableCursor": "Utiliser le curseur éditable",

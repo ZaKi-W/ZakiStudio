@@ -626,3 +626,140 @@ fragment float4 ps_kawase_up(FSOut i [[stage_in]],
     s += rgbTex.sample(sampNV, uv + float2(-hp.x, -hp.y)) * 2.0;
     return s / 12.0;
 }
+
+// =================================================================================
+// Portrait matting (人像抠图): horizontal blur pass + composite (cutout/blur/virtual + outline).
+// Pixel math mirrors `src/components/ai-edition/PortraitCanvas.tsx` and `portrait/renderParams.ts`.
+// =================================================================================
+
+inline float portrait_raw_alpha(float2 uv,
+                                float2 uv_max,
+                                float alpha_scale,
+                                float alpha_offset,
+                                texture2d<float, access::sample> texMatteY)
+{
+    float2 cuv = clamp(uv, float2(0.0, 0.0), uv_max);
+    float y = texMatteY.sample(sampNV, cuv).r;
+    return clamp(y * alpha_scale + alpha_offset, 0.0, 1.0);
+}
+
+fragment float4 ps_portrait_blur_h(VSOut i [[stage_in]],
+                                   constant Layer &layer [[buffer(0)]],
+                                   texture2d<float, access::sample> texY [[texture(0)]],
+                                   texture2d<float, access::sample> texUV [[texture(1)]])
+{
+    float2 step_uv = layer.fx.xy;
+    float u_min = layer.fx.z;
+    float u_max = layer.fx.w;
+    if (abs(step_uv.x) <= 1e-6 && abs(step_uv.y) <= 1e-6)
+    {
+        return float4(sample_yuv(i.uv, texY, texUV), 1.0);
+    }
+    auto sample_clamped = [&](float2 uv) -> float3 {
+        float2 c = float2(clamp(uv.x, u_min, u_max), uv.y);
+        return sample_yuv(c, texY, texUV);
+    };
+    float3 sum = sample_clamped(i.uv) * 0.28;
+    sum += sample_clamped(i.uv + step_uv) * 0.18;
+    sum += sample_clamped(i.uv - step_uv) * 0.18;
+    sum += sample_clamped(i.uv + step_uv * 2.0) * 0.10;
+    sum += sample_clamped(i.uv - step_uv * 2.0) * 0.10;
+    sum += sample_clamped(i.uv + step_uv * 3.0) * 0.08;
+    sum += sample_clamped(i.uv - step_uv * 3.0) * 0.08;
+    return float4(sum, 1.0);
+}
+
+fragment float4 ps_portrait_composite(VSOut i [[stage_in]],
+                                      constant Layer &layer [[buffer(0)]],
+                                      texture2d<float, access::sample> texY [[texture(0)]],
+                                      texture2d<float, access::sample> texUV [[texture(1)]],
+                                      texture2d<float, access::sample> texImg [[texture(2)]],
+                                      texture2d<float, access::sample> texMatteY [[texture(3)]])
+{
+    float feather = layer.fx.x;
+    float blur_radius = layer.fx.y;
+    float2 matte_texel = layer.fx.zw;
+    float2 muv_max = layer.src_prev.zw;
+    float2 muv = clamp(i.uv * layer.src_prev.xy, float2(0.0, 0.0), muv_max);
+    float alpha_scale = layer.mb.x;
+    float alpha_offset = layer.mb.y;
+
+    float a = portrait_raw_alpha(muv, muv_max, alpha_scale, alpha_offset, texMatteY);
+    if (feather > 0.001)
+    {
+        float2 d = matte_texel * feather;
+        float sum = a;
+        sum += portrait_raw_alpha(muv + float2(d.x, 0.0), muv_max, alpha_scale, alpha_offset, texMatteY);
+        sum += portrait_raw_alpha(muv + float2(-d.x, 0.0), muv_max, alpha_scale, alpha_offset, texMatteY);
+        sum += portrait_raw_alpha(muv + float2(0.0, d.y), muv_max, alpha_scale, alpha_offset, texMatteY);
+        sum += portrait_raw_alpha(muv + float2(0.0, -d.y), muv_max, alpha_scale, alpha_offset, texMatteY);
+        sum += portrait_raw_alpha(muv + d, muv_max, alpha_scale, alpha_offset, texMatteY);
+        sum += portrait_raw_alpha(muv - d, muv_max, alpha_scale, alpha_offset, texMatteY);
+        a = clamp(sum / 7.0, 0.0, 1.0);
+    }
+
+    float outline_radius = layer.color.a;
+    float outline = 0.0;
+    if (outline_radius > 0.001)
+    {
+        float2 r = matte_texel * outline_radius;
+        float mx = a;
+        mx = max(mx, portrait_raw_alpha(muv + float2(r.x, 0.0), muv_max, alpha_scale, alpha_offset, texMatteY));
+        mx = max(mx, portrait_raw_alpha(muv + float2(-r.x, 0.0), muv_max, alpha_scale, alpha_offset, texMatteY));
+        mx = max(mx, portrait_raw_alpha(muv + float2(0.0, r.y), muv_max, alpha_scale, alpha_offset, texMatteY));
+        mx = max(mx, portrait_raw_alpha(muv + float2(0.0, -r.y), muv_max, alpha_scale, alpha_offset, texMatteY));
+        mx = max(mx, portrait_raw_alpha(muv + r, muv_max, alpha_scale, alpha_offset, texMatteY));
+        mx = max(mx, portrait_raw_alpha(muv - r, muv_max, alpha_scale, alpha_offset, texMatteY));
+        mx = max(mx, portrait_raw_alpha(muv + float2(r.x, -r.y), muv_max, alpha_scale, alpha_offset, texMatteY));
+        mx = max(mx, portrait_raw_alpha(muv + float2(-r.x, r.y), muv_max, alpha_scale, alpha_offset, texMatteY));
+        outline = clamp(mx - a, 0.0, 1.0);
+    }
+
+    float3 sharp = sample_yuv(i.uv, texY, texUV);
+    float coverage = clamp(a + outline, 0.0, 1.0);
+    float3 person = sharp * a + layer.color.rgb * outline;
+
+    float4 col;
+    if (layer.mode > 2.5)
+    {
+        // mode 3: virtual background rendered into texImg (self.accum)
+        float2 quv = clamp(i.local / max(layer.quad_px, float2(1.0, 1.0)), float2(0.0, 0.0), float2(1.0, 1.0));
+        float3 bg = texImg.sample(sampNV, quv).rgb;
+        col = float4(person + bg * (1.0 - coverage), 1.0);
+    }
+    else if (layer.mode > 1.5)
+    {
+        // mode 2: blurred background (vertical pass of separable Gaussian over texImg)
+        float2 quv = clamp(i.local / max(layer.quad_px, float2(1.0, 1.0)), float2(0.0, 0.0), float2(1.0, 1.0));
+        float3 bg;
+        if (blur_radius <= 0.001)
+        {
+            bg = sharp;
+        }
+        else
+        {
+            float2 d = float2(0.0, blur_radius / max(layer.quad_px.y, 1.0));
+            bg = texImg.sample(sampNV, quv).rgb * 0.28;
+            bg += texImg.sample(sampNV, clamp(quv + d, 0.0, 1.0)).rgb * 0.18;
+            bg += texImg.sample(sampNV, clamp(quv - d, 0.0, 1.0)).rgb * 0.18;
+            bg += texImg.sample(sampNV, clamp(quv + d * 2.0, 0.0, 1.0)).rgb * 0.10;
+            bg += texImg.sample(sampNV, clamp(quv - d * 2.0, 0.0, 1.0)).rgb * 0.10;
+            bg += texImg.sample(sampNV, clamp(quv + d * 3.0, 0.0, 1.0)).rgb * 0.08;
+            bg += texImg.sample(sampNV, clamp(quv - d * 3.0, 0.0, 1.0)).rgb * 0.08;
+        }
+        col = float4(person + bg * (1.0 - coverage), 1.0);
+    }
+    else
+    {
+        // mode 1: cutout (transparent outside person + outline)
+        col = float4(person, coverage);
+    }
+
+    float mask = 1.0;
+    if (layer.radius_px > 0.0)
+    {
+        float sd = sd_round_rect(i.local - layer.quad_px * 0.5, layer.quad_px * 0.5, layer.radius_px);
+        mask = clamp(0.5 - sd, 0.0, 1.0);
+    }
+    return col * mask;
+}

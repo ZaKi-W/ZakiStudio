@@ -314,7 +314,10 @@ describe("mediaLinksRegistry", () => {
 			});
 			try {
 				const rejections = await withoutUnhandledRejections(async () => {
-					const lookup = findMediaLinksByFingerprint(tempDir, moved);
+					// Attach the rejection handler before the next tick: removing the
+					// directory can make the read fail, and that is allowed — only an
+					// unhandled rejection escaping the process is not.
+					const lookup = findMediaLinksByFingerprint(tempDir, moved).catch(() => undefined);
 					await rmBestEffort(tempDir);
 					await lookup;
 				});

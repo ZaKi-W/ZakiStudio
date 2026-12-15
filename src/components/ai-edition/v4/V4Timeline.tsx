@@ -795,6 +795,11 @@ export function V4Timeline({
 	// This large component only needs one persisted boolean. Subscribing it to the
 	// transient settings overlay made every inspector slider frame rebuild the full timeline.
 	const autoFocusAll = useProjectStore((state) => getEditorSettings(state.document).autoFocusAll);
+	// Auto-focus follows the cursor, and a camera-only (口播) take has none — the
+	// toggle would only ever switch an invisible feature off and on.
+	const isCameraOnly = useProjectStore(
+		(state) => getEditorSettings(state.document).recordingMode === "camera-only",
+	);
 	const highlightedSpan = useProjectStore((state) => state.highlightedSpan);
 	const [autoEnhanceOpen, setAutoEnhanceOpen] = useState(false);
 	const [autoBusy, setAutoBusy] = useState(false);
@@ -2103,23 +2108,25 @@ export function V4Timeline({
 						>
 							<Scissors size={15} />
 						</button>
-						<button
-							type="button"
-							className={styles.tlToolBtn}
-							aria-pressed={autoFocusAll}
-							title={t(autoFocusAll ? "buttons.autoFocusAllOn" : "buttons.autoFocusAllOff")}
-							aria-label={t(autoFocusAll ? "buttons.autoFocusAllOn" : "buttons.autoFocusAllOff")}
-							onClick={() => {
-								const state = useProjectStore.getState();
-								const document = state.document;
-								if (!document) return;
-								const next = patchEditorSettings(document, { autoFocusAll: !autoFocusAll });
-								state.setDocument(next);
-								void state.saveDocument(next);
-							}}
-						>
-							<Crosshair size={15} />
-						</button>
+						{isCameraOnly ? null : (
+							<button
+								type="button"
+								className={styles.tlToolBtn}
+								aria-pressed={autoFocusAll}
+								title={t(autoFocusAll ? "buttons.autoFocusAllOn" : "buttons.autoFocusAllOff")}
+								aria-label={t(autoFocusAll ? "buttons.autoFocusAllOn" : "buttons.autoFocusAllOff")}
+								onClick={() => {
+									const state = useProjectStore.getState();
+									const document = state.document;
+									if (!document) return;
+									const next = patchEditorSettings(document, { autoFocusAll: !autoFocusAll });
+									state.setDocument(next);
+									void state.saveDocument(next);
+								}}
+							>
+								<Crosshair size={15} />
+							</button>
+						)}
 						<button
 							type="button"
 							className={styles.tlToolBtn}

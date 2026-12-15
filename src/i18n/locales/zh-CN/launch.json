@@ -54,7 +54,9 @@
 		"unavailable": "摄像头不可用",
 		"camera": "摄像头",
 		"cameraDevice": "摄像头设备",
-		"hidePreview": "隐藏摄像头预览"
+		"hidePreview": "隐藏摄像头预览",
+		"enableMirror": "启用镜像预览",
+		"disableMirror": "关闭镜像预览"
 	},
 	"cursor": {
 		"useEditableCursor": "使用可编辑光标",

@@ -1,4 +1,4 @@
-import { Camera, EyeOff } from "lucide-react";
+import { Camera, EyeOff, FlipHorizontal2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useScopedT } from "@/contexts/I18nContext";
 import {
@@ -8,7 +8,13 @@ import {
 } from "@/lib/cameraOverlay";
 import styles from "./CameraOverlay.module.css";
 
-function DirectCameraPreview({ deviceId }: { deviceId: string | null }) {
+function DirectCameraPreview({
+	deviceId,
+	mirrored,
+}: {
+	deviceId: string | null;
+	mirrored: boolean;
+}) {
 	const videoRef = useRef<HTMLVideoElement | null>(null);
 	const [hasFrame, setHasFrame] = useState(false);
 
@@ -55,7 +61,7 @@ function DirectCameraPreview({ deviceId }: { deviceId: string | null }) {
 			) : null}
 			<video
 				ref={videoRef}
-				className={styles.preview}
+				className={`${styles.preview} ${mirrored ? styles.mirrored : ""}`}
 				hidden={!hasFrame}
 				autoPlay
 				muted
@@ -65,7 +71,13 @@ function DirectCameraPreview({ deviceId }: { deviceId: string | null }) {
 	);
 }
 
-function BridgedCameraPreview({ nativePreview }: { nativePreview: boolean }) {
+function BridgedCameraPreview({
+	nativePreview,
+	mirrored,
+}: {
+	nativePreview: boolean;
+	mirrored: boolean;
+}) {
 	const canvasRef = useRef<HTMLCanvasElement | null>(null);
 	const imageRef = useRef<HTMLImageElement | null>(null);
 	const [hasFrame, setHasFrame] = useState(false);
@@ -111,9 +123,18 @@ function BridgedCameraPreview({ nativePreview }: { nativePreview: boolean }) {
 				</div>
 			) : null}
 			{nativePreview ? (
-				<canvas ref={canvasRef} className={styles.preview} hidden={!hasFrame} />
+				<canvas
+					ref={canvasRef}
+					className={`${styles.preview} ${mirrored ? styles.mirrored : ""}`}
+					hidden={!hasFrame}
+				/>
 			) : (
-				<img ref={imageRef} className={styles.preview} hidden={!hasFrame} alt="" />
+				<img
+					ref={imageRef}
+					className={`${styles.preview} ${mirrored ? styles.mirrored : ""}`}
+					hidden={!hasFrame}
+					alt=""
+				/>
 			)}
 		</>
 	);
@@ -123,24 +144,49 @@ export function CameraOverlay() {
 	const t = useScopedT("launch");
 	const params = new URLSearchParams(window.location.search);
 	const previewSource = params.get("previewSource");
+	const isCameraOnly = params.get("mode") === "camera-only";
+	// Mirrored by default: a self-view that behaves like a mirror is what people
+	// expect when they move. Only the preview is flipped — the recording is
+	// written from the raw camera stream, so background text in the saved file
+	// is never reversed.
+	const [mirrored, setMirrored] = useState(true);
 
 	return (
-		<div className={styles.root} data-testid="camera-overlay">
+		<div
+			className={styles.root}
+			data-testid="camera-overlay"
+			data-mode={isCameraOnly ? "camera-only" : "pip"}
+		>
 			<div className={styles.frame}>
 				{previewSource === "direct" ? (
-					<DirectCameraPreview deviceId={params.get("deviceId")} />
+					<DirectCameraPreview deviceId={params.get("deviceId")} mirrored={mirrored} />
 				) : (
-					<BridgedCameraPreview nativePreview={previewSource === "native"} />
+					<BridgedCameraPreview nativePreview={previewSource === "native"} mirrored={mirrored} />
 				)}
-				<button
-					type="button"
-					className={styles.hideButton}
-					aria-label={t("webcam.hidePreview")}
-					title={t("webcam.hidePreview")}
-					onClick={() => window.electronAPI?.hideCameraOverlay?.()}
-				>
-					<EyeOff size={15} />
-				</button>
+				<div className={styles.controls}>
+					{isCameraOnly ? (
+						<button
+							type="button"
+							className={styles.controlButton}
+							data-testid="camera-overlay-mirror-button"
+							aria-label={mirrored ? t("webcam.disableMirror") : t("webcam.enableMirror")}
+							aria-pressed={mirrored}
+							title={mirrored ? t("webcam.disableMirror") : t("webcam.enableMirror")}
+							onClick={() => setMirrored((current) => !current)}
+						>
+							<FlipHorizontal2 size={15} />
+						</button>
+					) : null}
+					<button
+						type="button"
+						className={styles.hideButton}
+						aria-label={t("webcam.hidePreview")}
+						title={t("webcam.hidePreview")}
+						onClick={() => window.electronAPI?.hideCameraOverlay?.()}
+					>
+						<EyeOff size={15} />
+					</button>
+				</div>
 			</div>
 		</div>
 	);

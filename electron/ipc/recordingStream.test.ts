@@ -1,19 +1,76 @@
 import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RecordingStreamRegistry } from "./recordingStream";
 
 describe("RecordingStreamRegistry", () => {
 	let dir: string;
 	const pathFor = (name: string) => path.join(dir, name);
+	const cameraHooks = () => ({
+		open: vi.fn(),
+		append: vi.fn(),
+		end: vi.fn(),
+		discard: vi.fn(),
+	});
 
 	beforeEach(async () => {
 		dir = await mkdtemp(path.join(tmpdir(), "openscreen-stream-"));
 	});
 
 	afterEach(async () => {
+		vi.restoreAllMocks();
 		await rm(dir, { recursive: true, force: true });
+	});
+
+	it("forwards only webcam sidecars and explicitly marked camera takes, in disk order", async () => {
+		const hooks = cameraHooks();
+		const registry = new RecordingStreamRegistry(hooks);
+		for (const name of ["screen.webm", "rec-webcam.webm", "camera.webm"]) {
+			await registry.open(name, pathFor(name), name === "camera.webm" ? "camera-only" : undefined);
+			await registry.append(name, Buffer.from("abc"));
+			await registry.append(name, Buffer.from("def"));
+			await registry.finalize(name);
+		}
+		const cameraFiles = [pathFor("rec-webcam.webm"), pathFor("camera.webm")];
+		expect(hooks.open.mock.calls).toEqual(cameraFiles.map((path) => [path]));
+		expect(hooks.append.mock.calls).toEqual(
+			cameraFiles.flatMap((path) => [
+				[path, Buffer.from("abc")],
+				[path, Buffer.from("def")],
+			]),
+		);
+		expect(hooks.end.mock.calls).toEqual(cameraFiles.map((path) => [path]));
+		expect(hooks.discard).not.toHaveBeenCalled();
+	});
+
+	it("drops camera jobs when reopening and discarding a stream", async () => {
+		const hooks = cameraHooks();
+		const registry = new RecordingStreamRegistry(hooks);
+		const name = "rec-webcam.webm";
+		await registry.open(name, pathFor(name));
+		await registry.open(name, pathFor(name));
+		await registry.discard(name, pathFor(name));
+		expect(hooks.discard.mock.calls).toEqual([[pathFor(name)], [pathFor(name)]]);
+		expect(hooks.end).not.toHaveBeenCalled();
+	});
+
+	it("keeps recording after a camera processing failure", async () => {
+		vi.spyOn(console, "warn").mockImplementation(() => undefined);
+		const hooks = cameraHooks();
+		hooks.append.mockImplementation(() => {
+			throw new Error("matte helper exited");
+		});
+		const registry = new RecordingStreamRegistry(hooks);
+		const name = "rec-webcam.webm";
+		await registry.open(name, pathFor(name));
+		await registry.append(name, Buffer.from("one"));
+		await registry.append(name, Buffer.from("two"));
+		expect(await registry.finalize(name)).toBe(true);
+		expect(await readFile(pathFor(name), "utf8")).toBe("onetwo");
+		expect(hooks.discard).toHaveBeenCalledWith(pathFor(name));
+		expect(hooks.append).toHaveBeenCalledTimes(1);
+		expect(hooks.end).not.toHaveBeenCalled();
 	});
 
 	it("streams chunks to disk in order and reports streamed on finalize", async () => {

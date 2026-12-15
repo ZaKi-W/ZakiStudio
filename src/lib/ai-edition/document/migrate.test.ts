@@ -475,3 +475,38 @@ describe("migrateRawDocumentToCurrent", () => {
 		expect(() => documentSchema.parse(upgraded)).not.toThrow();
 	});
 });
+
+describe("recordingMode survives the v2 <-> v3 migration", () => {
+	it("carries a camera-only media flag into the legacyEditor envelope", () => {
+		const doc = migrateProjectDataToAxcutDocument(
+			makeV2Project({
+				media: { screenVideoPath: "/recordings/talk.webm", recordingMode: "camera-only" },
+			}),
+		);
+		expect((doc.legacyEditor as Record<string, unknown>).recordingMode).toBe("camera-only");
+		expect(getEditorSettings(doc).recordingMode).toBe("camera-only");
+	});
+
+	it("leaves a screen project unmarked", () => {
+		const doc = migrateProjectDataToAxcutDocument(makeV2Project());
+		expect((doc.legacyEditor as Record<string, unknown>).recordingMode).toBeUndefined();
+		expect(getEditorSettings(doc).recordingMode).toBe("screen");
+	});
+
+	it("reads the mode back out when downgrading to v2", () => {
+		const doc = migrateProjectDataToAxcutDocument(
+			makeV2Project({
+				media: { screenVideoPath: "/recordings/talk.webm", recordingMode: "camera-only" },
+			}),
+		);
+		const project = migrateAxcutDocumentToProjectData(doc);
+		expect(project.media?.recordingMode).toBe("camera-only");
+	});
+
+	it("omits the mode for a screen project when downgrading to v2", () => {
+		const project = migrateAxcutDocumentToProjectData(
+			migrateProjectDataToAxcutDocument(makeV2Project()),
+		);
+		expect(project.media?.recordingMode).toBeUndefined();
+	});
+});

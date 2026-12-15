@@ -11,6 +11,7 @@ import {
 	MousePointer2,
 	Plus,
 	RotateCcw,
+	ScanFace,
 	Scissors,
 	SlidersHorizontal,
 	Trash2,
@@ -64,9 +65,11 @@ import {
 	ZERO_TILT_3D_CONFIG,
 } from "@/lib/ai-edition/timeline/tilt3d";
 import { coalescedTrimGroups } from "@/lib/ai-edition/timeline/trim-mapping";
+import { effectiveZoomFocusMode } from "@/lib/ai-edition/timeline/zoom-focus-mode";
 import { TRANSCRIPTION_FEATURE_ENABLED } from "@/lib/featureFlags";
 import { CaptionsPane } from "../CaptionsPane";
 import { ColorField } from "../ColorField";
+import { PortraitPane } from "../PortraitPane";
 import {
 	AnimationPane,
 	CursorPane,
@@ -83,6 +86,7 @@ type TimelineApi = ReturnType<typeof useTimeline>;
 export type Facet =
 	| "background"
 	| "effects"
+	| "portrait"
 	| "layout"
 	| "cursor"
 	| "animation"
@@ -93,6 +97,7 @@ export type Facet =
 
 const FACETS: Array<{ id: Facet; labelKey: string; icon: typeof SlidersHorizontal }> = [
 	{ id: "effects", labelKey: "effects.title", icon: SlidersHorizontal },
+	{ id: "portrait", labelKey: "portrait.title", icon: ScanFace },
 	{ id: "layout", labelKey: "layout.title", icon: LayoutIcon },
 	{ id: "cursor", labelKey: "cursor.title", icon: MousePointer2 },
 	{ id: "animation", labelKey: "animation.title", icon: Activity },
@@ -132,12 +137,24 @@ export function FloatingInspector({
 	const ts = useScopedT("settings");
 	const selection = tl.selection;
 	const effectiveOpen = open || selection !== null;
+	// A camera-only (口播) take has no cursor telemetry at all, so the whole cursor
+	// facet would only ever show dead controls. Drop it from the rail and redirect a
+	// persisted "cursor" selection back to the effects facet.
+	const isCameraOnly = useEditorSettingsValue(
+		(settings) => settings.recordingMode === "camera-only",
+	);
+	const facets = useMemo(
+		() => (isCameraOnly ? FACETS.filter((entry) => entry.id !== "cursor") : FACETS),
+		[isCameraOnly],
+	);
 	const visibleFacet =
 		facet === "background"
 			? "effects"
-			: !TRANSCRIPTION_FEATURE_ENABLED && (facet === "captions" || facet === "transcript")
+			: isCameraOnly && facet === "cursor"
 				? "effects"
-				: facet;
+				: !TRANSCRIPTION_FEATURE_ENABLED && (facet === "captions" || facet === "transcript")
+					? "effects"
+					: facet;
 	return (
 		<div className={styles.inspectorWrap}>
 			{effectiveOpen ? (
@@ -155,7 +172,7 @@ export function FloatingInspector({
 				</div>
 			) : null}
 			<div className={styles.facetRail}>
-				{FACETS.map(({ id, labelKey, icon: Icon }) => (
+				{facets.map(({ id, labelKey, icon: Icon }) => (
 					<button
 						key={id}
 						type="button"
@@ -394,6 +411,10 @@ function SelectionPane({ tl, onClose }: { tl: TimelineApi; onClose: () => void }
 	// Read here rather than threading it through: the zoom pane is the only consumer, and the
 	// toggle that writes it lives in the timeline toolbar, not on this component's path.
 	const autoFocusAll = useEditorSettingsValue((settings) => settings.autoFocusAll);
+	// A camera-only take has no cursor telemetry, so its zooms read as manual (see
+	// `effectiveZoomFocusMode`), and the focus-mode row is dropped: there is no second mode to
+	// pick, and the global toggle above is not even rendered in this mode.
+	const cameraOnly = useEditorSettingsValue((settings) => settings.recordingMode === "camera-only");
 	// Mise à jour en direct regroupée à une par frame. `updateAnnotationLive` remplace le document
 	// dans le store, donc chaque appel fait reconstruire et re-sérialiser toute la scène avant de
 	// la pousser au natif : c'est le juste prix une fois par image, mais un `<input type="color">`
@@ -457,6 +478,7 @@ function SelectionPane({ tl, onClose }: { tl: TimelineApi; onClose: () => void }
 	if (selection.kind === "zoom") {
 		const region = tl.zoomRegions.find((z) => z.id === selection.id);
 		if (!region) return null;
+		const focusMode = effectiveZoomFocusMode(region, { cameraOnly, autoFocusAll });
 		return (
 			<div style={{ display: "flex", flexDirection: "column", minHeight: 0 }}>
 				{paneHeader(<ZoomIn size={15} />, tt("labels.zoom"), onClose, tc("actions.close"))}
@@ -501,28 +523,32 @@ function SelectionPane({ tl, onClose }: { tl: TimelineApi; onClose: () => void }
 							<option value="right">{ts("zoom.threeD.preset.right")}</option>
 						</select>,
 					)}
-					{paneRow(
-						ts("zoom.focusMode.title"),
-						// While the global toggle is on it OVERRIDES every region, so the control shows
-						// the effective mode ("auto") and goes read-only rather than lying about a
-						// per-region value that currently has no effect. The region's own `focusMode` is
-						// never written by the toggle — that is what makes each zoom snap back to its
-						// previous value the moment the toggle goes off.
-						<select
-							value={autoFocusAll ? "auto" : (region.focusMode ?? "manual")}
-							disabled={autoFocusAll}
-							onChange={(e) =>
-								void tl.updateZoomFocusMode(region.id, e.target.value as "manual" | "auto")
-							}
-							style={
-								autoFocusAll ? { ...selectStyle, opacity: 0.5, cursor: "not-allowed" } : selectStyle
-							}
-						>
-							<option value="manual">{ts("zoom.focusMode.manual")}</option>
-							<option value="auto">{ts("zoom.focusMode.auto")}</option>
-						</select>,
-					)}
-					{autoFocusAll || region.focusMode === "auto" ? (
+					{cameraOnly
+						? null
+						: paneRow(
+								ts("zoom.focusMode.title"),
+								// While the global toggle is on it OVERRIDES every region, so the control shows
+								// the effective mode ("auto") and goes read-only rather than lying about a
+								// per-region value that currently has no effect. The region's own `focusMode` is
+								// never written by the toggle — that is what makes each zoom snap back to its
+								// previous value the moment the toggle goes off.
+								<select
+									value={focusMode}
+									disabled={autoFocusAll}
+									onChange={(e) =>
+										void tl.updateZoomFocusMode(region.id, e.target.value as "manual" | "auto")
+									}
+									style={
+										autoFocusAll
+											? { ...selectStyle, opacity: 0.5, cursor: "not-allowed" }
+											: selectStyle
+									}
+								>
+									<option value="manual">{ts("zoom.focusMode.manual")}</option>
+									<option value="auto">{ts("zoom.focusMode.auto")}</option>
+								</select>,
+							)}
+					{focusMode === "auto" ? (
 						// Auto resamples the focus from cursor telemetry every frame, so there is no fixed
 						// point to reset and no gimbal on the canvas (ZoomFocusOverlay bows out) — the
 						// reset button would be a no-op. When the global toggle is what forced auto, say
@@ -1299,6 +1325,7 @@ function FacetBody({
 	);
 
 	if (facet === "effects") return wrap(collapse, <VideoAppearancePane />);
+	if (facet === "portrait") return wrap(collapse, <PortraitPane />);
 	if (facet === "layout") return wrap(collapse, <LayoutPane />);
 	if (facet === "cursor") return wrap(collapse, <CursorPane />);
 	if (facet === "animation") return wrap(collapse, <AnimationPane />);

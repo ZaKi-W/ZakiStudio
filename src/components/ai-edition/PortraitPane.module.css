@@ -1,0 +1,536 @@
+.body {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+	padding: 6px var(--sp-4) 16px;
+}
+
+.section {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.sectionHeader {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+}
+
+.sectionTitle {
+	font: 500 11px/1 var(--font-body);
+	letter-spacing: 0.02em;
+	color: var(--muted);
+}
+
+/* ─── 2x2 Mode Cards ──────────────────────────────────────────────── */
+.modeGrid {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 8px;
+}
+
+.modeCard {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 10px 11px;
+	border-radius: 10px;
+	border: 1px solid var(--border);
+	background: var(--bg);
+	color: var(--fg-2);
+	font: 500 12px/1.2 var(--font-body);
+	cursor: pointer;
+	text-align: left;
+	transition:
+		border-color 150ms ease,
+		background-color 150ms ease,
+		color 150ms ease,
+		transform 120ms ease;
+}
+
+.modeCard:hover {
+	border-color: color-mix(in srgb, var(--fg) 22%, var(--border));
+	background: color-mix(in srgb, var(--surface-warm) 55%, var(--bg));
+	color: var(--fg);
+}
+
+.modeCard:active {
+	transform: scale(0.985);
+}
+
+.modeCardActive {
+	border-color: color-mix(in srgb, var(--brand) 75%, transparent);
+	background: color-mix(in srgb, var(--brand) 14%, var(--bg));
+	color: var(--fg);
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--brand) 22%, transparent);
+}
+
+.modeCardActive:hover {
+	border-color: var(--brand);
+	background: color-mix(in srgb, var(--brand) 18%, var(--bg));
+}
+
+.modeIcon {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 24px;
+	height: 24px;
+	border-radius: 7px;
+	flex-shrink: 0;
+	background: color-mix(in srgb, var(--fg) 6%, transparent);
+	color: var(--muted);
+	transition: background-color 150ms ease, color 150ms ease;
+}
+
+.modeCardActive .modeIcon {
+	background: color-mix(in srgb, var(--brand) 22%, transparent);
+	color: var(--brand);
+}
+
+.modeLabel {
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+/* ─── Unified Setting Card ────────────────────────────────────────── */
+.card {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	padding: 12px;
+	border-radius: 12px;
+	border: 1px solid var(--border);
+	background: var(--bg);
+}
+
+.cardDisabled {
+	opacity: 0.48;
+}
+
+.cardHeader {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+}
+
+.cardTitleRow {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	font: 500 12px/1.2 var(--font-body);
+	color: var(--fg);
+}
+
+.cardTitleIcon {
+	color: var(--muted);
+	flex-shrink: 0;
+}
+
+.divider {
+	height: 1px;
+	background: var(--border);
+	margin: -2px 0;
+}
+
+/* ─── Sliders ─────────────────────────────────────────────────────── */
+.sliderBlock {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.sliderHead {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+}
+
+.sliderLabel {
+	font: 500 11.5px/1.2 var(--font-body);
+	color: var(--fg-2);
+}
+
+.sliderValue {
+	font: 600 11px/1 var(--font-mono);
+	color: var(--brand);
+	padding: 3px 6px;
+	border-radius: 5px;
+	background: color-mix(in srgb, var(--brand) 12%, transparent);
+	font-variant-numeric: tabular-nums;
+}
+
+.rangeInput {
+	-webkit-appearance: none;
+	appearance: none;
+	width: 100%;
+	height: 4px;
+	border-radius: 999px;
+	outline: none;
+	cursor: pointer;
+	margin: 2px 0;
+}
+
+.rangeInput:disabled {
+	cursor: not-allowed;
+	opacity: 0.5;
+}
+
+.rangeInput::-webkit-slider-thumb {
+	-webkit-appearance: none;
+	appearance: none;
+	width: 14px;
+	height: 14px;
+	border-radius: 50%;
+	background: var(--brand);
+	border: 2px solid var(--bg);
+	box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+	transition: transform 120ms ease, box-shadow 120ms ease;
+}
+
+.rangeInput:not(:disabled)::-webkit-slider-thumb:hover {
+	transform: scale(1.12);
+	box-shadow: 0 0 0 4px color-mix(in srgb, var(--brand) 22%, transparent);
+}
+
+/* ─── Color Swatches & Custom Picker ──────────────────────────────── */
+.colorBlock {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.hexBadge {
+	font: 500 10.5px/1 var(--font-mono);
+	color: var(--muted);
+	text-transform: uppercase;
+	letter-spacing: 0.03em;
+}
+
+.swatchRow {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 6px;
+}
+
+.swatch {
+	position: relative;
+	width: 22px;
+	height: 22px;
+	border-radius: 999px;
+	border: 1.5px solid rgba(255, 255, 255, 0.16);
+	padding: 0;
+	cursor: pointer;
+	transition: transform 120ms ease, box-shadow 120ms ease, border-color 120ms ease;
+}
+
+.swatch:hover:not(:disabled) {
+	transform: scale(1.12);
+}
+
+.swatch:disabled {
+	cursor: not-allowed;
+	opacity: 0.45;
+}
+
+.swatchActive {
+	border-color: var(--brand);
+	box-shadow:
+		0 0 0 2px var(--bg),
+		0 0 0 3.5px var(--brand);
+}
+
+.customColorWrap {
+	position: relative;
+	width: 22px;
+	height: 22px;
+	border-radius: 999px;
+	background: conic-gradient(
+		from 0deg,
+		#f43f5e,
+		#f59e0b,
+		#eab308,
+		#22c55e,
+		#06b6d4,
+		#3b82f6,
+		#a855f7,
+		#f43f5e
+	);
+	padding: 2px;
+	cursor: pointer;
+	flex-shrink: 0;
+	transition: transform 120ms ease, box-shadow 120ms ease;
+}
+
+.customColorWrap:hover {
+	transform: scale(1.12);
+}
+
+.customColorWrapActive {
+	box-shadow:
+		0 0 0 2px var(--bg),
+		0 0 0 3.5px var(--brand);
+}
+
+.customColorInner {
+	display: block;
+	width: 100%;
+	height: 100%;
+	border-radius: 999px;
+	border: 1.5px solid var(--bg);
+}
+
+.customColorInput {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	opacity: 0;
+	cursor: pointer;
+	border: 0;
+	padding: 0;
+}
+
+.customColorInput:disabled {
+	cursor: not-allowed;
+}
+
+/* ─── Virtual Background Picker ───────────────────────────────────── */
+.virtualPresetRow {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+}
+
+.virtualSwatch {
+	width: 24px;
+	height: 24px;
+	border-radius: 7px;
+	border: 1.5px solid rgba(255, 255, 255, 0.14);
+	padding: 0;
+	cursor: pointer;
+	transition: transform 120ms ease, box-shadow 120ms ease, border-color 120ms ease;
+}
+
+.virtualSwatch:hover {
+	transform: translateY(-1px);
+}
+
+.virtualSwatchActive {
+	border-color: var(--brand);
+	box-shadow: 0 0 0 2px color-mix(in srgb, var(--brand) 30%, transparent);
+}
+
+.bgThumbGrid {
+	display: grid;
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+	gap: 6px;
+}
+
+.bgThumb {
+	position: relative;
+	aspect-ratio: 16 / 10;
+	border-radius: 7px;
+	overflow: hidden;
+	border: 1.5px solid var(--border);
+	padding: 0;
+	background: var(--surface-warm);
+	cursor: pointer;
+	transition: border-color 140ms ease, transform 120ms ease, box-shadow 140ms ease;
+}
+
+.bgThumb:hover {
+	border-color: color-mix(in srgb, var(--fg) 30%, var(--border));
+	transform: translateY(-1px);
+}
+
+.bgThumbActive {
+	border-color: var(--brand);
+	box-shadow: 0 0 0 2px color-mix(in srgb, var(--brand) 28%, transparent);
+}
+
+.bgThumb img {
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+	display: block;
+}
+
+.uploadAction {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	width: 100%;
+	padding: 8px 10px;
+	border-radius: 8px;
+	border: 1px dashed color-mix(in srgb, var(--fg) 18%, var(--border));
+	background: transparent;
+	color: var(--fg-2);
+	font: 500 11.5px/1 var(--font-body);
+	cursor: pointer;
+	transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease;
+}
+
+.uploadAction:hover {
+	border-color: var(--brand);
+	background: color-mix(in srgb, var(--brand) 8%, transparent);
+	color: var(--fg);
+}
+
+/* ─── Matte Status Footer Card ────────────────────────────────────── */
+.statusCard {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	padding: 11px 12px;
+	border-radius: 12px;
+	border: 1px solid var(--border);
+	background: color-mix(in srgb, var(--surface-warm) 35%, var(--bg));
+}
+
+.statusRow {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.statusDot {
+	width: 7px;
+	height: 7px;
+	border-radius: 999px;
+	flex-shrink: 0;
+	background: var(--muted);
+}
+
+.statusDotReady {
+	background: var(--brand);
+	box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 22%, transparent);
+}
+
+.statusDotBusy {
+	background: #f59e0b;
+	box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.22);
+}
+
+.statusText {
+	font: 500 11.5px/1.35 var(--font-body);
+	color: var(--fg-2);
+	margin: 0;
+}
+
+.statusSub {
+	font: 400 11px/1.4 var(--font-body);
+	color: var(--muted);
+	margin: 0;
+}
+
+.primaryBtn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	width: 100%;
+	padding: 8px 12px;
+	border-radius: 8px;
+	border: 0;
+	background: var(--brand);
+	color: var(--accent-on);
+	font: 600 12px/1 var(--font-body);
+	cursor: pointer;
+	transition: filter 140ms ease, transform 120ms ease, opacity 140ms ease;
+}
+
+.primaryBtn:hover:not(:disabled) {
+	filter: brightness(1.06);
+}
+
+.primaryBtn:active:not(:disabled) {
+	transform: scale(0.985);
+}
+
+.primaryBtn:disabled {
+	opacity: 0.45;
+	cursor: not-allowed;
+}
+
+.progressWrap {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.progressHead {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	font: 500 11px/1 var(--font-body);
+	color: var(--fg-2);
+}
+
+.progressTrack {
+	width: 100%;
+	height: 5px;
+	border-radius: 999px;
+	background: color-mix(in srgb, var(--fg) 10%, transparent);
+	overflow: hidden;
+}
+
+.progressFill {
+	height: 100%;
+	border-radius: 999px;
+	background: linear-gradient(90deg, var(--brand), color-mix(in srgb, var(--brand) 70%, #ffffff));
+	transition: width 120ms linear;
+}
+
+.cancelBtn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 4px;
+	padding: 5px 10px;
+	border-radius: 7px;
+	border: 1px solid var(--border);
+	background: transparent;
+	color: var(--muted);
+	font: 500 11px/1 var(--font-body);
+	cursor: pointer;
+	align-self: flex-end;
+	transition: border-color 140ms ease, color 140ms ease;
+}
+
+.cancelBtn:hover {
+	border-color: rgba(248, 113, 113, 0.5);
+	color: #f87171;
+}
+
+.errorBanner {
+	padding: 8px 10px;
+	border-radius: 8px;
+	background: rgba(239, 68, 68, 0.12);
+	border: 1px solid rgba(239, 68, 68, 0.25);
+	color: #fca5a5;
+	font: 400 11px/1.4 var(--font-body);
+	word-break: break-word;
+	margin: 0;
+}
+
+.spin {
+	animation: portraitSpin 0.9s linear infinite;
+}
+
+@keyframes portraitSpin {
+	from {
+		transform: rotate(0deg);
+	}
+	to {
+		transform: rotate(360deg);
+	}
+}

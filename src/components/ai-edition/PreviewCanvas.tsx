@@ -29,6 +29,7 @@ import {
 } from "@/components/video-editor/types";
 import { useScopedT } from "@/contexts/I18nContext";
 import { resolveAspectRatioValue } from "@/lib/ai-edition/document/outputFormat";
+import { portraitSource } from "@/lib/ai-edition/portrait/source";
 import type {
 	AxcutAnnotationRegion,
 	AxcutCameraTrack,
@@ -59,6 +60,7 @@ import {
 	createVirtualTimelineIndex,
 	locateVirtualPositionIndexed,
 } from "@/lib/ai-edition/timeline/virtual-preview";
+import { effectiveZoomFocusMode } from "@/lib/ai-edition/timeline/zoom-focus-mode";
 import {
 	computeCameraFullscreenRect,
 	computeCompositeLayout,
@@ -76,6 +78,7 @@ import { CaptionsOverlay } from "./CaptionsOverlay";
 import { MosaicOverlay } from "./MosaicOverlay";
 import { NativeCompositorOverlay } from "./NativeCompositorOverlay";
 import styles from "./NewEditorShell.module.css";
+import { usePortraitPreview } from "./usePortraitPreview";
 import { type VideoSource, VirtualPreview } from "./VirtualPreview";
 import { WebcamOverlay } from "./WebcamOverlay";
 import { ZoomFocusOverlay } from "./ZoomFocusOverlay";
@@ -488,6 +491,14 @@ export function PreviewCanvas(props: PreviewCanvasProps) {
 	const showWebcamSlot = Boolean(layout?.webcamRect && activeClipHasCamera);
 	const [isPlaying, setIsPlaying] = useState(false);
 	const [screenVideoEl, setScreenVideoEl] = useState<HTMLVideoElement | null>(null);
+	const mainAsset =
+		activeClip && settings.recordingMode === "camera-only"
+			? assetById.get(activeClip.assetId)
+			: null;
+	const mainPortrait = usePortraitPreview(
+		screenVideoEl,
+		mainAsset ? (portraitSource(mainAsset, true)?.mattePath ?? null) : null,
+	);
 	const handleVideoElement = props.onVideoElement;
 	// Relay the visible screen video so the transport can own play/pause without adding a decoder.
 	const relayIsPlaying = useCallback(
@@ -561,6 +572,18 @@ export function PreviewCanvas(props: PreviewCanvasProps) {
 	const selectedZoomRegion = props.selectedZoomRegionId
 		? (props.zoomRegions?.find((z) => z.id === props.selectedZoomRegionId) ?? null)
 		: null;
+	// The gimbal is offered whenever the zoom resolves to manual focus. In a camera-only take
+	// there is no cursor to follow, so a region stored as "auto" is manual in effect and its
+	// focus point must stay draggable — the overlay itself bows out on `focusMode === "auto"`.
+	const selectedZoomGimbal = selectedZoomRegion
+		? {
+				...selectedZoomRegion,
+				focusMode: effectiveZoomFocusMode(selectedZoomRegion, {
+					cameraOnly: settings.recordingMode === "camera-only",
+					autoFocusAll: settings.autoFocusAll,
+				}),
+			}
+		: null;
 
 	return (
 		<div
@@ -617,14 +640,15 @@ export function PreviewCanvas(props: PreviewCanvasProps) {
 						return (
 							<VirtualPreview
 								{...relayProps}
+								mainPortrait={mainPortrait}
 								videoStyle={videoBorderRadiusStyle(layout, settings)}
 								videoFrameOverlay={mosaicOverlayInZoom}
 							/>
 						);
 					})()}
-					{selectedZoomRegion && !settings.autoFocusAll && props.onZoomFocusChange ? (
+					{selectedZoomGimbal?.focusMode === "manual" && props.onZoomFocusChange ? (
 						<ZoomFocusOverlay
-							region={selectedZoomRegion}
+							region={selectedZoomGimbal}
 							isPlaying={isPlaying}
 							onFocusChange={props.onZoomFocusChange}
 							onFocusCommit={props.onZoomFocusCommit}

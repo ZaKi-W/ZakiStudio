@@ -19,6 +19,7 @@ import {
 	resolveAspectRatioValue,
 } from "@/lib/ai-edition/document/outputFormat";
 import { performanceBaseline } from "@/lib/ai-edition/perf/performanceBaseline";
+import { portraitSource } from "@/lib/ai-edition/portrait/source";
 import type { AxcutDocument } from "@/lib/ai-edition/schema";
 import { getEditorSettings } from "@/lib/ai-edition/store/editorSettings";
 import { resolveClipSourceEndSec } from "@/lib/ai-edition/timeline/clipDuration";
@@ -105,12 +106,14 @@ function formatHms(totalSeconds: number): string {
  *  no camera — the no-webcam layout is a later step) and its source trim. */
 function buildNativeClipList(document: AxcutDocument): CompositorClipInput[] {
 	const assetById = new Map(document.assets.map((a) => [a.id, a]));
+	const cameraOnly = getEditorSettings(document).recordingMode === "camera-only";
 	return resolveVisibleClips(document).flatMap((clip) => {
 		const asset = assetById.get(clip.assetId);
 		if (!asset?.originalPath) {
 			return [];
 		}
 		const cam = asset.cameraTrack;
+		const mattePath = portraitSource(asset, cameraOnly)?.mattePath;
 		// sourceEndSec is optional in the schema (unknown until probed) — fall back through
 		// the single canonical precedence used by every consumer (clip.probe → asset.duration
 		// → timeline-length guess). See `resolveClipSourceEndSec` for the full order.
@@ -125,6 +128,7 @@ function buildNativeClipList(document: AxcutDocument): CompositorClipInput[] {
 			{
 				screenPath: asset.originalPath,
 				webcamPath: cam?.sourcePath ?? asset.originalPath,
+				...(mattePath ? { mattePath } : {}),
 				sourceStartSec: clip.sourceStartSec,
 				sourceEndSec,
 				webcamOffsetSec: cam ? (cam.startMs + cam.offsetMs) / 1000 : 0,

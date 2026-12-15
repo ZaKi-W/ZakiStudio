@@ -25,13 +25,15 @@ export type RecorderHandle = {
  *
  * With `fileName`, chunks stream to disk through the main process so a long recording
  * never buffers the whole video in the renderer (#616). Chunks held in memory until the
- * stream confirms open; if the open fails, that buffer is the complete fallback. Webcam
- * sidecars omit `fileName` and buffer in memory, since finalize reads the blob directly.
+ * stream confirms open; if the open fails, that buffer is the complete fallback.
+ * Camera-only recordings use the same name as screen recordings, so mark them
+ * explicitly. The main process recognizes a webcam sidecar by its suffix.
  */
 export function createRecorderHandle(
 	stream: MediaStream,
 	options: MediaRecorderOptions,
 	fileName?: string,
+	source?: "camera-only",
 ): RecorderHandle {
 	const recorder = new MediaRecorder(stream, options);
 	const mimeType = options.mimeType || "video/webm";
@@ -73,7 +75,9 @@ export function createRecorderHandle(
 		fileName !== undefined &&
 		typeof api?.openRecordingStream === "function" &&
 		typeof api?.appendRecordingChunk === "function"
-			? api.openRecordingStream(fileName)
+			? source
+				? api.openRecordingStream(fileName, source)
+				: api.openRecordingStream(fileName)
 			: Promise.resolve({ success: false });
 
 	void openPromise.then(
@@ -133,12 +137,19 @@ export function createRecorderHandle(
 	}
 
 	async function discard(): Promise<void> {
+		await openPromise.catch(() => undefined);
 		if (streamOpened && fileName && api?.closeRecordingStream) {
 			await api.closeRecordingStream(fileName);
 		}
 	}
 
-	recorder.start(RECORDER_TIMESLICE_MS);
+	try {
+		recorder.start(RECORDER_TIMESLICE_MS);
+	} catch (error) {
+		// The IPC open may still be pending when MediaRecorder.start() fails.
+		void discard().catch(() => undefined);
+		throw error;
+	}
 	return {
 		recorder,
 		recordedBlobPromise,

@@ -382,5 +382,43 @@
 		"positionX": "水平位置 X",
 		"positionY": "垂直位置 Y",
 		"followZoom": "跟隨縮放"
+	},
+	"portrait": {
+		"title": "人像摳圖",
+		"help": "只產生一次灰階 Alpha 遮罩，之後透明去背、背景模糊、虛擬背景與描邊預覽都不再即時推論。",
+		"mode": {
+			"title": "背景模式",
+			"none": "關閉",
+			"cutout": "透明去背",
+			"blur": "背景模糊",
+			"virtual": "虛擬背景"
+		},
+		"blur": {
+			"title": "模糊強度"
+		},
+		"virtual": {
+			"title": "虛擬背景",
+			"upload": "上傳自訂圖片",
+			"readFailed": "圖片讀取失敗"
+		},
+		"outline": {
+			"title": "人像描邊",
+			"enable": "開啟描邊",
+			"color": "描邊顏色",
+			"width": "描邊粗細"
+		},
+		"matte": {
+			"title": "Alpha 遮罩",
+			"noCamera": "將播放頭移到有攝影機的片段上。",
+			"ready": "遮罩已產生，預覽使用快取影片。",
+			"missing": "尚未產生遮罩，生成會在背景執行。",
+			"generate": "產生遮罩",
+			"generating": "產生中…",
+			"cancel": "取消",
+			"done": "遮罩產生完成",
+			"preparing": "準備中",
+			"processing": "處理中",
+			"finalizing": "收尾中"
+		}
 	}
 }

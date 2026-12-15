@@ -118,6 +118,7 @@ export function resolveSceneAssetPaths(sceneJson: string): string {
 	try {
 		const scene = JSON.parse(sceneJson) as {
 			background?: { kind?: string; path?: string };
+			portrait?: { virtualBackground?: { kind?: string; path?: string } };
 			cursor?: {
 				theme?: string;
 				cursorSprites?: Record<string, { path: string; hotspotX: number; hotspotY: number }>;
@@ -130,6 +131,18 @@ export function resolveSceneAssetPaths(sceneJson: string): string {
 			const resolved = resolveSceneAssetPath(bg.path.replace(/^\/+/, ""));
 			if (resolved) {
 				bg.path = resolved;
+				changed = true;
+			}
+		}
+		const portraitBg = scene.portrait?.virtualBackground;
+		if (
+			portraitBg?.kind === "image" &&
+			typeof portraitBg.path === "string" &&
+			portraitBg.path.startsWith("/")
+		) {
+			const resolved = resolveSceneAssetPath(portraitBg.path.replace(/^\/+/, ""));
+			if (resolved) {
+				portraitBg.path = resolved;
 				changed = true;
 			}
 		}

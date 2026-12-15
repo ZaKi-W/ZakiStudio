@@ -96,6 +96,7 @@ export function CaptionsPane() {
 	const requestTimelineTranscripts = useTranscriptionStore((s) => s.requestTimelineTranscripts);
 	const isTranscribing = gate.state === "pending";
 	const silentMedia = gate.state === "blocked" && gate.reason === "no-audio";
+	const noSpeech = gate.state === "blocked" && gate.reason === "no-speech";
 	const engineError = gate.state === "blocked" && gate.reason === "failed" ? gate.message : null;
 
 	const [target, setTarget] = useState<string>(TRANSLATION_LANGUAGES[1].code);
@@ -203,7 +204,11 @@ export function CaptionsPane() {
 						}}
 					>
 						<p style={{ margin: 0, font: "400 12px/1.5 var(--font-body)", color: "var(--muted)" }}>
-							{silentMedia ? te("mediaStage.noAudioTrackHint") : t("captions.noTranscript")}
+							{silentMedia
+								? te("mediaStage.noAudioTrackHint")
+								: noSpeech
+									? te("mediaStage.noSpeechDetected")
+									: t("captions.noTranscript")}
 						</p>
 						{engineError ? (
 							<p

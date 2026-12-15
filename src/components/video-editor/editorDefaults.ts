@@ -56,6 +56,38 @@ export const DEFAULT_EDITOR_LAYOUT_SETTINGS: {
 	wallpaper: DEFAULT_WALLPAPER,
 };
 
+/**
+ * Framing defaults for a camera-only (口播) project: the camera already fills
+ * the frame, so no wallpaper margin, no card rounding and no drop shadow.
+ *
+ * Kept in sync with `CAMERA_ONLY_EDITOR_SETTINGS` in
+ * lib/ai-edition/store/editorSettings.ts, which is what the mounted v4 shell
+ * actually reads — this pair exists for the v2 project path.
+ */
+export const CAMERA_ONLY_EDITOR_APPEARANCE_SETTINGS: {
+	shadowIntensity: number;
+	showBlur: boolean;
+	motionBlurAmount: number;
+	borderRadius: number;
+} = {
+	shadowIntensity: 0,
+	showBlur: false,
+	motionBlurAmount: 0.2,
+	borderRadius: 0,
+};
+
+export const CAMERA_ONLY_EDITOR_LAYOUT_SETTINGS: {
+	padding: number;
+	aspectRatio: AspectRatio;
+	cropRegion: typeof DEFAULT_CROP_REGION;
+	wallpaper: string;
+} = {
+	padding: 0,
+	aspectRatio: "16:9",
+	cropRegion: DEFAULT_CROP_REGION,
+	wallpaper: DEFAULT_WALLPAPER,
+};
+
 export const DEFAULT_WEBCAM_SETTINGS = {
 	layoutPreset: DEFAULT_WEBCAM_LAYOUT_PRESET,
 	maskShape: DEFAULT_WEBCAM_MASK_SHAPE,

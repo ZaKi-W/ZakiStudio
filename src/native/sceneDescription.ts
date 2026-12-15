@@ -27,6 +27,16 @@ import {
 import { createId } from "@/lib/ai-edition/document/ids";
 import { pickOutputDims } from "@/lib/ai-edition/document/outputFormat";
 import { resolvePlaybackSegments } from "@/lib/ai-edition/document/timeline";
+import {
+	normalizePortraitBlurStrength,
+	normalizePortraitMode,
+	normalizePortraitOutlineColor,
+	normalizePortraitOutlineWidth,
+	normalizePortraitVirtualBackground,
+	type PortraitBackgroundMode,
+	portraitOutlineIsActive,
+} from "@/lib/ai-edition/portrait/config";
+import { portraitSource } from "@/lib/ai-edition/portrait/source";
 import type { AxcutClip, AxcutDocument } from "@/lib/ai-edition/schema";
 import {
 	getEditorSettings,
@@ -348,6 +358,16 @@ export interface SceneCursor {
 	theme: string;
 }
 
+/** Portrait (人像抠图) settings serialized for the native compositor. */
+export interface ScenePortrait {
+	mode: PortraitBackgroundMode;
+	blurStrength: number;
+	outlineEnabled: boolean;
+	outlineColor: string;
+	outlineWidth: number;
+	virtualBackground: SceneBackground;
+}
+
 /** Everything native needs to compose the scene, serialized from one document. */
 export interface SceneDescription {
 	/** Ordered clips (multiclip) with source trims — same shape the export already uses. */
@@ -355,6 +375,8 @@ export interface SceneDescription {
 	layout: SceneLayout;
 	effects: SceneEffects;
 	background: SceneBackground;
+	/** Portrait matting settings (cutout / blur / virtual background / outline). */
+	portrait?: ScenePortrait;
 	zoomRegions: SceneZoomRegion[];
 	/**
 	 * Annotations projected onto each clip's source time, ascending by `zIndex` so the
@@ -443,10 +465,12 @@ export function buildSceneDescription(
 
 	const assetById = new Map(document.assets.map((a) => [a.id, a]));
 	const visibleClips = resolveVisibleClips(document);
+	const cameraOnly = settings.recordingMode === "camera-only";
 	const clips: CompositorClipInput[] = visibleClips.flatMap((clip) => {
 		const asset = assetById.get(clip.assetId);
 		if (!asset?.originalPath) return [];
 		const cam = asset.cameraTrack;
+		const mattePath = portraitSource(asset, cameraOnly)?.mattePath;
 		// ponytail: screen recordings from this app always carry a decodable audio
 		// track (confirmed via ffprobe on real recordings); webcam files never do
 		// and clips only ever reference their SCREEN path for the main video. The
@@ -461,6 +485,7 @@ export function buildSceneDescription(
 			{
 				screenPath: asset.originalPath,
 				webcamPath: cam && cam.visible && cam.sourcePath ? cam.sourcePath : "",
+				...(mattePath ? { mattePath } : {}),
 				sourceStartSec: clip.sourceStartSec,
 				sourceEndSec: resolveClipSourceEndSec(clip, asset),
 				webcamOffsetSec: cam ? (cam.startMs + cam.offsetMs) / 1000 : 0,
@@ -745,6 +770,19 @@ export function buildSceneDescription(
 			theme: settings.cursorTheme,
 		},
 		background: parseWallpaper(settings.wallpaper),
+		portrait: (() => {
+			const mode = normalizePortraitMode(settings.portraitMode);
+			return {
+				mode,
+				blurStrength: normalizePortraitBlurStrength(settings.portraitBlurStrength),
+				outlineEnabled: portraitOutlineIsActive(mode, settings.portraitOutlineEnabled === true),
+				outlineColor: normalizePortraitOutlineColor(settings.portraitOutlineColor),
+				outlineWidth: normalizePortraitOutlineWidth(settings.portraitOutlineWidth),
+				virtualBackground: parseWallpaper(
+					normalizePortraitVirtualBackground(settings.portraitVirtualBackground),
+				),
+			};
+		})(),
 		zoomRegions: projectedZoomRegions.map((region) => ({
 			id: region.id,
 			startSec: region.startMs / 1000,

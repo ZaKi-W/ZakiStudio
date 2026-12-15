@@ -342,6 +342,7 @@ fn make_progress_tsfn(
 pub struct ClipInput {
     pub screen_path: String,
     pub webcam_path: String,
+    pub matte_path: Option<String>,
     pub source_start_sec: f64,
     pub source_end_sec: f64,
     /// Décalage caméra (s) : temps source webcam = temps source screen - offset.
@@ -491,6 +492,7 @@ pub fn export_multi(
         .map(|c| pipeline::ClipSource {
             screen: c.screen_path,
             webcam: c.webcam_path,
+            matte: c.matte_path.unwrap_or_default(),
             source_start_sec: c.source_start_sec,
             source_end_sec: c.source_end_sec,
             webcam_offset_sec: c.webcam_offset_sec,
@@ -658,6 +660,7 @@ pub fn export_gif(
         .map(|c| pipeline::ClipSource {
             screen: c.screen_path,
             webcam: c.webcam_path,
+            matte: c.matte_path.unwrap_or_default(),
             source_start_sec: c.source_start_sec,
             source_end_sec: c.source_end_sec,
             webcam_offset_sec: c.webcam_offset_sec,

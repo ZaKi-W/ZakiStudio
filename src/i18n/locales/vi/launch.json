@@ -54,7 +54,9 @@
 		"unavailable": "Máy ảnh không khả dụng",
 		"camera": "Máy ảnh",
 		"cameraDevice": "Thiết bị máy ảnh",
-		"hidePreview": "Ẩn bản xem trước máy ảnh"
+		"hidePreview": "Ẩn bản xem trước máy ảnh",
+		"enableMirror": "Bật xem trước dạng gương",
+		"disableMirror": "Tắt xem trước dạng gương"
 	},
 	"sourceSelector": {
 		"loading": "Đang tải nguồn...",

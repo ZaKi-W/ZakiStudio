@@ -17,6 +17,7 @@ import {
 	Scan,
 	Settings,
 	Trash2,
+	UserRound,
 	Video,
 	VideoOff,
 	X,
@@ -105,14 +106,21 @@ export const HudCaptureModeButton = memo(function HudCaptureModeButton({
 	compact,
 	onClick,
 }: {
-	kind: "screen" | "window" | "area";
+	kind: "screen" | "window" | "area" | "camera";
 	label: string;
 	active: boolean;
 	disabled: boolean;
 	compact: boolean;
 	onClick: () => void;
 }) {
-	const Icon = kind === "screen" ? Monitor : kind === "window" ? AppWindow : Scan;
+	const Icon =
+		kind === "screen"
+			? Monitor
+			: kind === "window"
+				? AppWindow
+				: kind === "area"
+					? Scan
+					: UserRound;
 	return (
 		<HudMagneticButton
 			type="button"
@@ -121,7 +129,9 @@ export const HudCaptureModeButton = memo(function HudCaptureModeButton({
 					? "launch-source-selector-button"
 					: kind === "window"
 						? "launch-window-source-button"
-						: "launch-area-source-button"
+						: kind === "area"
+							? "launch-area-source-button"
+							: "launch-camera-source-button"
 			}
 			aria-label={label}
 			aria-pressed={active}

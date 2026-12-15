@@ -55,6 +55,8 @@ impl ScreenAnimationStyle {
 pub struct SceneClip {
     pub screen_path: String,
     pub webcam_path: String,
+    #[serde(default)]
+    pub matte_path: String,
     pub source_start_sec: f64,
     pub source_end_sec: f64,
     /// temps source webcam = temps source screen − ceci.
@@ -235,6 +237,47 @@ pub enum SceneBackground {
         stops: Vec<String>,
     },
     Image { path: String },
+}
+
+/// Portrait (人像抠图) settings mirrored from `ScenePortrait` (TS).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScenePortrait {
+    /// "none" | "cutout" | "blur" | "virtual".
+    pub mode: String,
+    #[serde(default)]
+    pub blur_strength: f32,
+    #[serde(default)]
+    pub outline_enabled: bool,
+    #[serde(default = "default_portrait_outline_color")]
+    pub outline_color: String,
+    #[serde(default = "default_portrait_outline_width")]
+    pub outline_width: f32,
+    #[serde(default)]
+    pub virtual_background: Option<SceneBackground>,
+}
+
+fn default_portrait_outline_color() -> String {
+    "#ffffff".to_string()
+}
+
+fn default_portrait_outline_width() -> f32 {
+    4.0
+}
+
+impl ScenePortrait {
+    pub fn mode_code(&self) -> u32 {
+        match self.mode.as_str() {
+            "cutout" => 1,
+            "blur" => 2,
+            "virtual" => 3,
+            _ => 0,
+        }
+    }
+
+    pub fn needs_matte(&self) -> bool {
+        self.mode_code() != 0
+    }
 }
 
 /// Une annotation de la timeline (temps en secondes, source du clip).
@@ -478,6 +521,8 @@ pub struct Scene {
     pub layout: SceneLayout,
     pub effects: SceneEffects,
     pub background: SceneBackground,
+    #[serde(default)]
+    pub portrait: Option<ScenePortrait>,
     pub zoom_regions: Vec<SceneZoomRegion>,
     /// `#[serde(default)]` : champ ajouté après coup, absent des JSON de test existants.
     #[serde(default)]
@@ -759,5 +804,28 @@ mod annotation_tests {
             filtered.annotations.iter().map(|a| a.id.as_str()).collect::<Vec<_>>(),
             vec!["keep"]
         );
+    }
+
+    #[test]
+    fn parses_portrait_settings_and_clip_matte_path() {
+        let json = r##"{
+            "clips": [{"screenPath":"/s.mp4","webcamPath":"/w.mp4","mattePath":"/m.mp4","sourceStartSec":0,"sourceEndSec":4,"webcamOffsetSec":0,"hasAudio":true}],
+            "layout": {"preset":"picture-in-picture","webcamSize":0.25,"webcamShape":"circle","webcamMirror":false,"webcamPosition":null,"webcamReactiveZoom":false},
+            "effects": {"padding":0.0,"blur":false,"shadow":0.0,"roundnessFrac":0.02,"motionBlur":0.0},
+            "background": {"kind":"color","color":"#000000"},
+            "portrait": {"mode":"virtual","blurStrength":0.6,"outlineEnabled":true,"outlineColor":"#ff00aa","outlineWidth":6,"virtualBackground":{"kind":"image","path":"/bg.jpg"}},
+            "zoomRegions": [],
+            "cursor": {"show":false,"size":1,"smoothing":0,"motionBlur":0,"clickBounce":0,"clipToBounds":false,"theme":"default"},
+            "output": {"width":1920,"height":1080,"fps":null}
+        }"##;
+        let scene = Scene::from_json(json).expect("parse portrait scene");
+        assert_eq!(scene.clips[0].matte_path, "/m.mp4");
+        let p = scene.portrait.expect("portrait");
+        assert_eq!(p.mode_code(), 3);
+        assert!(p.needs_matte());
+        assert!(p.outline_enabled);
+        assert_eq!(p.outline_color, "#ff00aa");
+        assert!((p.outline_width - 6.0).abs() < 1e-6);
+        assert!(matches!(p.virtual_background, Some(SceneBackground::Image { ref path }) if path == "/bg.jpg"));
     }
 }

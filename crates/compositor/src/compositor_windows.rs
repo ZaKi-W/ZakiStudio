@@ -75,6 +75,9 @@ pub struct Compositor {
     // dual-Kawase : chaîne quart (480x270) + huitième (240x135)
     ps_kdown: ID3D11PixelShader,
     ps_kup: ID3D11PixelShader,
+    ps_portrait_blur_h: ID3D11PixelShader,
+    ps_portrait_composite: ID3D11PixelShader,
+    matte_frame: RefCell<*const AVFrame>,
     q_rtv: ID3D11RenderTargetView,
     q_srv: ID3D11ShaderResourceView,
     e_rtv: ID3D11RenderTargetView,
@@ -419,6 +422,20 @@ impl Compositor {
             None,
             Some(&mut ps_kup),
         )?;
+        let pbhb = compile(hlsl, b"ps_portrait_blur_h\0", b"ps_5_0\0")?;
+        let pcb = compile(hlsl, b"ps_portrait_composite\0", b"ps_5_0\0")?;
+        let mut ps_portrait_blur_h: Option<ID3D11PixelShader> = None;
+        dev.CreatePixelShader(
+            std::slice::from_raw_parts(pbhb.GetBufferPointer() as *const u8, pbhb.GetBufferSize()),
+            None,
+            Some(&mut ps_portrait_blur_h),
+        )?;
+        let mut ps_portrait_composite: Option<ID3D11PixelShader> = None;
+        dev.CreatePixelShader(
+            std::slice::from_raw_parts(pcb.GetBufferPointer() as *const u8, pcb.GetBufferSize()),
+            None,
+            Some(&mut ps_portrait_composite),
+        )?;
 
         // textures RGBA RT+SRV à une taille donnée (chaîne de flou)
         let mk_rgba = |w: u32, h: u32| -> Result<(ID3D11RenderTargetView, ID3D11ShaderResourceView)> {
@@ -530,6 +547,9 @@ impl Compositor {
             half_b_srv,
             ps_kdown: ps_kdown.unwrap(),
             ps_kup: ps_kup.unwrap(),
+            ps_portrait_blur_h: ps_portrait_blur_h.unwrap(),
+            ps_portrait_composite: ps_portrait_composite.unwrap(),
+            matte_frame: RefCell::new(std::ptr::null()),
             q_rtv,
             q_srv,
             e_rtv,
@@ -608,6 +628,10 @@ impl Compositor {
     /// depuis le layout preset au lieu du planning fixture.
     pub fn set_scene(&self, s: Option<Scene>) {
         *self.scene.borrow_mut() = s;
+    }
+
+    pub fn set_matte_frame(&self, frame: *const AVFrame) {
+        *self.matte_frame.borrow_mut() = frame;
     }
 
     /// Crée les SRV Y (R8) et UV (R8G8) sur la tranche d'array de la frame décodeur.
@@ -1240,7 +1264,21 @@ impl Compositor {
         // penché ne se lisait pas comme son ombre mais comme une seconde surface. Elle suit
         // aussi la croissance de la boîte pendant un zoom (issue #179) : quand la boîte sort
         // du cadre, l'ombre en sort avec elle, sans jamais se lire comme une bande noire.
-        if cfg.shadow {
+        let matte_ptr = *self.matte_frame.borrow();
+        let active_portrait = scene_ref
+            .as_ref()
+            .and_then(|s| s.portrait.as_ref())
+            .filter(|p| p.needs_matte());
+        let matte_srv = if active_portrait.is_some() && !matte_ptr.is_null() {
+            self.nv12_srvs(matte_ptr).ok()
+        } else {
+            None
+        };
+        let main_portrait_active = !lp.has_webcam && active_portrait.is_some() && matte_srv.is_some();
+        let main_cutout = main_portrait_active
+            && active_portrait.is_some_and(|p| p.mode_code() == 1);
+
+        if cfg.shadow && !main_cutout {
             let spread = SCREEN_SHADOW_SPREAD_FRAC * frame_min_px;
             let offset = [0.0, SCREEN_SHADOW_OFFSET_FRAC * frame_min_px];
             let opacity = 0.45 * lp.shadow_scale;
@@ -1258,22 +1296,46 @@ impl Compositor {
             }
         }
         if crate::regions::is_identity_rotation(zoom_rotation) {
-            self.draw_video(
-                &LayerCB {
-                    dst: s_dst,
-                    src: [su0, sv0, su0 + 2.0 * hu, sv0 + 2.0 * hv],
-                    quad_px: s_px,
-                    radius_px: s_radius,
-                    mode: 0.0,
-                    color: [0.0, 0.0, 0.0, 1.0],
-                    src_prev: [su0_p, sv0_p, su0_p + 2.0 * hu_p, sv0_p + 2.0 * hv_p],
-                    dst_prev: s_dst_prev,
-                    mb: [mb_taps, 1.0, 1.0, 0.0],
-                    ..Default::default()
-                },
-                &sy,
-                &suv,
-            );
+            if main_portrait_active {
+                let p = active_portrait.unwrap();
+                let (my, _muv) = matte_srv.as_ref().unwrap();
+                let (s_u0, s_u1) = if lp.webcam_mirror {
+                    (su0 + 2.0 * hu, su0)
+                } else {
+                    (su0, su0 + 2.0 * hu)
+                };
+                self.draw_portrait_layer(
+                    p,
+                    matte_ptr,
+                    my,
+                    &sy,
+                    &suv,
+                    [scw, sch],
+                    [stw as f32, sth as f32],
+                    s_dst,
+                    [s_u0, sv0, s_u1, sv0 + 2.0 * hv],
+                    s_px,
+                    s_radius,
+                    lp.bg_color,
+                );
+            } else {
+                self.draw_video(
+                    &LayerCB {
+                        dst: s_dst,
+                        src: [su0, sv0, su0 + 2.0 * hu, sv0 + 2.0 * hv],
+                        quad_px: s_px,
+                        radius_px: s_radius,
+                        mode: 0.0,
+                        color: [0.0, 0.0, 0.0, 1.0],
+                        src_prev: [su0_p, sv0_p, su0_p + 2.0 * hu_p, sv0_p + 2.0 * hv_p],
+                        dst_prev: s_dst_prev,
+                        mb: [mb_taps, 1.0, 1.0, 0.0],
+                        ..Default::default()
+                    },
+                    &sy,
+                    &suv,
+                );
+            }
         } else {
             // Tilt 3D (zoom "rotation" iso/left/right) : warp bilinéaire inverse (mode 8, voir
             // shaders.hlsl). Pas de motion blur dans ce chemin — le tilt est un effet bref, la
@@ -1535,33 +1597,63 @@ impl Compositor {
                 scene_preset.as_deref(),
                 Some("dual-frame") | Some("vertical-stack"),
             );
-            if cfg.shadow && !webcam_is_block && shape_fade > 0.0 {
-                let strength = WEBCAM_SHADOW_OPACITY * shape_fade;
-                self.draw_shadow(
+
+            if let (Some(p), Some((my, _muv))) = (active_portrait, matte_srv.as_ref()) {
+                let mode_code = p.mode_code();
+                if mode_code != 1 && cfg.shadow && !webcam_is_block && shape_fade > 0.0 {
+                    let strength = WEBCAM_SHADOW_OPACITY * shape_fade;
+                    self.draw_shadow(
+                        w_dst,
+                        w_px,
+                        w_radius,
+                        WEBCAM_SHADOW_SPREAD_FRAC * frame_min_px,
+                        [0.0, WEBCAM_SHADOW_OFFSET_FRAC * frame_min_px],
+                        strength,
+                    );
+                }
+                self.draw_portrait_layer(
+                    p,
+                    matte_ptr,
+                    my,
+                    &wy,
+                    &wuv,
+                    [wcw, wch],
+                    [wtw as f32, wth as f32],
                     w_dst,
+                    [u0, sv0, u1, sv1],
                     w_px,
                     w_radius,
-                    WEBCAM_SHADOW_SPREAD_FRAC * frame_min_px,
-                    [0.0, WEBCAM_SHADOW_OFFSET_FRAC * frame_min_px],
-                    strength,
+                    lp.bg_color,
+                );
+            } else {
+                if cfg.shadow && !webcam_is_block && shape_fade > 0.0 {
+                    let strength = WEBCAM_SHADOW_OPACITY * shape_fade;
+                    self.draw_shadow(
+                        w_dst,
+                        w_px,
+                        w_radius,
+                        WEBCAM_SHADOW_SPREAD_FRAC * frame_min_px,
+                        [0.0, WEBCAM_SHADOW_OFFSET_FRAC * frame_min_px],
+                        strength,
+                    );
+                }
+                self.draw_video(
+                    &LayerCB {
+                        dst: w_dst,
+                        src: [u0, sv0, u1, sv1],
+                        quad_px: w_px,
+                        radius_px: w_radius,
+                        mode: 0.0,
+                        color: [0.0, 0.0, 0.0, 1.0],
+                        src_prev: [u0, sv0, u1, sv1], // src fixe (pas de zoom webcam)
+                        dst_prev: w_dst_prev,
+                        mb: [mb_taps, 1.0, 1.0, 0.0],
+                        ..Default::default()
+                    },
+                    &wy,
+                    &wuv,
                 );
             }
-            self.draw_video(
-                &LayerCB {
-                    dst: w_dst,
-                    src: [u0, sv0, u1, sv1],
-                    quad_px: w_px,
-                    radius_px: w_radius,
-                    mode: 0.0,
-                    color: [0.0, 0.0, 0.0, 1.0],
-                    src_prev: [u0, sv0, u1, sv1], // src fixe (pas de zoom webcam)
-                    dst_prev: w_dst_prev,
-                    mb: [mb_taps, 1.0, 1.0, 0.0],
-                    ..Default::default()
-                },
-                &wy,
-                &wuv,
-            );
         }
 
         // --- annotations : calque le plus haut, comme dans le DOM de la preview (le calque y est
@@ -1837,6 +1929,142 @@ impl Compositor {
 
     /// Flou de mouvement (§8) : moyenne de `n` sous-frames aux temps intermédiaires
     /// (mêmes textures vidéo, params d'animation à frame+k/n). Résultat laissé dans le RT.
+    #[allow(clippy::too_many_arguments)]
+    unsafe fn draw_portrait_layer(
+        &self,
+        p: &crate::scene::ScenePortrait,
+        matte_ptr: *const AVFrame,
+        my: &ID3D11ShaderResourceView,
+        cam_y: &ID3D11ShaderResourceView,
+        cam_uv: &ID3D11ShaderResourceView,
+        cam_content_px: [f32; 2],
+        cam_tex_px: [f32; 2],
+        dst: [f32; 4],
+        src: [f32; 4],
+        quad_px: [f32; 2],
+        radius_px: f32,
+        bg_color: [f32; 4],
+    ) {
+        let mode_code = p.mode_code();
+        let [u0, v0, u1, v1] = src;
+        let mcw = ((*matte_ptr).width.max(1)) as f32;
+        let mch = ((*matte_ptr).height.max(1)) as f32;
+        let (mtw, mth) = Self::frame_tex_size(matte_ptr);
+        let mtw = (mtw.max(1)) as f32;
+        let mth = (mth.max(1)) as f32;
+        let matte_u_scale = (cam_tex_px[0] / cam_content_px[0].max(1.0)) * (mcw / mtw);
+        let matte_v_scale = (cam_tex_px[1] / cam_content_px[1].max(1.0)) * (mch / mth);
+        let matte_u_max = (mcw / mtw).clamp(0.0, 1.0);
+        let matte_v_max = (mch / mth).clamp(0.0, 1.0);
+        let output_scale = self.rh() / 1080.0;
+        let matte_scale = mch / 1080.0;
+        let edge_feather = (mch / 720.0).clamp(1.0, 3.0);
+        let outline_radius = if p.outline_enabled {
+            (p.outline_width.clamp(0.0, 24.0) * matte_scale).max(0.0)
+        } else {
+            0.0
+        };
+        let outline_rgb = parse_hex(&p.outline_color).unwrap_or([1.0, 1.0, 1.0, 1.0]);
+        let blur_radius_px = p.blur_strength.clamp(0.0, 1.0) * 24.0 * output_scale;
+
+        if mode_code == 2 || mode_code == 3 {
+            self.ctx.PSSetShaderResources(0, Some(&[None, None, None, None]));
+            self.ctx.OMSetRenderTargets(Some(&[Some(self.accum_rtv.clone())]), None);
+            self.ctx.ClearRenderTargetView(&self.accum_rtv, &[0.0, 0.0, 0.0, 1.0]);
+            self.ctx.OMSetBlendState(&self.blend_none, None, u32::MAX);
+            if mode_code == 2 {
+                self.ctx.PSSetShader(&self.ps_portrait_blur_h, None);
+                self.upload_cb(&LayerCB {
+                    dst: [0.0, 0.0, 1.0, 1.0],
+                    src: [u0, v0, u1, v1],
+                    quad_px,
+                    fx: [
+                        (blur_radius_px / quad_px[0].max(1.0)) * (u1 - u0),
+                        0.0,
+                        u0.min(u1),
+                        u0.max(u1),
+                    ],
+                    ..Default::default()
+                });
+                self.ctx.PSSetShaderResources(0, Some(&[Some(cam_y.clone()), Some(cam_uv.clone())]));
+                self.ctx.Draw(4, 0);
+            } else {
+                self.ctx.PSSetShader(&self.ps, None);
+                let w_aspect = quad_px[0] / quad_px[1].max(0.0001);
+                match p.virtual_background.as_ref() {
+                    Some(SceneBackground::Color { color }) => {
+                        let c = parse_hex(color).unwrap_or(bg_color);
+                        self.draw_solid(&LayerCB {
+                            dst: [0.0, 0.0, 1.0, 1.0],
+                            mode: 1.0,
+                            color: c,
+                            ..Default::default()
+                        });
+                    }
+                    Some(SceneBackground::Gradient { angle_deg, stops }) => {
+                        let c0 = stops.first().and_then(|s| parse_hex(s)).unwrap_or(bg_color);
+                        let c1 = stops.last().and_then(|s| parse_hex(s)).unwrap_or(c0);
+                        let a = angle_deg.to_radians();
+                        self.draw_solid(&LayerCB {
+                            dst: [0.0, 0.0, 1.0, 1.0],
+                            src: [c1[0], c1[1], c1[2], c1[3]],
+                            mode: 5.0,
+                            color: c0,
+                            fx: [a.sin(), -a.cos(), 0.0, 0.0],
+                            ..Default::default()
+                        });
+                    }
+                    Some(SceneBackground::Image { path }) => {
+                        if let Err(e) = self.draw_image_bg(path, w_aspect) {
+                            eprintln!("[compositor] portrait virtual bg \"{path}\" : {e:#}");
+                            self.draw_solid(&LayerCB {
+                                dst: [0.0, 0.0, 1.0, 1.0],
+                                mode: 1.0,
+                                color: bg_color,
+                                ..Default::default()
+                            });
+                        }
+                    }
+                    None => {
+                        self.draw_solid(&LayerCB {
+                            dst: [0.0, 0.0, 1.0, 1.0],
+                            mode: 1.0,
+                            color: bg_color,
+                            ..Default::default()
+                        });
+                    }
+                }
+            }
+            self.bind_compose_state();
+        }
+
+        self.ctx.PSSetShader(&self.ps_portrait_composite, None);
+        self.upload_cb(&LayerCB {
+            dst,
+            src: [u0, v0, u1, v1],
+            quad_px,
+            radius_px: if mode_code == 1 { 0.0 } else { radius_px },
+            mode: mode_code as f32,
+            color: [outline_rgb[0], outline_rgb[1], outline_rgb[2], outline_radius],
+            fx: [edge_feather, blur_radius_px, 1.0 / mtw, 1.0 / mth],
+            src_prev: [matte_u_scale, matte_v_scale, matte_u_max, matte_v_max],
+            mb: [255.0 / 219.0, -16.0 / 219.0, 0.0, 0.0],
+            ..Default::default()
+        });
+        self.ctx.PSSetShaderResources(
+            0,
+            Some(&[
+                Some(cam_y.clone()),
+                Some(cam_uv.clone()),
+                Some(self.accum_srv.clone()),
+                Some(my.clone()),
+            ]),
+        );
+        self.ctx.Draw(4, 0);
+        self.ctx.PSSetShaderResources(0, Some(&[None, None, None, None]));
+        self.ctx.PSSetShader(&self.ps, None);
+    }
+
     pub unsafe fn compose_frame_mb(
         &self,
         screen: *const AVFrame,

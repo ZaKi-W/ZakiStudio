@@ -2,12 +2,14 @@ import { normalizeTextAnimation } from "@/lib/annotationTextAnimation";
 import { normalizeBlurColor, normalizeBlurType } from "@/lib/blurEffects";
 import { normalizeCursorThemeId } from "@/lib/cursor/cursorThemes";
 import type { ExportFormat, ExportQuality, GifFrameRate, GifSizePreset } from "@/lib/exporter";
-import type { ProjectMedia } from "@/lib/recordingSession";
+import type { ProjectMedia, RecordingMode } from "@/lib/recordingSession";
 import { normalizeProjectMedia } from "@/lib/recordingSession";
 import { DEFAULT_WALLPAPER, WALLPAPER_PATHS } from "@/lib/wallpaper";
 import { type AspectRatio, isAspectRatio, isPortraitAspectRatio } from "@/utils/aspectRatioUtils";
 import { clamp } from "@/utils/math";
 import {
+	CAMERA_ONLY_EDITOR_APPEARANCE_SETTINGS,
+	CAMERA_ONLY_EDITOR_LAYOUT_SETTINGS,
 	DEFAULT_EDITOR_APPEARANCE_SETTINGS,
 	DEFAULT_EDITOR_LAYOUT_SETTINGS,
 	DEFAULT_EXPORT_SETTINGS,
@@ -221,13 +223,27 @@ export function resolveProjectMedia(
 	return null;
 }
 
-export function normalizeProjectEditor(editor: Partial<ProjectEditorState>): ProjectEditorState {
+export function normalizeProjectEditor(
+	editor: Partial<ProjectEditorState>,
+	recordingMode?: RecordingMode,
+): ProjectEditorState {
+	// A camera-only (口播) project frames the speaker rather than a screen, so it
+	// falls back to the 口播 framing defaults. Values the project actually
+	// persisted still win, so a reopened edit keeps the look the user left.
+	const appearanceDefaults =
+		recordingMode === "camera-only"
+			? CAMERA_ONLY_EDITOR_APPEARANCE_SETTINGS
+			: DEFAULT_EDITOR_APPEARANCE_SETTINGS;
+	const layoutDefaults =
+		recordingMode === "camera-only"
+			? CAMERA_ONLY_EDITOR_LAYOUT_SETTINGS
+			: DEFAULT_EDITOR_LAYOUT_SETTINGS;
 	// Any well-formed "W:H" is valid, not just the presets — the ratio picker also stores the
 	// clips' own native shapes ("Original"), which can be e.g. "64:27". A membership test against
 	// the preset list would silently reset those projects to 16:9 on load.
 	const normalizedAspectRatio: AspectRatio = isAspectRatio(editor.aspectRatio)
 		? editor.aspectRatio
-		: DEFAULT_EDITOR_LAYOUT_SETTINGS.aspectRatio;
+		: layoutDefaults.aspectRatio;
 	const normalizedWebcamLayoutPreset = computeNormalizedWebcamLayoutPreset(
 		editor.webcamLayoutPreset,
 		normalizedAspectRatio,
@@ -453,16 +469,16 @@ export function normalizeProjectEditor(editor: Partial<ProjectEditorState>): Pro
 
 	const rawCropX = isFiniteNumber(editor.cropRegion?.x)
 		? editor.cropRegion.x
-		: DEFAULT_EDITOR_LAYOUT_SETTINGS.cropRegion.x;
+		: layoutDefaults.cropRegion.x;
 	const rawCropY = isFiniteNumber(editor.cropRegion?.y)
 		? editor.cropRegion.y
-		: DEFAULT_EDITOR_LAYOUT_SETTINGS.cropRegion.y;
+		: layoutDefaults.cropRegion.y;
 	const rawCropWidth = isFiniteNumber(editor.cropRegion?.width)
 		? editor.cropRegion.width
-		: DEFAULT_EDITOR_LAYOUT_SETTINGS.cropRegion.width;
+		: layoutDefaults.cropRegion.width;
 	const rawCropHeight = isFiniteNumber(editor.cropRegion?.height)
 		? editor.cropRegion.height
-		: DEFAULT_EDITOR_LAYOUT_SETTINGS.cropRegion.height;
+		: layoutDefaults.cropRegion.height;
 
 	const cropX = clamp(rawCropX, 0, 1);
 	const cropY = clamp(rawCropY, 0, 1);
@@ -474,11 +490,11 @@ export function normalizeProjectEditor(editor: Partial<ProjectEditorState>): Pro
 		wallpaper:
 			typeof editor.wallpaper === "string"
 				? normalizeWallpaperValue(editor.wallpaper)
-				: DEFAULT_EDITOR_LAYOUT_SETTINGS.wallpaper,
+				: layoutDefaults.wallpaper,
 		shadowIntensity:
 			typeof editor.shadowIntensity === "number"
 				? editor.shadowIntensity
-				: DEFAULT_EDITOR_APPEARANCE_SETTINGS.shadowIntensity,
+				: appearanceDefaults.shadowIntensity,
 		showBlur:
 			typeof editor.showBlur === "boolean"
 				? editor.showBlur
@@ -493,10 +509,10 @@ export function normalizeProjectEditor(editor: Partial<ProjectEditorState>): Pro
 		borderRadius:
 			typeof editor.borderRadius === "number"
 				? editor.borderRadius
-				: DEFAULT_EDITOR_APPEARANCE_SETTINGS.borderRadius,
+				: appearanceDefaults.borderRadius,
 		padding: isFiniteNumber(editor.padding)
 			? clamp(editor.padding, 0, 100)
-			: DEFAULT_EDITOR_LAYOUT_SETTINGS.padding,
+			: layoutDefaults.padding,
 		cropRegion: {
 			x: cropX,
 			y: cropY,
@@ -569,7 +585,9 @@ export function createProjectSnapshot(
 	media: ProjectMedia,
 	editor: Partial<ProjectEditorState>,
 ): string {
-	return JSON.stringify(createProjectData(media, normalizeProjectEditor(editor)));
+	return JSON.stringify(
+		createProjectData(media, normalizeProjectEditor(editor, media.recordingMode)),
+	);
 }
 
 export function hasProjectUnsavedChanges(

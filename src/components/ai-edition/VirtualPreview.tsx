@@ -39,6 +39,7 @@ import {
 } from "@/lib/ai-edition/timeline/zoom-preview";
 import { useCursorRecordingData } from "@/native/hooks/useCursorRecordingData";
 import { CursorDomOverlay } from "./CursorDomOverlay";
+import type { usePortraitPreview } from "./usePortraitPreview";
 import styles from "./VirtualPreview.module.css";
 
 export interface VideoSource {
@@ -63,6 +64,7 @@ interface VirtualPreviewProps {
 		videoHeight: number,
 	) => void;
 	onVideoElement?: (element: HTMLVideoElement | null) => void;
+	mainPortrait?: ReturnType<typeof usePortraitPreview>;
 	videoStyle?: React.CSSProperties;
 	/** Called with the id of the asset that failed, not as a bare "the preview is
 	 *  broken" signal: only ONE source is mounted at a time (`activeSource`), so
@@ -92,6 +94,7 @@ export function VirtualPreview({
 	onTimeChange,
 	onLoadedMetadata,
 	onVideoElement,
+	mainPortrait,
 	videoStyle,
 	onVideoError,
 	cropRegion,
@@ -99,7 +102,12 @@ export function VirtualPreview({
 	videoFrameOverlay,
 }: VirtualPreviewProps) {
 	const screenAnimationStyle = useEditorSettingsValue((settings) => settings.screenAnimationStyle);
-	const autoFocusAll = useEditorSettingsValue((settings) => settings.autoFocusAll);
+	// A camera-only take carries no cursor telemetry, so forcing auto-focus there would only
+	// swap each zoom's fixed focus point for nothing. Read it as off — same rule the focus-mode
+	// control applies (`effectiveZoomFocusMode`).
+	const autoFocusAll = useEditorSettingsValue(
+		(settings) => settings.autoFocusAll && settings.recordingMode !== "camera-only",
+	);
 	const cursorShow = useEditorSettingsValue((settings) => settings.cursorShow);
 	const cursorTheme = useEditorSettingsValue((settings) => settings.cursorTheme);
 	const cursorSize = useEditorSettingsValue((settings) => settings.cursor.size);
@@ -150,6 +158,8 @@ export function VirtualPreview({
 	const [sourceIndex, setSourceIndex] = useState(0);
 
 	const virtualDurationSec = useMemo(() => totalVirtualDuration(clips), [clips]);
+	const mediaClass = `${styles.video}${isIdentityCrop ? "" : ` ${styles.videoCropped}`}`;
+	const mediaStyle = { ...cropVideoStyle, ...videoStyle };
 	const activeSource = videoSources[sourceIndex] ?? null;
 	const { data: cursorRecordingData } = useCursorRecordingData(activeSource?.sourcePath ?? null);
 	const cursorSamples = cursorRecordingData?.samples;
@@ -687,11 +697,8 @@ export function VirtualPreview({
 							key={activeSource.id}
 							ref={videoRef}
 							src={activeSource.src}
-							className={`${styles.video}${isIdentityCrop ? "" : ` ${styles.videoCropped}`}`}
-							style={{
-								...cropVideoStyle,
-								...videoStyle,
-							}}
+							className={mediaClass}
+							style={mainPortrait?.active ? { ...mediaStyle, opacity: 0 } : mediaStyle}
 							// Keep exactly one media element/decoder, but let Chromium buffer that active
 							// source beyond metadata. `auto` is only a hint and preserves the compositor's
 							// direct video-frame path; unlike a hidden next-video element it cannot create a
@@ -799,6 +806,11 @@ export function VirtualPreview({
 							// The visual presentation loop above replaces onTimeUpdate and also
 							// handles clip-end advancement.
 						/>
+						{mainPortrait?.render(mediaClass, {
+							position: "absolute",
+							...mediaStyle,
+							pointerEvents: "none",
+						})}
 						{!previewPolicy.useNativeCompositor && clockRef ? (
 							<CursorDomOverlay
 								videoPath={activeSource.sourcePath ?? null}

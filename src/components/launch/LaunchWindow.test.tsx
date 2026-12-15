@@ -63,6 +63,8 @@ const recorderState = vi.hoisted(() => ({
 		setSystemAudioEnabled: vi.fn(),
 		cursorCaptureMode: "editable-overlay",
 		setCursorCaptureMode: vi.fn(),
+		recordingMode: "screen",
+		setRecordingMode: vi.fn(),
 		captureArea: null,
 		setCaptureArea: vi.fn(),
 		softwareEncoderFallbackNoticeVisible: false,
@@ -119,8 +121,20 @@ vi.mock("../../hooks/useCameraPreviewStream", () => ({
 	useCameraPreviewStream: () => ({ stream: null, error: null }),
 }));
 
+const cameraAccessState = vi.hoisted(() => ({
+	result: { success: true, granted: true, status: "granted" } as {
+		success: boolean;
+		granted: boolean;
+		status: string;
+	},
+	shouldThrow: false,
+}));
+
 vi.mock("../../lib/requestCameraAccess", () => ({
-	requestCameraAccess: vi.fn(async () => ({ success: true, granted: true, status: "granted" })),
+	requestCameraAccess: vi.fn(async () => {
+		if (cameraAccessState.shouldThrow) throw new Error("probe failed");
+		return cameraAccessState.result;
+	}),
 }));
 
 vi.mock("@/native", () => ({
@@ -217,6 +231,7 @@ function stubElectronAPI(getSelectedSource: Window["electronAPI"]["getSelectedSo
 			granted: true,
 			status: "granted",
 		})),
+		openCameraSettings: vi.fn(async () => ({ success: true })),
 		// Follows the platform under test. Pinned to "darwin" before, which was
 		// invisible while only `nativeBridgeClient` was consulted for it — and
 		// silently wrong the moment anything read the platform through here.
@@ -294,9 +309,17 @@ function resetLaunchMocks() {
 	recorderState.value.systemAudioEnabled = false;
 	recorderState.value.setSystemAudioEnabled.mockClear();
 	recorderState.value.setCursorCaptureMode.mockClear();
+	// The recorder hook is stubbed with a plain object, so the mode setter has to
+	// write through to it for a re-render to observe the switch.
+	recorderState.value.recordingMode = "screen";
+	recorderState.value.setRecordingMode = vi.fn((mode: "screen" | "camera-only") => {
+		recorderState.value.recordingMode = mode;
+	});
 	recorderState.value.setCaptureArea.mockClear();
 	micDevicesState.value = [];
 	cameraDevicesState.value = [];
+	cameraAccessState.result = { success: true, granted: true, status: "granted" };
+	cameraAccessState.shouldThrow = false;
 	nativeInputMenuResultState.value = null;
 	nativeSettingsMenuResultState.value = null;
 	selectedSourceChangedListeners = [];
@@ -827,5 +850,160 @@ describe("LaunchWindow software encoder fallback notice", () => {
 
 		expect(recorderState.value.dismissSoftwareEncoderFallbackNotice).toHaveBeenCalledTimes(1);
 		expect(recorderState.value.dismissSoftwareEncoderFallbackNotice).toHaveBeenCalledWith(true);
+	});
+});
+
+describe("LaunchWindow camera-only mode", () => {
+	beforeEach(() => {
+		platformState.value = "darwin";
+		resetLaunchMocks();
+		cameraDevicesState.value = [{ deviceId: "cam-a", label: "Camera A", groupId: "g" }];
+	});
+
+	afterEach(() => {
+		cleanup();
+		vi.unstubAllGlobals();
+	});
+
+	async function enterCameraOnly() {
+		const result = renderLaunchWindow();
+		fireEvent.click(await screen.findByTestId("launch-camera-source-button"));
+		await waitFor(() => {
+			expect(recorderState.value.setRecordingMode).toHaveBeenCalledWith("camera-only");
+		});
+		// The recorder hook is stubbed with a plain object, so the mode switch only
+		// reaches the component on the next render.
+		result.rerender(
+			<TooltipProvider>
+				<LaunchWindow />
+			</TooltipProvider>,
+		);
+		return result;
+	}
+
+	it("enters camera-only without a source picker or a screen-access prompt", async () => {
+		await enterCameraOnly();
+
+		expect(window.electronAPI.openSourceSelector).not.toHaveBeenCalled();
+		expect(window.electronAPI.openAreaSelector).not.toHaveBeenCalled();
+		expect(window.electronAPI.requestScreenAccess).not.toHaveBeenCalled();
+		expect(recorderState.value.toggleRecording).not.toHaveBeenCalled();
+	});
+
+	it("does not touch the camera settings when permission is already granted", async () => {
+		await enterCameraOnly();
+
+		expect(window.electronAPI.openCameraSettings).not.toHaveBeenCalled();
+	});
+
+	it("sends the user to the system camera settings when permission is denied", async () => {
+		cameraAccessState.result = { success: true, granted: false, status: "denied" };
+		renderLaunchWindow();
+
+		fireEvent.click(await screen.findByTestId("launch-camera-source-button"));
+
+		await waitFor(() => {
+			expect(window.electronAPI.openCameraSettings).toHaveBeenCalledTimes(1);
+		});
+		// Entering the mode with a dead preview would only produce a black stage and
+		// a record button that cannot work, so nothing else may change.
+		expect(recorderState.value.setRecordingMode).not.toHaveBeenCalled();
+		expect(recorderState.value.setWebcamEnabled).not.toHaveBeenCalled();
+		expect(recorderState.value.setSystemAudioEnabled).not.toHaveBeenCalled();
+	});
+
+	it("sends the user to the system camera settings when the permission probe throws", async () => {
+		cameraAccessState.shouldThrow = true;
+		renderLaunchWindow();
+
+		fireEvent.click(await screen.findByTestId("launch-camera-source-button"));
+
+		await waitFor(() => {
+			expect(window.electronAPI.openCameraSettings).toHaveBeenCalledTimes(1);
+		});
+		expect(recorderState.value.setRecordingMode).not.toHaveBeenCalled();
+	});
+
+	it("still enters the mode after permission is granted", async () => {
+		cameraAccessState.result = { success: true, granted: false, status: "denied" };
+		const result = renderLaunchWindow();
+		fireEvent.click(await screen.findByTestId("launch-camera-source-button"));
+		await waitFor(() => {
+			expect(window.electronAPI.openCameraSettings).toHaveBeenCalledTimes(1);
+		});
+
+		cameraAccessState.result = { success: true, granted: true, status: "granted" };
+		fireEvent.click(screen.getByTestId("launch-camera-source-button"));
+
+		await waitFor(() => {
+			expect(recorderState.value.setRecordingMode).toHaveBeenCalledWith("camera-only");
+		});
+		result.rerender(
+			<TooltipProvider>
+				<LaunchWindow />
+			</TooltipProvider>,
+		);
+		expect(screen.getByTestId("launch-system-audio-button")).toBeDisabled();
+	});
+
+	it("switches the camera on and system audio off on entry", async () => {
+		await enterCameraOnly();
+
+		expect(recorderState.value.setWebcamEnabled).toHaveBeenCalledWith(true);
+		expect(recorderState.value.setSystemAudioEnabled).toHaveBeenCalledWith(false);
+	});
+
+	it("records straight from the camera button once already in camera-only", async () => {
+		await enterCameraOnly();
+
+		fireEvent.click(screen.getByTestId("launch-camera-source-button"));
+
+		await waitFor(() => {
+			expect(recorderState.value.toggleRecording).toHaveBeenCalledTimes(1);
+		});
+		expect(window.electronAPI.openSourceSelector).not.toHaveBeenCalled();
+	});
+
+	it("keeps the record click inert when no camera is available", async () => {
+		cameraDevicesState.value = [];
+		await enterCameraOnly();
+
+		const cameraButton = screen.getByTestId("launch-camera-source-button");
+		expect(cameraButton).toBeDisabled();
+
+		fireEvent.click(cameraButton);
+		expect(recorderState.value.toggleRecording).not.toHaveBeenCalled();
+	});
+
+	it("locks the system-audio control while in camera-only", async () => {
+		await enterCameraOnly();
+
+		expect(screen.getByTestId("launch-system-audio-button")).toBeDisabled();
+	});
+
+	it("enables the microphone once a device is enumerated", async () => {
+		micDevicesState.value = [{ deviceId: "mic-a", label: "Mic A", groupId: "g" }];
+
+		await enterCameraOnly();
+
+		await waitFor(() => {
+			expect(recorderState.value.setMicrophoneEnabled).toHaveBeenCalledWith(true);
+		});
+	});
+
+	it("restores the screen-mode device toggles when switching back", async () => {
+		recorderState.value.systemAudioEnabled = true;
+		recorderState.value.webcamEnabled = true;
+
+		await enterCameraOnly();
+		fireEvent.click(screen.getByTestId("launch-source-selector-button"));
+
+		await waitFor(() => {
+			expect(recorderState.value.setRecordingMode).toHaveBeenCalledWith("screen");
+		});
+		// The snapshot taken on entry is what gets restored, not the camera-only
+		// values the mode forced.
+		expect(recorderState.value.setSystemAudioEnabled).toHaveBeenLastCalledWith(true);
+		expect(recorderState.value.setWebcamEnabled).toHaveBeenLastCalledWith(true);
 	});
 });

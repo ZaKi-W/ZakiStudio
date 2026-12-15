@@ -1,9 +1,18 @@
 export type CameraOverlayCaptureBackend = "native-mac" | "native-windows" | "browser";
 
+/**
+ * `"pip"` is the corner self-view that accompanies a screen recording.
+ * `"camera-only"` is the 口播 stage: the camera IS the recording, so the preview
+ * is large, centred and resizable instead of a thumbnail.
+ */
+export type CameraOverlayMode = "pip" | "camera-only";
+
 export interface CameraOverlayPrepareRequest {
 	deviceId?: string;
 	deviceName?: string;
 	captureBackend: CameraOverlayCaptureBackend;
+	/** Defaults to `"pip"` — every caller that predates camera-only omits it. */
+	mode?: CameraOverlayMode;
 }
 
 export interface NativeCameraPreviewFrame {

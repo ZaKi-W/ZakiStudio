@@ -30,6 +30,7 @@ import { locateVirtualPosition } from "@/lib/ai-edition/timeline/virtual-preview
 import { getCssClipPath } from "@/lib/webcamMaskShapes";
 import { setWebcamNativeSize } from "@/native/webcamSizeCache";
 import styles from "./NewEditorShell.module.css";
+import { usePortraitPreview } from "./usePortraitPreview";
 
 interface WebcamOverlayProps {
 	clips: AxcutClip[];
@@ -90,6 +91,11 @@ export function WebcamOverlay(props: WebcamOverlayProps) {
 		const offsetSec = (cameraTrack.startMs + cameraTrack.offsetMs) / 1000;
 		return Math.max(0, sourceTimeSec - offsetSec);
 	}, [cameraTrack, position, props.resolvedSourceTimeSec]);
+
+	const portrait = usePortraitPreview(
+		videoEl,
+		props.playbackEnabled === false ? null : cameraTrack?.mattePath,
+	);
 
 	// Drive the camera <video> directly off the shared playback clock: react
 	// only when the master screen video actually delivers a frame, and
@@ -181,46 +187,66 @@ export function WebcamOverlay(props: WebcamOverlayProps) {
 		clipPath: getCssClipPath(props.webcamMaskShape) ?? undefined,
 		borderRadius: `${props.borderRadius}px`,
 	};
+	// Keep the source video mounted (it remains the sync master and its metadata
+	// feeds the layout), but shrink it out of sight once the canvas takes over.
+	const videoStyle: React.CSSProperties = portrait.active
+		? {
+				...style,
+				position: "absolute",
+				width: 1,
+				height: 1,
+				opacity: 0,
+				pointerEvents: "none",
+			}
+		: style;
 
 	return (
-		<video
-			key={cameraTrack.sourcePath}
-			ref={(el) => {
-				setVideoEl(el);
-				setHasError(false);
-			}}
-			src={toFileUrl(cameraTrack.sourcePath)}
-			className={styles.webcamVideo}
-			muted
-			playsInline
-			preload="metadata"
-			onError={() => setHasError(true)}
-			onLoadedMetadata={(event) => {
-				// ponytail: cache the REAL webcam dimensions so the composite layout
-				// shapes its box to match the actual camera aspect (otherwise we'd ship
-				// a 4:3 box for a 16:9 webcam and the Rust `fit_cam_aspect` closure
-				// would shrink the 16:9 content inside a 4:3 box — visible empty margin
-				// inside the PiP container).
-				const target = event.currentTarget;
-				const w = target.videoWidth;
-				const h = target.videoHeight;
-				if (w > 0 && h > 0) {
-					setWebcamNativeSize(cameraTrack.sourcePath, { width: w, height: h });
-				}
-				if (
-					props.playbackEnabled !== false &&
-					cameraTime !== null &&
-					videoEl &&
-					Math.abs(videoEl.currentTime - cameraTime) > CAMERA_SYNC_TOLERANCE_PAUSED_SEC
-				) {
-					try {
-						videoEl.currentTime = cameraTime;
-					} catch {
-						// silent
+		<>
+			<video
+				key={cameraTrack.sourcePath}
+				ref={(el) => {
+					setVideoEl(el);
+					setHasError(false);
+				}}
+				src={toFileUrl(cameraTrack.sourcePath)}
+				className={styles.webcamVideo}
+				muted
+				playsInline
+				preload="metadata"
+				onError={() => setHasError(true)}
+				onLoadedMetadata={(event) => {
+					// ponytail: cache the REAL webcam dimensions so the composite layout
+					// shapes its box to match the actual camera aspect (otherwise we'd ship
+					// a 4:3 box for a 16:9 webcam and the Rust `fit_cam_aspect` closure
+					// would shrink the 16:9 content inside a 4:3 box — visible empty margin
+					// inside the PiP container).
+					const target = event.currentTarget;
+					const w = target.videoWidth;
+					const h = target.videoHeight;
+					if (w > 0 && h > 0) {
+						setWebcamNativeSize(cameraTrack.sourcePath, { width: w, height: h });
 					}
-				}
-			}}
-			style={style}
-		/>
+					if (
+						props.playbackEnabled !== false &&
+						cameraTime !== null &&
+						videoEl &&
+						Math.abs(videoEl.currentTime - cameraTime) > CAMERA_SYNC_TOLERANCE_PAUSED_SEC
+					) {
+						try {
+							videoEl.currentTime = cameraTime;
+						} catch {
+							// silent
+						}
+					}
+				}}
+				style={videoStyle}
+			/>
+			{portrait.render(
+				portrait.cutoutActive ? `${styles.webcamVideo} ${styles.webcamCutout}` : styles.webcamVideo,
+				portrait.cutoutActive
+					? { ...style, borderRadius: 0, clipPath: "none", objectFit: "contain" }
+					: style,
+			)}
+		</>
 	);
 }

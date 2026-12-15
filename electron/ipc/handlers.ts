@@ -26,6 +26,7 @@ import {
 	type CursorCaptureMode,
 	normalizeCursorCaptureMode,
 	normalizeProjectMedia,
+	normalizeRecordingMode,
 	normalizeRecordingSession,
 	type ProjectMedia,
 	type RecordedVideoAssetInput,
@@ -45,6 +46,7 @@ import { mainLogBuffer } from "../diagnostics/main-log-buffer";
 import { mainT } from "../i18n";
 import { hasStableMacCodeSigningTeam } from "../macosCodeSignature";
 import { RECORDINGS_DIR } from "../main";
+import { liveMattes } from "../matte/liveMattes";
 import { type AudioPeaksResult, getAudioPeaks } from "../media/audioPeaks";
 import {
 	readCursorRecordingFile as readCursorRecordingFileFrom,
@@ -344,6 +346,16 @@ async function repairRecordingContainer(filePath: string, durationMs: number): P
 		return;
 	}
 	await patchWebmDurationOnDisk(filePath, durationMs);
+}
+
+/** Seal only after container repairs, which can change the source fingerprint. */
+function finishCameraMatte(filePath: string, saved: boolean): void {
+	try {
+		if (saved) liveMattes.seal(filePath);
+		else liveMattes.discard(filePath);
+	} catch (error) {
+		console.warn("[recording] Could not finalize camera matte:", error);
+	}
 }
 
 async function getApprovedProjectSession(
@@ -1566,7 +1578,7 @@ export function registerIpcHandlers(
 	createEditorWindow: () => void,
 	createSourceSelectorWindow: (preferredSourceKind?: "screen" | "window") => BrowserWindow,
 	createCountdownOverlayWindow: () => BrowserWindow,
-	createNotesWindowWrapper: () => BrowserWindow,
+	createNotesWindowWrapper: (options?: { cameraOnly?: boolean }) => BrowserWindow,
 	getMainWindow: () => BrowserWindow | null,
 	getSourceSelectorWindow: () => BrowserWindow | null,
 	getNotesWindow: () => BrowserWindow | null,
@@ -1737,6 +1749,28 @@ export function registerIpcHandlers(
 		}
 	});
 
+	ipcMain.handle("open-camera-settings", async () => {
+		// Deep-link straight to the pane the user has to toggle. macOS and Windows
+		// both expose one; Linux desktops have no equivalent, so the caller has to
+		// fall back to telling the user where to look.
+		const url =
+			process.platform === "darwin"
+				? "x-apple.systempreferences:com.apple.preference.security?Privacy_Camera"
+				: process.platform === "win32"
+					? "ms-settings:privacy-webcam"
+					: null;
+		if (!url) {
+			return { success: false, error: "unsupported-platform" };
+		}
+		try {
+			await shell.openExternal(url);
+			return { success: true };
+		} catch (error) {
+			console.error("Failed to open camera privacy settings:", error);
+			return { success: false, error: String(error) };
+		}
+	});
+
 	ipcMain.handle("request-screen-access", async () => {
 		return requestScreenAccess();
 	});
@@ -1810,14 +1844,15 @@ export function registerIpcHandlers(
 		return { opened: true };
 	});
 
-	ipcMain.handle("open-notes", async () => {
+	ipcMain.handle("open-notes", async (_event, options?: { cameraOnly?: boolean }) => {
 		const notesSelectorWin = getNotesWindow();
 		if (notesSelectorWin) {
+			// Already open, so the user owns its position — only focus it.
 			notesSelectorWin.focus();
 			return { opened: true };
 		}
 
-		createNotesWindowWrapper();
+		createNotesWindowWrapper({ cameraOnly: options?.cameraOnly === true });
 		return { opened: true };
 	});
 
@@ -2579,7 +2614,8 @@ export function registerIpcHandlers(
 	// Chunks append as they arrive so the renderer never buffers the full video (#616).
 	// Declared here because both the webcam attach below and store-recorded-session
 	// finalize through the same registry.
-	const recordingStreams = new RecordingStreamRegistry();
+	const recordingStreams = new RecordingStreamRegistry(liveMattes);
+	app.once("will-quit", () => liveMattes.close());
 	registerRecordingStreamHandlers(ipcMain, recordingStreams, resolveRecordingOutputPath);
 
 	/**
@@ -2599,6 +2635,7 @@ export function registerIpcHandlers(
 		platformLabel: string,
 		payload: AttachNativeMacWebcamRecordingInput,
 	) => {
+		let finalizedCamera: string | undefined;
 		try {
 			{
 				const screenVideoPath = normalizeVideoSourcePath(payload.screenVideoPath);
@@ -2628,6 +2665,7 @@ export function registerIpcHandlers(
 					webcamVideoPath,
 					payload.webcam.videoData,
 				);
+				if (webcamStreamed) finalizedCamera = webcamVideoPath;
 				// Mirrors finalizeRecordingFile's own condition, so this fires exactly when
 				// it wrote nothing and the session would point at a file that isn't there.
 				if (
@@ -2673,6 +2711,7 @@ export function registerIpcHandlers(
 					webcamOffsetMs,
 					cursorCaptureMode,
 				});
+				if (finalizedCamera) finishCameraMatte(finalizedCamera, true);
 
 				return {
 					success: true,
@@ -2682,6 +2721,7 @@ export function registerIpcHandlers(
 				};
 			}
 		} catch (error) {
+			if (finalizedCamera) finishCameraMatte(finalizedCamera, false);
 			console.error(`Failed to attach native ${platformLabel} webcam recording:`, error);
 			return {
 				success: false,
@@ -2701,8 +2741,12 @@ export function registerIpcHandlers(
 	);
 
 	ipcMain.handle("store-recorded-session", async (_, payload: StoreRecordedSessionInput) => {
+		const finalizedCameras: string[] = [];
+		let saved = false;
 		try {
-			return await storeRecordedSessionFiles(payload);
+			const result = await storeRecordedSessionFiles(payload, finalizedCameras);
+			saved = result.success;
+			return result;
 		} catch (error) {
 			console.error("Failed to store recording session:", error);
 			return {
@@ -2710,15 +2754,21 @@ export function registerIpcHandlers(
 				message: "Failed to store recording session",
 				error: String(error),
 			};
+		} finally {
+			for (const filePath of finalizedCameras) finishCameraMatte(filePath, saved);
 		}
 	});
 
-	async function storeRecordedSessionFiles(payload: StoreRecordedSessionInput) {
+	async function storeRecordedSessionFiles(
+		payload: StoreRecordedSessionInput,
+		finalizedCameras: string[] = [],
+	) {
 		const createdAt =
 			typeof payload.createdAt === "number" && Number.isFinite(payload.createdAt)
 				? payload.createdAt
 				: Date.now();
 		const cursorCaptureMode = normalizeCursorCaptureMode(payload.cursorCaptureMode);
+		const recordingMode = normalizeRecordingMode(payload.recordingMode);
 		const screenVideoPath = resolveRecordingOutputPath(payload.screen.fileName);
 		const screenStreamed = await finalizeRecordingFile(
 			recordingStreams,
@@ -2726,6 +2776,7 @@ export function registerIpcHandlers(
 			screenVideoPath,
 			payload.screen.videoData,
 		);
+		if (screenStreamed && recordingMode === "camera-only") finalizedCameras.push(screenVideoPath);
 
 		let webcamVideoPath: string | undefined;
 		let webcamStreamed = false;
@@ -2737,6 +2788,7 @@ export function registerIpcHandlers(
 				webcamVideoPath,
 				payload.webcam.videoData,
 			);
+			if (webcamStreamed) finalizedCameras.push(webcamVideoPath);
 		}
 
 		// MediaRecorder occasionally produces a 0-byte file on Windows
@@ -2755,7 +2807,10 @@ export function registerIpcHandlers(
 				}
 				return {
 					success: false,
-					message: `Screen recording is empty (${screenStat.size} bytes). The screen capture did not produce any frames — this can happen on Windows when the display source changes during recording. Try recording again.`,
+					message:
+						recordingMode === "camera-only"
+							? `Camera recording is empty (${screenStat.size} bytes). The camera did not produce any frames — this can happen when another app holds the camera exclusively. Try recording again.`
+							: `Screen recording is empty (${screenStat.size} bytes). The screen capture did not produce any frames — this can happen on Windows when the display source changes during recording. Try recording again.`,
 				};
 			}
 		} catch (statError) {
@@ -2764,7 +2819,10 @@ export function registerIpcHandlers(
 			if ((statError as NodeJS.ErrnoException).code === "ENOENT") {
 				return {
 					success: false,
-					message: "Screen recording file is missing on disk.",
+					message:
+						recordingMode === "camera-only"
+							? "Camera recording file is missing on disk."
+							: "Screen recording file is missing on disk.",
 				};
 			}
 		}
@@ -2794,8 +2852,14 @@ export function registerIpcHandlers(
 					createdAt,
 					...(webcamOffsetMs !== undefined ? { webcamOffsetMs } : {}),
 					...(cursorCaptureMode ? { cursorCaptureMode } : {}),
+					...(recordingMode === "camera-only" ? { recordingMode } : {}),
 				}
-			: { screenVideoPath, createdAt, ...(cursorCaptureMode ? { cursorCaptureMode } : {}) };
+			: {
+					screenVideoPath,
+					createdAt,
+					...(cursorCaptureMode ? { cursorCaptureMode } : {}),
+					...(recordingMode === "camera-only" ? { recordingMode } : {}),
+				};
 		setCurrentRecordingSessionState(session);
 		currentProjectPath = null;
 
@@ -2863,13 +2927,27 @@ export function registerIpcHandlers(
 
 	ipcMain.handle(
 		"set-recording-state",
-		async (_, recording: boolean, recordingId?: number, cursorCaptureMode?: CursorCaptureMode) => {
-			const normalizedCursorCaptureMode =
-				normalizeCursorCaptureMode(cursorCaptureMode) ?? "editable-overlay";
-			if (recording) {
-				await startCursorRecording(recordingId, normalizedCursorCaptureMode !== "editable-overlay");
-			} else {
-				await stopCursorRecording();
+		async (
+			_,
+			recording: boolean,
+			recordingId?: number,
+			cursorCaptureMode?: CursorCaptureMode,
+			recordingMode?: unknown,
+		) => {
+			// A camera-only take has no cursor to record: the camera is the whole
+			// picture, so telemetry would be a file of samples for a cursor that
+			// never appears. The tray still gets told a recording is live.
+			if (normalizeRecordingMode(recordingMode) !== "camera-only") {
+				const normalizedCursorCaptureMode =
+					normalizeCursorCaptureMode(cursorCaptureMode) ?? "editable-overlay";
+				if (recording) {
+					await startCursorRecording(
+						recordingId,
+						normalizedCursorCaptureMode !== "editable-overlay",
+					);
+				} else {
+					await stopCursorRecording();
+				}
 			}
 
 			const source = selectedSource || { name: "Screen" };
@@ -3692,6 +3770,7 @@ export function registerIpcHandlers(
 			}
 		},
 		getAiEditionDocuments: () => aiEditionDocuments,
+		getUserDataDir: () => app.getPath("userData"),
 		getAiEditionLlmConfig,
 		runAiEditionChat: async (projectId, sessionId, message, document, sink) => {
 			const [{ runChat }, llmConfig] = await Promise.all([

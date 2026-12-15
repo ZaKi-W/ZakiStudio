@@ -212,6 +212,51 @@ it("detects unsaved changes from differing snapshots", () => {
 	expect(hasProjectUnsavedChanges("current", "baseline")).toBe(true);
 });
 
+describe("camera-only (口播) project framing", () => {
+	it("falls back to the 口播 framing defaults", () => {
+		const editor = normalizeProjectEditor({}, "camera-only");
+		expect(editor.padding).toBe(0);
+		expect(editor.borderRadius).toBe(0);
+		expect(editor.shadowIntensity).toBe(0);
+	});
+
+	it("keeps the screen framing defaults without a mode", () => {
+		const editor = normalizeProjectEditor({});
+		expect(editor.padding).toBe(50);
+		expect(editor.borderRadius).toBe(40);
+		expect(editor.shadowIntensity).toBe(0.2);
+	});
+
+	it("lets persisted framing win over the 口播 defaults", () => {
+		const editor = normalizeProjectEditor(
+			{ padding: 24, borderRadius: 16, shadowIntensity: 0.4 },
+			"camera-only",
+		);
+		expect(editor.padding).toBe(24);
+		expect(editor.borderRadius).toBe(16);
+		expect(editor.shadowIntensity).toBe(0.4);
+	});
+
+	it("carries recordingMode through a snapshot and back", () => {
+		const media = { screenVideoPath: "/tmp/talk.webm", recordingMode: "camera-only" as const };
+		const snapshot = createProjectSnapshot(media, {});
+		const parsed = JSON.parse(snapshot);
+		expect(parsed.media.recordingMode).toBe("camera-only");
+		expect(parsed.editor.padding).toBe(0);
+		expect(parsed.editor.shadowIntensity).toBe(0);
+		expect(resolveProjectMedia(parsed)).toEqual({
+			screenVideoPath: "/tmp/talk.webm",
+			recordingMode: "camera-only",
+		});
+		expect(validateProjectData(parsed)).toBe(true);
+	});
+
+	it("omits recordingMode for a screen project so old files stay byte-identical", () => {
+		const snapshot = createProjectSnapshot({ screenVideoPath: "/tmp/screen.webm" }, {});
+		expect(JSON.parse(snapshot).media.recordingMode).toBeUndefined();
+	});
+});
+
 describe("wallpaper legacy normalization", () => {
 	it("rewrites pre-fix packaged paths (resources/assets/wallpapers/…)", () => {
 		const normalized = normalizeProjectEditor({

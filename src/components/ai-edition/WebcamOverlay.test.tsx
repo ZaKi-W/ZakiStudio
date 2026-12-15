@@ -1,11 +1,28 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom";
-import { cleanup, render } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { act, cleanup, render } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AxcutClip, AxcutDocument } from "@/lib/ai-edition/schema";
 import { axcutSchemaVersion } from "@/lib/ai-edition/schema";
 import { useProjectStore } from "@/lib/ai-edition/store/projectStore";
+import styles from "./NewEditorShell.module.css";
 import { WebcamOverlay } from "./WebcamOverlay";
+
+let firstFrame: () => void;
+vi.mock("./PortraitCanvas", () => ({
+	PortraitCanvas: ({
+		className,
+		style,
+		onReady,
+	}: {
+		className: string;
+		style: React.CSSProperties;
+		onReady: () => void;
+	}) => {
+		firstFrame = onReady;
+		return <canvas className={className} style={style} />;
+	},
+}));
 
 // P4 regression test: a project can hold multiple assets, each with its own
 // (or no) camera link. The overlay must resolve the camera from the ACTIVE
@@ -113,6 +130,37 @@ describe("WebcamOverlay (per-clip camera resolution)", () => {
 		const video = container.querySelector("video");
 		expect(video).toBeTruthy();
 		expect(video?.getAttribute("src")).toContain("cam-1.mp4");
+	});
+
+	it("removes the frame only after a transparent cutout is ready and restores it for blur", () => {
+		const doc = makeDocument();
+		const track = doc.assets[0].cameraTrack;
+		if (!track) throw new Error("missing test camera");
+		track.mattePath = "/matte.mp4";
+		const setMode = (portraitMode: string) =>
+			useProjectStore.setState({
+				document: { ...doc, legacyEditor: { portraitMode } },
+			});
+		setMode("cutout");
+		const { container } = render(
+			<WebcamOverlay {...baseProps(2)} borderRadius={48} webcamMaskShape="circle" />,
+		);
+		const canvas = container.querySelector("canvas");
+		if (!canvas) throw new Error("missing portrait canvas");
+		expect(canvas).not.toHaveClass(styles.webcamCutout);
+		act(() => {
+			firstFrame();
+		});
+		expect(canvas).toHaveClass(styles.webcamCutout);
+		expect(canvas.style.clipPath).toBe("none");
+		expect(canvas.style.borderRadius).toMatch(/^0(px)?$/);
+		expect(canvas.style.objectFit).toBe("contain");
+		act(() => setMode("blur"));
+		expect(canvas).not.toHaveClass(styles.webcamCutout);
+		expect(canvas.style.borderRadius).toBe("48px");
+		act(() => setMode("none"));
+		expect(container.querySelector("canvas")).toBeNull();
+		expect(container.querySelector("video")?.style.borderRadius).toBe("48px");
 	});
 
 	it("renders nothing while the playhead is on a clip whose asset has no camera", () => {

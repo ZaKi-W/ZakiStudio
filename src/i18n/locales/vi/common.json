@@ -57,6 +57,7 @@
 		"screen": "Màn hình",
 		"area": "Khu vực",
 		"virtual": "Màn hình ảo",
-		"unknown": "Ghi màn hình"
+		"unknown": "Ghi màn hình",
+		"cameraOnly": "Chỉ máy ảnh"
 	}
 }

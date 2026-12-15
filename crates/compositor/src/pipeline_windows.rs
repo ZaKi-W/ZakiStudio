@@ -964,6 +964,7 @@ unsafe fn run_c1_inner(
 pub struct ClipSource {
     pub screen: String,
     pub webcam: String,
+    pub matte: String,
     pub source_start_sec: f64,
     pub source_end_sec: f64,
     pub webcam_offset_sec: f64,

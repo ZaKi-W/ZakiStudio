@@ -269,6 +269,11 @@ pub struct Compositor {
     blur_eighth: metal::Texture,
     pipeline_kdown: metal::RenderPipelineState,
     pipeline_kup: metal::RenderPipelineState,
+    /// Portrait matting pipelines (horizontal blur pass + cutout/blur/virtual composite).
+    pipeline_portrait_blur_h: metal::RenderPipelineState,
+    pipeline_portrait_composite: metal::RenderPipelineState,
+    /// Optional per-frame grey-scale alpha matte AVFrame set by `timeline_walk`.
+    matte_frame: RefCell<*const AVFrame>,
     /// Copie MIPMAPPÉE du render target, pour les annotations « flou ». On ne peut pas
     /// échantillonner la cible sur laquelle on dessine, et le mode 10 lit un niveau de mip
     /// pour flouter à coût constant.
@@ -511,6 +516,14 @@ impl Compositor {
             device, &library, "vs_fs", "ps_kawase_up",
             metal::MTLPixelFormat::RGBA8Unorm, Blend::Replace,
         )?;
+        let pipeline_portrait_blur_h = make_pipeline(
+            device, &library, "vs_main", "ps_portrait_blur_h",
+            metal::MTLPixelFormat::RGBA8Unorm, Blend::Replace,
+        )?;
+        let pipeline_portrait_composite = make_pipeline(
+            device, &library, "vs_main", "ps_portrait_composite",
+            metal::MTLPixelFormat::RGBA8Unorm, Blend::Over,
+        )?;
         let ann_copy = {
             let d = metal::TextureDescriptor::new();
             d.set_texture_type(metal::MTLTextureType::D2);
@@ -561,6 +574,9 @@ impl Compositor {
             blur_eighth,
             pipeline_kdown,
             pipeline_kup,
+            pipeline_portrait_blur_h,
+            pipeline_portrait_composite,
+            matte_frame: RefCell::new(std::ptr::null()),
             ann_copy,
             ann_img_cache: RefCell::new(std::collections::HashMap::new()),
             text_cache: RefCell::new(std::collections::HashMap::new()),
@@ -606,6 +622,10 @@ impl Compositor {
 
     pub fn set_timeline_time(&self, t: Option<f32>) {
         *self.timeline_time.borrow_mut() = t;
+    }
+
+    pub fn set_matte_frame(&self, frame: *const AVFrame) {
+        *self.matte_frame.borrow_mut() = frame;
     }
 
     pub fn clear_cursor(&self) {
@@ -1547,7 +1567,8 @@ impl Compositor {
         });
 
         // Vérifie si la frame entière est identique à celle déjà présente dans `self.rt`.
-        let static_key = if allow_static_reuse {
+        let matte_ptr = *self.matte_frame.borrow();
+        let static_key = if allow_static_reuse && matte_ptr.is_null() {
             compute_static_frame_key(
                 screen,
                 if use_webcam { Some(webcam) } else { None },
@@ -1571,6 +1592,16 @@ impl Compositor {
         } else {
             None
         };
+        let active_portrait = scene_ref
+            .as_ref()
+            .and_then(|s| s.portrait.as_ref())
+            .filter(|p| p.needs_matte());
+        let matte_tex = if active_portrait.is_some() && !matte_ptr.is_null() {
+            self.nv12_srvs(matte_ptr).ok()
+        } else {
+            None
+        };
+        let main_portrait_active = !lp.has_webcam && active_portrait.is_some() && matte_tex.is_some();
 
         let enc = self.begin_pass(
             cmd_buf,
@@ -1659,7 +1690,9 @@ impl Compositor {
             (g.s_dst[0] + g.s_dst[2] * 0.5) * rw,
             (g.s_dst[1] + g.s_dst[3] * 0.5) * rh,
         ];
-        if cfg.shadow {
+        let main_cutout = main_portrait_active
+            && active_portrait.is_some_and(|p| p.mode_code() == 1);
+        if cfg.shadow && !main_cutout {
             let spread = SCREEN_SHADOW_SPREAD_FRAC * g.frame_min_px;
             let offset = [0.0, SCREEN_SHADOW_OFFSET_FRAC * g.frame_min_px];
             let opacity = 0.45 * lp.shadow_scale;
@@ -1689,6 +1722,28 @@ impl Compositor {
                 })
             });
         match tilt.as_ref() {
+            None if main_portrait_active => {
+                enc.end_encoding();
+                let p = active_portrait.unwrap();
+                let (my, _muv) = matte_tex.as_ref().unwrap();
+                let (s_u0, s_u1) = if lp.webcam_mirror { (su1, su0) } else { (su0, su1) };
+                self.draw_portrait_layer(
+                    cmd_buf,
+                    p,
+                    matte_ptr,
+                    my,
+                    &sy,
+                    &suv,
+                    [scw, sch],
+                    [stw as f32, sth as f32],
+                    g.s_dst,
+                    [s_u0, sv0, s_u1, sv1],
+                    s_px,
+                    g.s_radius,
+                    lp.bg_color,
+                    rh,
+                )?;
+            }
             None => {
                 self.draw_video(
                     enc,
@@ -1826,7 +1881,6 @@ impl Compositor {
 
         // --- caméra : ombre PiP puis vidéo (uniquement si présente) ---
         if let (true, Some((wy, wuv))) = (lp.has_webcam, webcam_tex.as_ref()) {
-            let enc = self.begin_pass(cmd_buf, &self.rt, None, &self.pipeline_main)?;
             let (cu0, cv0, cu1, cv1) = crate::frame_geometry::cover_crop_uv(
                 [wcw, wch],
                 [wtw as f32, wth as f32],
@@ -1837,35 +1891,70 @@ impl Compositor {
                 g.scene_preset.as_deref(),
                 Some("dual-frame") | Some("vertical-stack")
             );
-            if cfg.shadow && !webcam_is_block && g.shape_fade > 0.0 {
-                self.draw_shadow(
-                    enc,
+
+            if let (Some(p), Some((my, _muv))) = (active_portrait, matte_tex.as_ref()) {
+                let mode_code = p.mode_code();
+                if mode_code != 1 && cfg.shadow && !webcam_is_block && g.shape_fade > 0.0 {
+                    let s_enc = self.begin_pass(cmd_buf, &self.rt, None, &self.pipeline_main)?;
+                    self.draw_shadow(
+                        s_enc,
+                        g.w_dst,
+                        g.w_px,
+                        g.w_radius,
+                        WEBCAM_SHADOW_SPREAD_FRAC * g.frame_min_px,
+                        [0.0, WEBCAM_SHADOW_OFFSET_FRAC * g.frame_min_px],
+                        WEBCAM_SHADOW_OPACITY * g.shape_fade,
+                    );
+                    s_enc.end_encoding();
+                }
+                self.draw_portrait_layer(
+                    cmd_buf,
+                    p,
+                    matte_ptr,
+                    my,
+                    wy,
+                    wuv,
+                    [wcw, wch],
+                    [wtw as f32, wth as f32],
                     g.w_dst,
+                    [u0, cv0, u1, cv1],
                     g.w_px,
                     g.w_radius,
-                    WEBCAM_SHADOW_SPREAD_FRAC * g.frame_min_px,
-                    [0.0, WEBCAM_SHADOW_OFFSET_FRAC * g.frame_min_px],
-                    WEBCAM_SHADOW_OPACITY * g.shape_fade,
+                    lp.bg_color,
+                    rh,
+                )?;
+            } else {
+                let enc = self.begin_pass(cmd_buf, &self.rt, None, &self.pipeline_main)?;
+                if cfg.shadow && !webcam_is_block && g.shape_fade > 0.0 {
+                    self.draw_shadow(
+                        enc,
+                        g.w_dst,
+                        g.w_px,
+                        g.w_radius,
+                        WEBCAM_SHADOW_SPREAD_FRAC * g.frame_min_px,
+                        [0.0, WEBCAM_SHADOW_OFFSET_FRAC * g.frame_min_px],
+                        WEBCAM_SHADOW_OPACITY * g.shape_fade,
+                    );
+                }
+                self.draw_video(
+                    enc,
+                    &LayerCB {
+                        dst: g.w_dst,
+                        src: [u0, cv0, u1, cv1],
+                        quad_px: g.w_px,
+                        radius_px: g.w_radius,
+                        mode: 0.0,
+                        color: [0.0, 0.0, 0.0, 1.0],
+                        src_prev: [u0, cv0, u1, cv1],
+                        dst_prev: g.w_dst_prev,
+                        mb: [g.mb_taps, 1.0, 1.0, 0.0],
+                        ..Default::default()
+                    },
+                    wy,
+                    wuv,
                 );
+                enc.end_encoding();
             }
-            self.draw_video(
-                enc,
-                &LayerCB {
-                    dst: g.w_dst,
-                    src: [u0, cv0, u1, cv1],
-                    quad_px: g.w_px,
-                    radius_px: g.w_radius,
-                    mode: 0.0,
-                    color: [0.0, 0.0, 0.0, 1.0],
-                    src_prev: [u0, cv0, u1, cv1],
-                    dst_prev: g.w_dst_prev,
-                    mb: [g.mb_taps, 1.0, 1.0, 0.0],
-                    ..Default::default()
-                },
-                wy,
-                wuv,
-            );
-            enc.end_encoding();
         }
 
         // --- annotations : calque le plus haut, ancré sur le rect ÉCRAN SANS ZOOM ---
@@ -1883,6 +1972,167 @@ impl Compositor {
         )?;
 
         Ok(false)
+    }
+
+    /// Shared portrait composite pass for both PiP webcam and camera-only main layer.
+    #[allow(clippy::too_many_arguments)]
+    unsafe fn draw_portrait_layer(
+        &self,
+        cmd_buf: &metal::CommandBufferRef,
+        p: &crate::scene::ScenePortrait,
+        matte_ptr: *const AVFrame,
+        my: &metal::Texture,
+        cam_y: &metal::Texture,
+        cam_uv: &metal::Texture,
+        cam_content_px: [f32; 2],
+        cam_tex_px: [f32; 2],
+        dst: [f32; 4],
+        src: [f32; 4],
+        quad_px: [f32; 2],
+        radius_px: f32,
+        bg_color: [f32; 4],
+        rh: f32,
+    ) -> Result<()> {
+        let mode_code = p.mode_code();
+        let [u0, v0, u1, v1] = src;
+        let mcw = ((*matte_ptr).width.max(1)) as f32;
+        let mch = ((*matte_ptr).height.max(1)) as f32;
+        let mtw = (my.width().max(1)) as f32;
+        let mth = (my.height().max(1)) as f32;
+        let matte_u_scale = (cam_tex_px[0] / cam_content_px[0].max(1.0)) * (mcw / mtw);
+        let matte_v_scale = (cam_tex_px[1] / cam_content_px[1].max(1.0)) * (mch / mth);
+        let matte_u_max = (mcw / mtw).clamp(0.0, 1.0);
+        let matte_v_max = (mch / mth).clamp(0.0, 1.0);
+        let output_scale = rh / 1080.0;
+        let matte_scale = mch / 1080.0;
+        let edge_feather = (mch / 720.0).clamp(1.0, 3.0);
+        let outline_radius = if p.outline_enabled {
+            (p.outline_width.clamp(0.0, 24.0) * matte_scale).max(0.0)
+        } else {
+            0.0
+        };
+        let outline_rgb = parse_hex(&p.outline_color).unwrap_or([1.0, 1.0, 1.0, 1.0]);
+        let blur_radius_px = p.blur_strength.clamp(0.0, 1.0) * 24.0 * output_scale;
+
+        if mode_code == 2 {
+            let b_enc = self.begin_pass(
+                cmd_buf,
+                &self.accum,
+                Some(metal::MTLClearColor::new(0.0, 0.0, 0.0, 1.0)),
+                &self.pipeline_portrait_blur_h,
+            )?;
+            let blur_cb = LayerCB {
+                dst: [0.0, 0.0, 1.0, 1.0],
+                src: [u0, v0, u1, v1],
+                quad_px,
+                fx: [
+                    (blur_radius_px / quad_px[0].max(1.0)) * (u1 - u0),
+                    0.0,
+                    u0.min(u1),
+                    u0.max(u1),
+                ],
+                ..Default::default()
+            };
+            let bytes = std::mem::size_of::<LayerCB>() as u64;
+            let ptr = &blur_cb as *const LayerCB as *const std::ffi::c_void;
+            b_enc.set_vertex_bytes(0, bytes, ptr);
+            b_enc.set_fragment_bytes(0, bytes, ptr);
+            b_enc.set_fragment_texture(0, Some(cam_y));
+            b_enc.set_fragment_texture(1, Some(cam_uv));
+            b_enc.draw_primitives(metal::MTLPrimitiveType::TriangleStrip, 0, 4);
+            b_enc.end_encoding();
+        } else if mode_code == 3 {
+            let v_enc = self.begin_pass(
+                cmd_buf,
+                &self.accum,
+                Some(metal::MTLClearColor::new(0.0, 0.0, 0.0, 1.0)),
+                &self.pipeline_main,
+            )?;
+            v_enc.set_fragment_texture(0, Some(cam_y));
+            v_enc.set_fragment_texture(1, Some(cam_uv));
+            let w_aspect = quad_px[0] / quad_px[1].max(0.0001);
+            match p.virtual_background.as_ref() {
+                Some(SceneBackground::Color { color }) => {
+                    let c = parse_hex(color).unwrap_or(bg_color);
+                    self.draw_solid(
+                        v_enc,
+                        &LayerCB {
+                            dst: [0.0, 0.0, 1.0, 1.0],
+                            mode: 1.0,
+                            color: c,
+                            ..Default::default()
+                        },
+                    );
+                }
+                Some(SceneBackground::Gradient { angle_deg, stops }) => {
+                    let c0 = stops.first().and_then(|s| parse_hex(s)).unwrap_or(bg_color);
+                    let c1 = stops.last().and_then(|s| parse_hex(s)).unwrap_or(c0);
+                    let a = angle_deg.to_radians();
+                    self.draw_solid(
+                        v_enc,
+                        &LayerCB {
+                            dst: [0.0, 0.0, 1.0, 1.0],
+                            src: [c1[0], c1[1], c1[2], c1[3]],
+                            mode: 5.0,
+                            color: c0,
+                            fx: [a.sin(), -a.cos(), 0.0, 0.0],
+                            ..Default::default()
+                        },
+                    );
+                }
+                Some(SceneBackground::Image { path }) => {
+                    if let Err(e) = self.draw_image_bg(v_enc, path, w_aspect) {
+                        eprintln!("[compositor] portrait virtual bg \"{path}\" : {e:#}");
+                        self.draw_solid(
+                            v_enc,
+                            &LayerCB {
+                                dst: [0.0, 0.0, 1.0, 1.0],
+                                mode: 1.0,
+                                color: bg_color,
+                                ..Default::default()
+                            },
+                        );
+                    }
+                }
+                None => {
+                    self.draw_solid(
+                        v_enc,
+                        &LayerCB {
+                            dst: [0.0, 0.0, 1.0, 1.0],
+                            mode: 1.0,
+                            color: bg_color,
+                            ..Default::default()
+                        },
+                    );
+                }
+            }
+            v_enc.end_encoding();
+        }
+
+        let p_enc = self.begin_pass(cmd_buf, &self.rt, None, &self.pipeline_portrait_composite)?;
+        let comp_cb = LayerCB {
+            dst,
+            src: [u0, v0, u1, v1],
+            quad_px,
+            radius_px: if mode_code == 1 { 0.0 } else { radius_px },
+            mode: mode_code as f32,
+            color: [outline_rgb[0], outline_rgb[1], outline_rgb[2], outline_radius],
+            fx: [edge_feather, blur_radius_px, 1.0 / mtw, 1.0 / mth],
+            src_prev: [matte_u_scale, matte_v_scale, matte_u_max, matte_v_max],
+            mb: [255.0 / 219.0, -16.0 / 219.0, 0.0, 0.0],
+            ..Default::default()
+        };
+        let bytes = std::mem::size_of::<LayerCB>() as u64;
+        let ptr = &comp_cb as *const LayerCB as *const std::ffi::c_void;
+        p_enc.set_vertex_bytes(0, bytes, ptr);
+        p_enc.set_fragment_bytes(0, bytes, ptr);
+        p_enc.set_fragment_texture(0, Some(cam_y));
+        p_enc.set_fragment_texture(1, Some(cam_uv));
+        p_enc.set_fragment_texture(2, Some(&self.accum));
+        p_enc.set_fragment_texture(3, Some(my));
+        p_enc.draw_primitives(metal::MTLPrimitiveType::TriangleStrip, 0, 4);
+        p_enc.end_encoding();
+        Ok(())
     }
 
     /// Efface le RT au noir (utilisé quand `screen` est null ou sans buffer).

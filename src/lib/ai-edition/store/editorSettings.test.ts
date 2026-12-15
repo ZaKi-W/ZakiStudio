@@ -230,3 +230,168 @@ describe("cursor animation style presets", () => {
 		expect(cursorAnimationStyleForSmoothing(0.7)).toBe("smooth");
 	});
 });
+
+describe("camera-only (口播) framing defaults", () => {
+	const cameraOnlyDoc = (legacy: Record<string, unknown> = {}): AxcutDocument => ({
+		...baseDoc,
+		legacyEditor: { recordingMode: "camera-only", ...legacy },
+	});
+
+	it("defaults to screen mode when the document says nothing", () => {
+		expect(getEditorSettings(baseDoc).recordingMode).toBe("screen");
+		expect(getEditorSettings(null).recordingMode).toBe("screen");
+	});
+
+	it("treats an unknown recordingMode as screen", () => {
+		const doc: AxcutDocument = {
+			...baseDoc,
+			legacyEditor: { recordingMode: "webcam-ish" },
+		};
+		const snap = getEditorSettings(doc);
+		expect(snap.recordingMode).toBe("screen");
+		expect(snap.shadowIntensity).toBe(DEFAULT_EDITOR_SETTINGS.shadowIntensity);
+	});
+
+	it("drops the card framing for a camera-only project", () => {
+		const snap = getEditorSettings(cameraOnlyDoc());
+		expect(snap.recordingMode).toBe("camera-only");
+		expect(snap.padding).toBe(0);
+		expect(snap.borderRadius).toBe(0);
+		expect(snap.shadowIntensity).toBe(0);
+	});
+
+	it("keeps persisted framing so a reopened 口播 edit looks unchanged", () => {
+		const snap = getEditorSettings(
+			cameraOnlyDoc({ padding: 40, borderRadius: 12, shadowIntensity: 0.5 }),
+		);
+		expect(snap.recordingMode).toBe("camera-only");
+		expect(snap.padding).toBe(40);
+		expect(snap.borderRadius).toBe(12);
+		expect(snap.shadowIntensity).toBe(0.5);
+	});
+
+	it("survives an unrelated settings patch", () => {
+		const patched = patchEditorSettings(cameraOnlyDoc(), { showBlur: true });
+		expect(getEditorSettings(patched).recordingMode).toBe("camera-only");
+		expect(getEditorSettings(patched).shadowIntensity).toBe(0);
+	});
+
+	it("leaves every non-framing key on the shared defaults", () => {
+		const snap = getEditorSettings(cameraOnlyDoc());
+		expect(snap.wallpaper).toBe(DEFAULT_EDITOR_SETTINGS.wallpaper);
+		expect(snap.cursor).toEqual(DEFAULT_EDITOR_SETTINGS.cursor);
+		expect(snap.autoFocusAll).toBe(DEFAULT_EDITOR_SETTINGS.autoFocusAll);
+		expect(snap.webcamLayoutPreset).toBe(DEFAULT_WEBCAM_LAYOUT_PRESET);
+	});
+});
+
+describe("portrait (人像抠图) settings", () => {
+	const portraitDoc = (legacy: Record<string, unknown> = {}): AxcutDocument => ({
+		...baseDoc,
+		legacyEditor: legacy,
+	});
+
+	it("defaults to the feature being off", () => {
+		const snap = getEditorSettings(baseDoc);
+		expect(snap.portraitMode).toBe("none");
+		expect(snap.portraitOutlineEnabled).toBe(false);
+		expect(snap.portraitOutlineColor).toBe("#ffffff");
+		expect(snap.portraitOutlineWidth).toBe(DEFAULT_EDITOR_SETTINGS.portraitOutlineWidth);
+		expect(snap.portraitBlurStrength).toBe(DEFAULT_EDITOR_SETTINGS.portraitBlurStrength);
+		expect(snap.portraitVirtualBackground).toBe(DEFAULT_EDITOR_SETTINGS.portraitVirtualBackground);
+	});
+
+	it("reads a fully populated envelope", () => {
+		const snap = getEditorSettings(
+			portraitDoc({
+				portraitMode: "virtual",
+				portraitBlurStrength: 0.8,
+				portraitVirtualBackground: "#123456",
+				portraitOutlineEnabled: true,
+				portraitOutlineColor: "#27E0C1",
+				portraitOutlineWidth: 10,
+			}),
+		);
+		expect(snap.portraitMode).toBe("virtual");
+		expect(snap.portraitBlurStrength).toBe(0.8);
+		expect(snap.portraitVirtualBackground).toBe("#123456");
+		expect(snap.portraitOutlineEnabled).toBe(true);
+		expect(snap.portraitOutlineColor).toBe("#27e0c1");
+		expect(snap.portraitOutlineWidth).toBe(10);
+	});
+
+	it("normalises hostile values instead of handing them to a shader", () => {
+		const snap = getEditorSettings(
+			portraitDoc({
+				portraitMode: "chroma-key",
+				portraitBlurStrength: 42,
+				portraitVirtualBackground: "   ",
+				portraitOutlineColor: "rebeccapurple",
+				portraitOutlineWidth: -5,
+			}),
+		);
+		expect(snap.portraitMode).toBe("none");
+		expect(snap.portraitBlurStrength).toBe(1);
+		expect(snap.portraitVirtualBackground).toBe(DEFAULT_EDITOR_SETTINGS.portraitVirtualBackground);
+		expect(snap.portraitOutlineColor).toBe("#ffffff");
+		expect(snap.portraitOutlineWidth).toBe(0);
+	});
+
+	it("round-trips through patchEditorSettings", () => {
+		const patched = patchEditorSettings(baseDoc, {
+			portraitMode: "blur",
+			portraitBlurStrength: 0.35,
+			portraitOutlineEnabled: true,
+			portraitOutlineColor: "#ff7a90",
+			portraitOutlineWidth: 6,
+		});
+		const snap = getEditorSettings(patched);
+		expect(snap.portraitMode).toBe("blur");
+		expect(snap.portraitBlurStrength).toBe(0.35);
+		expect(snap.portraitOutlineEnabled).toBe(true);
+		expect(snap.portraitOutlineColor).toBe("#ff7a90");
+		expect(snap.portraitOutlineWidth).toBe(6);
+	});
+
+	it("leaves untouched portrait keys alone when patching a sibling", () => {
+		const seeded = patchEditorSettings(baseDoc, {
+			portraitMode: "cutout",
+			portraitOutlineWidth: 12,
+		});
+		const snap = getEditorSettings(patchEditorSettings(seeded, { showBlur: true }));
+		expect(snap.portraitMode).toBe("cutout");
+		expect(snap.portraitOutlineWidth).toBe(12);
+		expect(snap.showBlur).toBe(true);
+	});
+
+	it("does not write undefined over a value the caller left alone", () => {
+		const seeded = patchEditorSettings(baseDoc, { portraitMode: "virtual" });
+		const snap = getEditorSettings(
+			patchEditorSettings(seeded, { portraitMode: undefined, padding: 10 }),
+		);
+		expect(snap.portraitMode).toBe("virtual");
+		expect(snap.padding).toBe(10);
+	});
+
+	it("merges portrait keys through a live slider gesture", () => {
+		// `mergeEditorSettingsPatches` is what keeps a transient overlay compact across
+		// an arbitrarily long drag; portrait keys ride it like every other scalar.
+		const merged = mergeEditorSettingsPatches(
+			{ portraitMode: "blur", portraitBlurStrength: 0.2 },
+			{ portraitBlurStrength: 0.6, portraitOutlineEnabled: true },
+		);
+		expect(merged).toEqual({
+			portraitMode: "blur",
+			portraitBlurStrength: 0.6,
+			portraitOutlineEnabled: true,
+		});
+	});
+
+	it("keeps portrait defaults on a camera-only project", () => {
+		// Camera-only frames the speaker instead of a screen; it must not silently
+		// switch the portrait feature on (or off).
+		const snap = getEditorSettings(portraitDoc({ recordingMode: "camera-only" }));
+		expect(snap.portraitMode).toBe("none");
+		expect(snap.portraitOutlineEnabled).toBe(false);
+	});
+});

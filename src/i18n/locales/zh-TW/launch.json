@@ -54,7 +54,9 @@
 		"unavailable": "攝影機不可用",
 		"camera": "攝影機",
 		"cameraDevice": "攝影機裝置",
-		"hidePreview": "隱藏攝影機預覽"
+		"hidePreview": "隱藏攝影機預覽",
+		"enableMirror": "啟用鏡像預覽",
+		"disableMirror": "關閉鏡像預覽"
 	},
 	"cursor": {
 		"useEditableCursor": "使用可編輯游標",

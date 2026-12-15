@@ -21,7 +21,8 @@ import type {
 	TrimRegion,
 	ZoomRegion,
 } from "@/components/video-editor/types";
-import type { ProjectMedia } from "@/lib/recordingSession";
+import type { ProjectMedia, RecordingMode } from "@/lib/recordingSession";
+import { normalizeRecordingMode } from "@/lib/recordingSession";
 import {
 	type AxcutAnnotationRegion,
 	type AxcutDocument,
@@ -65,12 +66,23 @@ function clampSec(sec: number): number {
  */
 export { migrateRawDocumentToCurrent };
 
+/**
+ * Read the capture mode back out of the passthrough `legacyEditor` envelope.
+ * Anything unrecognised — including an absent key on every document written
+ * before camera-only mode existed — is `"screen"`.
+ */
+function readLegacyRecordingMode(document: AxcutDocument): RecordingMode {
+	const legacy = document.legacyEditor as { recordingMode?: unknown } | null | undefined;
+	return normalizeRecordingMode(legacy?.recordingMode);
+}
+
 function toLegacyMedia(input: ProjectMedia | undefined): ProjectMedia | null {
 	if (!input) return null;
 	const media: ProjectMedia = { screenVideoPath: input.screenVideoPath };
 	if (input.webcamVideoPath) media.webcamVideoPath = input.webcamVideoPath;
 	if (typeof input.webcamOffsetMs === "number") media.webcamOffsetMs = input.webcamOffsetMs;
 	if (input.cursorCaptureMode) media.cursorCaptureMode = input.cursorCaptureMode;
+	if (input.recordingMode === "camera-only") media.recordingMode = input.recordingMode;
 	return media;
 }
 
@@ -216,7 +228,18 @@ export function migrateProjectDataToAxcutDocument(
 			...(region.blurData ? { blurData: region.blurData } : {}),
 		}));
 
-	const legacyEditor: AxcutLegacyEditor = input.editor ? { ...input.editor } : null;
+	// The v3+ document has no first-class home for the capture mode, so it rides
+	// in the passthrough `legacyEditor` envelope — the same place every other
+	// field without a home lives. Only the non-default mode is written, so a
+	// screen project round-trips byte-identically.
+	const legacyEditor: AxcutLegacyEditor = input.editor
+		? {
+				...input.editor,
+				...(input.media?.recordingMode === "camera-only"
+					? { recordingMode: "camera-only" as const }
+					: {}),
+			}
+		: null;
 
 	// Emits the **v4** shape (per-asset cameraTrack + RAW-virtual-ms regions) and lets
 	// `migrateRawDocumentToCurrent` perform the v4→v5 clip-anchoring, so the
@@ -273,6 +296,9 @@ export function migrateAxcutDocumentToProjectData(input: AxcutDocument): EditorP
 				screenVideoPath: primary.originalPath,
 				...(primary.cameraTrack?.sourcePath
 					? { webcamVideoPath: primary.cameraTrack.sourcePath }
+					: {}),
+				...(readLegacyRecordingMode(document) === "camera-only"
+					? { recordingMode: "camera-only" as const }
 					: {}),
 			})
 		: null;

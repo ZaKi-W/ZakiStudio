@@ -381,5 +381,43 @@
 		"positionX": "水平位置 X",
 		"positionY": "垂直位置 Y",
 		"followZoom": "跟随缩放"
+	},
+	"portrait": {
+		"title": "人像抠图",
+		"help": "只生成一次灰度 Alpha 遮罩，之后透明去背、背景虚化、虚拟背景和描边预览都不再实时推理。",
+		"mode": {
+			"title": "背景模式",
+			"none": "关闭",
+			"cutout": "透明去背",
+			"blur": "背景虚化",
+			"virtual": "虚拟背景"
+		},
+		"blur": {
+			"title": "虚化强度"
+		},
+		"virtual": {
+			"title": "虚拟背景",
+			"upload": "上传自定义图片",
+			"readFailed": "图片读取失败"
+		},
+		"outline": {
+			"title": "人像描边",
+			"enable": "开启描边",
+			"color": "描边颜色",
+			"width": "描边粗细"
+		},
+		"matte": {
+			"title": "Alpha 遮罩",
+			"noCamera": "把播放头移到带摄像头的片段上。",
+			"ready": "遮罩已生成，预览使用缓存视频。",
+			"missing": "还没有遮罩，生成过程会在后台运行。",
+			"generate": "生成遮罩",
+			"generating": "生成中…",
+			"cancel": "取消",
+			"done": "遮罩生成完成",
+			"preparing": "准备中",
+			"processing": "处理中",
+			"finalizing": "收尾中"
+		}
 	}
 }

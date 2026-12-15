@@ -381,5 +381,43 @@
 		"positionX": "Position X",
 		"positionY": "Position Y",
 		"followZoom": "Follow zoom"
+	},
+	"portrait": {
+		"title": "Portrait cutout",
+		"help": "Generate a grey-scale alpha matte once, then preview cutout, blur, virtual background and outline with no live inference.",
+		"mode": {
+			"title": "Background mode",
+			"none": "Off",
+			"cutout": "Transparent cutout",
+			"blur": "Blurred background",
+			"virtual": "Virtual background"
+		},
+		"blur": {
+			"title": "Blur strength"
+		},
+		"virtual": {
+			"title": "Virtual background",
+			"upload": "Upload custom image",
+			"readFailed": "Could not read that image"
+		},
+		"outline": {
+			"title": "Outline",
+			"enable": "Outline",
+			"color": "Colour",
+			"width": "Outline width"
+		},
+		"matte": {
+			"title": "Alpha matte",
+			"noCamera": "Move the playhead to a clip with a camera.",
+			"ready": "Matte ready — the preview uses the cached video.",
+			"missing": "No matte yet. Generation runs in the background.",
+			"generate": "Generate matte",
+			"generating": "Generating…",
+			"cancel": "Cancel",
+			"done": "Matte generated",
+			"preparing": "Preparing",
+			"processing": "Processing",
+			"finalizing": "Finalising"
+		}
 	}
 }
