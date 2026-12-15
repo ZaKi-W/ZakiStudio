@@ -41,6 +41,7 @@ const OPENSCREEN_TOOLS = [
 	"getCurrentDocument",
 	"getTranscript",
 	"getCursorTrack",
+	"inspectVideoFrames",
 	"addTrim",
 	"addTrims",
 	"setTrim",
@@ -50,10 +51,15 @@ const OPENSCREEN_TOOLS = [
 	"addZoom",
 	"addZooms",
 	"setZoom",
+	"addTilt3D",
+	"setVideoStyle",
 	"addSpeed",
 	"setSpeed",
 	"addAnnotation",
 	"setAnnotation",
+	"addMotionGraphic",
+	"addMotionGraphics",
+	"setMotionGraphic",
 	"addCameraFullscreen",
 	"setCameraFullscreen",
 	"removeTrim",
@@ -85,6 +91,7 @@ const ARGS: Record<string, unknown> = {
 	getCurrentDocument: {},
 	getTranscript: {},
 	getCursorTrack: {},
+	inspectVideoFrames: { maxFrames: 2 },
 	addTrim: { startSec: 1, endSec: 2 },
 	addTrims: { ranges: [{ startSec: 1, endSec: 2 }] },
 	setTrim: { trimRangeId: "trim_1", startSec: 1, endSec: 2 },
@@ -94,10 +101,31 @@ const ARGS: Record<string, unknown> = {
 	addZoom: { startSec: 1, endSec: 2 },
 	addZooms: { regions: [{ startSec: 1, endSec: 2 }] },
 	setZoom: { zoomId: "zoom_nope" },
+	addTilt3D: { startSec: 1, endSec: 3, rotationX: 8, rotationY: -12 },
+	setVideoStyle: { padding: 48, borderRadius: 16 },
 	addSpeed: { startSec: 1, endSec: 2 },
 	setSpeed: { speedId: "speed_nope" },
 	addAnnotation: { startSec: 1, endSec: 2, text: "hi" },
 	setAnnotation: { annotationId: "ann_nope" },
+	addMotionGraphic: {
+		startSec: 1,
+		endSec: 3,
+		title: "Intro",
+		html: "<div class='card'>Intro</div>",
+		css: ".card { color: #fff; }",
+	},
+	addMotionGraphics: {
+		graphics: [
+			{
+				startSec: 1,
+				endSec: 3,
+				title: "Intro",
+				html: "<div class='card'>Intro</div>",
+				css: ".card { color: #fff; }",
+			},
+		],
+	},
+	setMotionGraphic: { annotationId: "ann_nope", title: "Updated" },
 	addCameraFullscreen: { startSec: 1, endSec: 2 },
 	setCameraFullscreen: { cameraFullscreenId: "cam_nope" },
 	removeTrim: { trimRangeId: "trim_1" },
@@ -276,6 +304,15 @@ describe("the sink announces each call exactly once, with the real verdict", () 
 		expect(verdicts).toContain(false);
 	});
 
+	it("reports unsupported frame inspection without claiming to have attached media", async () => {
+		const { tools, events } = toolsFor(fixtureDocument());
+		const tool = tools.find((t) => t.name === "inspectVideoFrames");
+		if (!tool) throw new Error("inspectVideoFrames is not built");
+		const result = JSON.parse(String(await tool.invoke({ maxFrames: 2 })));
+		expect(result.error).toContain("No frames were inspected");
+		expect(events[1]).toMatchObject({ kind: "toolEnd", ok: false });
+	});
+
 	it("a read tool that fails is reported as a failure", async () => {
 		// `getTranscript` on a project with no transcript returns
 		// `{"error":"No transcript for asset …"}`. It used to reach the sink as
@@ -365,6 +402,7 @@ describe("one description of the tools, not two", () => {
 			"getCurrentDocument",
 			"getTranscript",
 			"getCursorTrack",
+			"inspectVideoFrames",
 		]);
 	});
 });

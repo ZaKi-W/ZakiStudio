@@ -160,6 +160,20 @@ const UNIT_MAX_WORDS = 40;
 
 /** Sentence-final punctuation, Latin + CJK, allowing trailing quotes/brackets. */
 const SENTENCE_END = /[.!?…。！？](["'”’)\]]*)$/;
+const CJK_RE = /[\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]/;
+
+/**
+ * Returns true when a transcript stores CJK phrase/clause segments (as produced
+ * by Whisper CJK or AI smart splitting) rather than 1-word-per-segment Latin.
+ */
+export function isPhraseLevelCjkTranscript(transcript: AxcutTranscript): boolean {
+	const nonEmpty = transcript.segments.filter((s) => s.text.trim().length > 0);
+	if (nonEmpty.length === 0) return false;
+	const cjkSegs = nonEmpty.filter((s) => CJK_RE.test(s.text));
+	if (cjkSegs.length === 0) return false;
+	const avgLen = cjkSegs.reduce((sum, s) => sum + s.text.trim().length, 0) / cjkSegs.length;
+	return avgLen >= 4;
+}
 
 /**
  * Keys are prefixed so they can never collide with a bare segment id. An earlier
@@ -175,6 +189,19 @@ export function captionTranslationUnits(transcript: AxcutTranscript): CaptionTra
 	const segments = [...transcript.segments]
 		.filter((s) => s.text.trim())
 		.sort((a, b) => a.startSec - b.startSec || a.endSec - b.endSec);
+
+	// Phrase-level CJK transcripts already store complete clauses/sentences per
+	// segment (especially after AI smart splitting). Keep them 1-to-1 so each
+	// short screen translates into one concise matching line.
+	if (isPhraseLevelCjkTranscript(transcript)) {
+		return segments.map((segment) => ({
+			id: unitKey(segment.id),
+			segmentIds: [segment.id],
+			startSec: segment.startSec,
+			endSec: segment.endSec,
+			text: segment.text.trim(),
+		}));
+	}
 
 	const units: CaptionTranslationUnit[] = [];
 	let current: CaptionTranslationUnit | null = null;

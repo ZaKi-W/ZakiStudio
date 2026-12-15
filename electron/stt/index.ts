@@ -183,11 +183,12 @@ export class SttManager {
 	private async transcribeChunk(
 		samples: Float32Array,
 		language: string | undefined,
+		prompt: string | undefined,
 	): Promise<Awaited<ReturnType<WhisperServerManager["transcribe"]>>> {
 		let lastError: unknown;
 		for (let attempt = 1; attempt <= CHUNK_ATTEMPTS; attempt++) {
 			try {
-				return await this.server.transcribe({ samples, language });
+				return await this.server.transcribe({ samples, language, prompt });
 			} catch (error) {
 				lastError = error;
 				if (attempt === CHUNK_ATTEMPTS) break;
@@ -243,6 +244,7 @@ export class SttManager {
 			const result = await this.transcribeChunk(
 				req.samples.subarray(chunk.startSample, chunk.endSample),
 				language,
+				req.prompt,
 			).catch((error) => {
 				// Say where it died. Without this the user gets "Transcription
 				// failed" for a 30-minute recording with no hint that 18 of those

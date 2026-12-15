@@ -274,7 +274,15 @@ int main(int argc, char** argv) {
 	                             // /inference handler still runs, but skipping
 	                             // the request is wasted work.
 	cparams.dtw_token_timestamps = true;
-	cparams.dtw_aheads_preset    = WHISPER_AHEADS_SMALL;
+	if (model_path.find("large-v3-turbo") != std::string::npos) {
+		cparams.dtw_aheads_preset = WHISPER_AHEADS_LARGE_V3_TURBO;
+	} else if (model_path.find("large-v3") != std::string::npos) {
+		cparams.dtw_aheads_preset = WHISPER_AHEADS_LARGE_V3;
+	} else if (model_path.find("medium") != std::string::npos) {
+		cparams.dtw_aheads_preset = WHISPER_AHEADS_MEDIUM;
+	} else {
+		cparams.dtw_aheads_preset = WHISPER_AHEADS_SMALL;
+	}
 	whisper_context* ctx = whisper_init_from_file_with_params(model_path.c_str(), cparams);
 	if (!ctx) {
 		log("whisper_init_from_file_with_params failed for " + model_path);
@@ -344,6 +352,10 @@ int main(int argc, char** argv) {
 		std::string language = "auto";
 		if (auto p = req.get_file_value("language"); !p.content.empty()) language = p.content;
 		else if (auto kv = req.params.find("language"); kv != req.params.end()) language = kv->second;
+		// optional initial_prompt param (vocabulary + Simplified Chinese / punctuation guidance)
+		std::string prompt;
+		if (auto p = req.get_file_value("prompt"); !p.content.empty()) prompt = p.content;
+		else if (auto kv = req.params.find("prompt"); kv != req.params.end()) prompt = kv->second;
 		// "auto" → empty string tells whisper.cpp to detect; matches the
 		// Node contract (electron/stt/whisperServer.ts) and OpenAI convention.
 
@@ -352,6 +364,9 @@ int main(int argc, char** argv) {
 		whisper_full_params wparams = whisper_full_default_params(WHISPER_SAMPLING_GREEDY);
 		wparams.token_timestamps = true;
 		wparams.language         = language.empty() ? "auto" : language.c_str();
+		if (!prompt.empty()) {
+			wparams.initial_prompt = prompt.c_str();
+		}
 		wparams.print_progress   = false;
 		wparams.print_realtime   = false;
 		wparams.print_timestamps = false;

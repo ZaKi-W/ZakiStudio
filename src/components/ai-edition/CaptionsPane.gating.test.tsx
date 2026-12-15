@@ -107,7 +107,8 @@ describe("captions pane gating", () => {
 				<CaptionsPane />
 			</I18nProvider>,
 		);
-		expect(screen.getByRole("button", { name: "Transcribing…" })).toBeDisabled();
+		expect(screen.queryByRole("button", { name: "Transcribe video" })).not.toBeInTheDocument();
+		expect(screen.getByRole("status")).toBeInTheDocument();
 	});
 
 	it("kills the retry on a media with no audio track and explains it", () => {

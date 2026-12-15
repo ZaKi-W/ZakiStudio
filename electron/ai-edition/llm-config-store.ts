@@ -15,7 +15,12 @@ import { safeStorage } from "electron";
 export interface LlmConfig {
 	provider: string;
 	model: string;
+	/** Optional faster/lighter model used for automatic subtitle proofreading.
+	 *  When omitted, falls back to `model`. */
+	proofreadModel?: string;
 	baseUrl?: string;
+	/** Optional user-specified executable path for `local-cli` providers (e.g. `codex-cli`). */
+	executablePath?: string;
 	reasoningEffort?: string;
 	/**
 	 * P2.5 — when false, the agent's write tools are refused and the model is

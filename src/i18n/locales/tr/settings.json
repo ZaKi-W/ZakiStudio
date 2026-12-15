@@ -333,7 +333,20 @@
 		"width": "Genişlik",
 		"lineLength": "Satır uzunluğu",
 		"minWords": "Satır başına en az kelime",
-		"maxWords": "Satır başına en çok kelime"
+		"maxWords": "Satır başına en çok kelime",
+		"vocabularyTitle": "Tanıma sözlüğü (Whisper istemi)",
+		"vocabularyPlaceholder": "ZakiStudio, Codex, ChatGPT, Remotion...",
+		"vocabularyHint": "Terimleri virgülle ayırın. Terimler otomatik kaydedilir ve döküm sırasında yerel Whisper large-v3-turbo modeline iletilir.",
+		"phaseExtracting": "Ses çıkarılıyor…",
+		"phaseLoadingModel": "Whisper modeli yükleniyor…",
+		"phaseTranscribing": "Altyazılar oluşturuluyor…",
+		"aiProofread": "Yapay zekâ ile düzelt",
+		"aiProofreading": "Yapay zekâ altyazıları kontrol ediyor…",
+		"aiProofreadDone": "{{count}} altyazı bölümü otomatik olarak düzeltildi",
+		"aiProofreadNoChanges": "Altyazılar doğru görünüyor",
+		"aiProofreadFailed": "Yapay zekâ ile düzeltme başarısız oldu",
+		"translationOnly": "Yalnızca çeviri",
+		"showTranslation": "Çeviriyi göster"
 	},
 	"tilt3d": {
 		"title": "3D Tilt",

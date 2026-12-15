@@ -333,7 +333,20 @@
 		"width": "العرض",
 		"lineLength": "طول السطر",
 		"minWords": "أقل عدد كلمات في السطر",
-		"maxWords": "أكثر عدد كلمات في السطر"
+		"maxWords": "أكثر عدد كلمات في السطر",
+		"vocabularyTitle": "مفردات التعرّف على الكلام (توجيه Whisper)",
+		"vocabularyPlaceholder": "ZakiStudio, Codex, ChatGPT, Remotion...",
+		"vocabularyHint": "أدخل مصطلحات مفصولة بفواصل. تُحفظ تلقائيًا وتُمرّر إلى نموذج Whisper large-v3-turbo المحلي عند التفريغ.",
+		"phaseExtracting": "جارٍ استخراج الصوت…",
+		"phaseLoadingModel": "جارٍ تحميل نموذج Whisper…",
+		"phaseTranscribing": "جارٍ تفريغ الكلام…",
+		"aiProofread": "تدقيق بالذكاء الاصطناعي",
+		"aiProofreading": "جارٍ تدقيق النصوص بالذكاء الاصطناعي…",
+		"aiProofreadDone": "عدد المقاطع النصية المصحّحة تلقائيًا: {{count}}",
+		"aiProofreadNoChanges": "تبدو النصوص دقيقة بالفعل",
+		"aiProofreadFailed": "تعذّر التدقيق بالذكاء الاصطناعي",
+		"translationOnly": "الترجمة فقط",
+		"showTranslation": "إظهار الترجمة"
 	},
 	"tilt3d": {
 		"title": "3D Tilt",

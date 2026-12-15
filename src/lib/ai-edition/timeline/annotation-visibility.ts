@@ -5,6 +5,24 @@ import {
 	findActiveIntervalSpan,
 	prepareActiveIntervalSpans,
 } from "./active-interval-index";
+import { coalesceRegionsForRuler } from "./timelineMap";
+
+// Use the same logical spans as the ruler so a clip cut cannot restart an animation.
+function mergeMotionGraphics(regions: AxcutAnnotationRegion[]) {
+	const graphics = regions.filter((region) => region.type === "motion-graphic");
+	if (graphics.length < 2) return regions;
+	const merged = new Map<string, AxcutAnnotationRegion>();
+	for (const pill of coalesceRegionsForRuler(graphics)) {
+		merged.set(pill.member.id, {
+			...pill.member,
+			startMs: Math.round(pill.start * 1000),
+			endMs: Math.round(pill.end * 1000),
+		});
+	}
+	return regions.flatMap((region) =>
+		region.type === "motion-graphic" ? (merged.get(region.id) ?? []) : region,
+	);
+}
 
 export interface PreparedAnnotationVisibility {
 	annotations: AxcutAnnotationRegion[];
@@ -14,8 +32,9 @@ export interface PreparedAnnotationVisibility {
 }
 
 export function prepareAnnotationVisibility(
-	annotations: AxcutAnnotationRegion[],
+	regions: AxcutAnnotationRegion[],
 ): PreparedAnnotationVisibility {
+	const annotations = mergeMotionGraphics(regions);
 	const activeIntervals = prepareActiveIntervalSpans(
 		annotations.map((annotation) => ({ start: annotation.startMs, end: annotation.endMs })),
 	);

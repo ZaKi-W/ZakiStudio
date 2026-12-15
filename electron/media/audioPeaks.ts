@@ -124,7 +124,7 @@ let cachedFfmpeg: string | null | undefined;
  * is the whole guard, which is enough for the failure this exists to stop,
  * since `ffmpegCandidates` only ever proposes `.exe` names of its own.
  */
-function isExecutableFile(candidate: string): boolean {
+export function isExecutableFile(candidate: string): boolean {
 	try {
 		if (!statSync(candidate).isFile()) {
 			return false;

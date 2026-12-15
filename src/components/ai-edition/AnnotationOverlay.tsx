@@ -4,7 +4,12 @@
 
 import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { Rnd } from "react-rnd";
+import {
+	buildMotionGraphicShadowMarkup,
+	syncMotionGraphicTimeline,
+} from "@/lib/ai-edition/motion-graphics/engine";
 import type { AxcutAnnotationRegion } from "@/lib/ai-edition/schema";
+import type { PlaybackClockRef } from "@/lib/ai-edition/timeline/playback-clock";
 import { cn } from "@/lib/utils";
 
 interface AnnotationOverlayProps {
@@ -26,6 +31,8 @@ interface AnnotationOverlayProps {
 	zIndex: number;
 	isSelectedBoost: boolean;
 	renderContent: boolean;
+	clockRef?: PlaybackClockRef;
+	currentTimeSec?: number;
 }
 
 const ARROW_ROTATION: Record<string, number> = {
@@ -142,6 +149,74 @@ function AnnotationPixels({
 	);
 }
 
+function MotionGraphicHtmlOverlay({
+	annotation,
+	clockRef,
+	currentTimeSec = 0,
+}: {
+	annotation: AxcutAnnotationRegion;
+	clockRef?: PlaybackClockRef;
+	currentTimeSec?: number;
+}) {
+	const hostRef = useRef<HTMLDivElement | null>(null);
+	const shadowRef = useRef<ShadowRoot | null>(null);
+	const mgData = annotation.motionGraphicData;
+	const title = mgData?.title ?? annotation.content ?? "Motion Graphic";
+	const { startMs, endMs } = annotation;
+
+	useEffect(() => {
+		const host = hostRef.current;
+		if (!host) return;
+		const shadow = host.shadowRoot ?? host.attachShadow({ mode: "open" });
+		shadowRef.current = shadow;
+		const { css, html } = buildMotionGraphicShadowMarkup({
+			title,
+			html: mgData?.html ?? "",
+			css: mgData?.css ?? "",
+			props: mgData?.props ?? [],
+		});
+		const style = document.createElement("style");
+		style.textContent = css;
+		const stage = document.createElement("div");
+		stage.className = "mg-stage";
+		stage.innerHTML = html;
+		shadow.replaceChildren(style, stage);
+	}, [mgData, title]);
+
+	// Seek on content edits and paused span changes as well as clock ticks.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: rebuilding the stage replaces the animations.
+	useEffect(() => {
+		const host = hostRef.current;
+		const shadow = shadowRef.current;
+		if (!host || !shadow) return;
+		const sync = () => {
+			const timeSec = clockRef?.current.virtualTimeSec ?? currentTimeSec;
+			syncMotionGraphicTimeline(host, shadow, Math.round(timeSec * 1000), startMs, endMs);
+		};
+		sync();
+		const rafId = requestAnimationFrame(sync);
+		const unsub = clockRef?.subscribe(sync);
+		return () => {
+			cancelAnimationFrame(rafId);
+			unsub?.();
+		};
+	}, [clockRef, currentTimeSec, startMs, endMs, mgData, title]);
+
+	return (
+		<div
+			ref={hostRef}
+			aria-label={mgData?.title ?? annotation.content}
+			style={{
+				position: "absolute",
+				inset: 0,
+				width: "100%",
+				height: "100%",
+				pointerEvents: "none",
+			}}
+		/>
+	);
+}
+
 export function AnnotationOverlay({
 	annotation,
 	isSelected,
@@ -154,6 +229,8 @@ export function AnnotationOverlay({
 	zIndex,
 	isSelectedBoost,
 	renderContent,
+	clockRef,
+	currentTimeSec,
 }: AnnotationOverlayProps) {
 	const committedX = (annotation.position.x / 100) * containerWidth;
 	const committedY = (annotation.position.y / 100) * containerHeight;
@@ -240,7 +317,7 @@ export function AnnotationOverlay({
 			)}
 			style={{
 				zIndex: isSelectedBoost ? zIndex + 1000 : zIndex,
-				pointerEvents: isSelected ? "auto" : "none",
+				pointerEvents: isSelected || annotation.type === "motion-graphic" ? "auto" : "none",
 				border:
 					isSelected && annotation.type !== "blur" ? "2px solid rgba(115, 102, 255, 0.8)" : "none",
 				backgroundColor:
@@ -303,7 +380,13 @@ export function AnnotationOverlay({
 					isSelected && annotation.type !== "blur" && "shadow-lg",
 				)}
 			>
-				{renderContent ? (
+				{annotation.type === "motion-graphic" ? (
+					<MotionGraphicHtmlOverlay
+						annotation={annotation}
+						clockRef={clockRef}
+						currentTimeSec={currentTimeSec}
+					/>
+				) : renderContent ? (
 					<AnnotationPixels annotation={annotation} containerHeight={containerHeight} />
 				) : null}
 				{/* Le cadre d'un flou sélectionné, à la forme du masque. Les autres types portent le

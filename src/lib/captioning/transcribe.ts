@@ -41,7 +41,7 @@ export interface SttRendererStatus {
 }
 
 interface RendererSttApi {
-	transcribe: (request: { samples: Float32Array; language?: string }) => Promise<{
+	transcribe: (request: { samples: Float32Array; language?: string; prompt?: string }) => Promise<{
 		segments: CaptionSegment[];
 		wordSegments: SttWordSegment[];
 		detectedLanguage: string;
@@ -68,6 +68,7 @@ export function transcribeMono16kToSegments(
 		onStatus?: (status: SttRendererStatus) => void;
 		signal?: AbortSignal;
 		language?: string;
+		prompt?: string;
 	},
 ): Promise<TranscribeMono16kResult> {
 	if (options?.signal?.aborted) {
@@ -97,7 +98,7 @@ export function transcribeMono16kToSegments(
 	// iteration trimmed leading silence with a peak detector and got false
 	// positives on quiet music intros / room tone. VAD or nothing.
 	return api
-		.transcribe({ samples, language: forcedLanguage })
+		.transcribe({ samples, language: forcedLanguage, prompt: options?.prompt })
 		.then((result) => {
 			const words = result.wordSegments ?? [];
 			let segments: CaptionSegment[];

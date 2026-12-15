@@ -38,6 +38,7 @@ import {
 	type AnnotationTextAnimation,
 	TEXT_ANIMATION_VALUES,
 } from "@/lib/ai-edition/annotations/textAnimation";
+import type { MotionGraphicPropDef } from "@/lib/ai-edition/motion-graphics/engine";
 import type { AxcutAnnotationRegion } from "@/lib/ai-edition/schema";
 import { rafCoalesce } from "@/lib/ai-edition/store/rafCoalesce";
 import {
@@ -302,7 +303,24 @@ function convertAnnotationKind(
 			? (region.textContent ?? "")
 			: next === "image"
 				? (region.imageContent ?? "")
-				: "";
+				: next === "motion-graphic"
+					? (region.motionGraphicData?.title ?? region.content ?? "Motion Graphic")
+					: "";
+	if (next === "motion-graphic") {
+		return {
+			...parked,
+			type: next,
+			content: restored,
+			motionGraphicData: region.motionGraphicData ?? {
+				title: restored || "Motion Graphic",
+				html: `<div class="card">{{title}}</div>`,
+				css: `.card { padding: 14px 22px; border-radius: 14px; background: rgba(14,18,30,0.88); border: 1px solid rgba(255,255,255,0.18); font-size: clamp(14px, 16cqh, 32px); font-weight: 700; }`,
+				props: [
+					{ key: "title", label: "Title", kind: "text", value: restored || "Motion Graphic" },
+				],
+			},
+		};
+	}
 	return { ...parked, type: next, content: restored };
 }
 
@@ -584,8 +602,137 @@ function SelectionPane({ tl, onClose }: { tl: TimelineApi; onClose: () => void }
 							<option value="image">{ts("annotation.typeImage")}</option>
 							<option value="figure">{ts("annotation.typeArrow")}</option>
 							<option value="blur">{ts("annotation.typeBlur")}</option>
+							<option value="motion-graphic">Motion Graphic (MG)</option>
 						</select>,
 					)}
+					{region.type === "motion-graphic"
+						? (() => {
+								const mg = region.motionGraphicData ?? {
+									title: region.content || "Motion Graphic",
+									html: "",
+									css: "",
+									props: [],
+								};
+								const patchMg = (nextMg: typeof mg, commit = false) => {
+									tl.updateAnnotationLive(region.id, {
+										content: nextMg.title,
+										motionGraphicData: nextMg,
+									});
+									if (commit) void tl.commitAnnotationChange();
+								};
+								const updatePropValue = (
+									key: string,
+									value: MotionGraphicPropDef["value"],
+									commit = false,
+								) => {
+									const nextProps = mg.props.map((p) => (p.key === key ? { ...p, value } : p));
+									patchMg({ ...mg, props: nextProps }, commit);
+								};
+								return (
+									<div className={styles.inspectorSection}>
+										{paneRow(
+											"Title",
+											<input
+												type="text"
+												value={mg.title}
+												onChange={(e) => patchMg({ ...mg, title: e.target.value })}
+												onBlur={commitAnnotation}
+												className={styles.inspectorSelect}
+											/>,
+										)}
+										{mg.props.map((prop) => {
+											if (prop.kind === "color") {
+												return paneRow(
+													prop.label,
+													<div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+														<input
+															type="color"
+															value={String(prop.value)}
+															onChange={(e) => updatePropValue(prop.key, e.target.value, true)}
+															style={{ width: 26, height: 22, padding: 0, border: 0 }}
+														/>
+														<input
+															type="text"
+															value={String(prop.value)}
+															onChange={(e) => updatePropValue(prop.key, e.target.value)}
+															onBlur={commitAnnotation}
+															className={styles.inspectorSelect}
+															style={{ width: 84 }}
+														/>
+													</div>,
+												);
+											}
+											if (prop.kind === "number") {
+												return paneRow(
+													prop.label,
+													<input
+														type="range"
+														min={prop.min ?? 0}
+														max={prop.max ?? 100}
+														step={prop.step ?? 1}
+														value={Number(prop.value)}
+														onChange={(e) =>
+															updatePropValue(prop.key, Number(e.target.value), true)
+														}
+													/>,
+												);
+											}
+											if (prop.kind === "boolean") {
+												return paneRow(
+													prop.label,
+													<input
+														type="checkbox"
+														checked={Boolean(prop.value)}
+														onChange={(e) => updatePropValue(prop.key, e.target.checked, true)}
+													/>,
+												);
+											}
+											return (
+												<div key={prop.key} className={styles.inspectorCard}>
+													<span className={styles.inspectorRowLabel}>{prop.label}</span>
+													<input
+														type="text"
+														value={String(prop.value)}
+														onChange={(e) => updatePropValue(prop.key, e.target.value)}
+														onBlur={commitAnnotation}
+														className={styles.inspectorSelect}
+														style={{ width: "100%" }}
+													/>
+												</div>
+											);
+										})}
+										<details className={styles.inspectorCard}>
+											<summary className={styles.inspectorRowLabel} style={{ cursor: "pointer" }}>
+												HTML / SVG
+											</summary>
+											<textarea
+												value={mg.html ?? ""}
+												onChange={(e) => patchMg({ ...mg, html: e.target.value })}
+												onBlur={commitAnnotation}
+												rows={5}
+												spellCheck={false}
+												className={styles.inspectorTextarea}
+												style={{ fontFamily: "var(--font-mono)", fontSize: 11, marginTop: 6 }}
+											/>
+										</details>
+										<details className={styles.inspectorCard}>
+											<summary className={styles.inspectorRowLabel} style={{ cursor: "pointer" }}>
+												CSS
+											</summary>
+											<textarea
+												value={mg.css ?? ""}
+												onChange={(e) => patchMg({ ...mg, css: e.target.value })}
+												onBlur={commitAnnotation}
+												rows={5}
+												spellCheck={false}
+												className={styles.inspectorTextarea}
+												style={{ fontFamily: "var(--font-mono)", fontSize: 11, marginTop: 6 }}
+											/>
+										</details>
+									</div>
+								);
+							})()
+						: null}
 					{region.type === "text" ? (
 						<div className={styles.inspectorCard}>
 							<span className={styles.inspectorRowLabel}>{ts("annotation.textContent")}</span>

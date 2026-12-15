@@ -308,6 +308,32 @@
 			"subtitle": "Cambia o crea sesiones",
 			"empty": "Aún no hay conversaciones.",
 			"msgsCount": "{{count}} mensajes · {{date}}"
+		},
+		"toolCardCount": "Se aplicaron {{count}} cambios en la línea de tiempo",
+		"toolCardRunning": "Aplicando cambios…",
+		"editsModeAuto": "Edición automática",
+		"editsModeAsk": "Preguntar antes",
+		"editsModeAutoHint": "La IA puede editar la línea de tiempo. Puedes deshacer cada turno.",
+		"editsModeAskHint": "La IA propondrá cambios y pedirá permiso antes de aplicarlos.",
+		"editsToggleFailed": "No se pudo cambiar el permiso de edición",
+		"quickActions": {
+			"packageVideoLabel": "Añadir gráficos animados a todo el vídeo",
+			"packageVideoDesc": "Usa la transcripción y la línea de tiempo para animar títulos, palabras clave y cifras destacadas.",
+			"packageVideoPrompt": "Lee el documento y la transcripción actuales. Usa addMotionGraphics para crear y aplicar gráficos animados al estilo de Remotion en todo el vídeo, con portada, puntos clave, rótulos y llamadas visuales.",
+			"title": "¿Qué quieres editar?",
+			"subtitle": "Elige una acción o describe los cambios con tus palabras.",
+			"trimSilencesLabel": "Eliminar silencios y pausas",
+			"trimSilencesDesc": "Recorta las pausas sin dividir los clips.",
+			"trimSilencesPrompt": "Revisa la transcripción y recorta los silencios incómodos y las pausas largas.",
+			"smartZoomLabel": "Zoom inteligente del cursor",
+			"smartZoomDesc": "Sigue el cursor y acerca la imagen suavemente en las interacciones clave.",
+			"smartZoomPrompt": "Analiza los datos del cursor y añade acercamientos suaves en las interacciones clave.",
+			"speedUpLabel": "Acelerar las partes lentas",
+			"speedUpDesc": "Agiliza las esperas y la escritura repetitiva.",
+			"speedUpPrompt": "Revisa la línea de tiempo y acelera los tramos lentos o repetitivos para mejorar el ritmo.",
+			"analyzeTimelineLabel": "Resumir y sugerir cambios",
+			"analyzeTimelineDesc": "Analiza los clips y la transcripción para proponer un plan de edición.",
+			"analyzeTimelinePrompt": "Lee el documento y la transcripción actuales, resume la grabación y propón cambios concretos."
 		}
 	},
 	"newProjectDialog": {
@@ -413,7 +439,19 @@
 		"disconnect": "Desconectar",
 		"cancel": "Cancelar",
 		"save": "Guardar",
-		"saveAndUse": "Guardar y usar"
+		"saveAndUse": "Guardar y usar",
+		"pillLocalCli": "CLI local",
+		"localCliDefaultModel": "Predeterminado (Codex CLI)",
+		"localCliStatusLabel": "CLI de Codex local",
+		"localCliRescan": "Volver a buscar",
+		"executablePathLabel": "Ruta del ejecutable de Codex (opcional)",
+		"executablePathHint": "Deja el campo vacío para buscar en PATH, Homebrew, nvm o fnm.",
+		"sectionLocalCli": "IA local (sin clave de API)",
+		"sectionCloudApi": "Claves de API en la nube",
+		"proofreadModelLabel": "Modelo para corregir y traducir subtítulos (opcional)",
+		"proofreadModelHint": "Elige un modelo rápido y ligero como luna, Hydrogen o sonnet. Si lo dejas vacío, se usará el modelo principal. El esfuerzo de razonamiento siempre será bajo.",
+		"proofreadModelFollowPrimary": "Usar el modelo principal",
+		"proofreadModelPlaceholder": "Dejar vacío para usar el modelo principal"
 	},
 	"cpuCompositor": {
 		"notice": "Sin GPU compatible: el renderizado se hace en la CPU, por lo que la reproducción es más lenta.",

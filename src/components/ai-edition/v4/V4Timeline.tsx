@@ -1017,9 +1017,36 @@ export function V4Timeline({
 		}
 		return index;
 	}, [mosaicPills]);
+	const annotationPills = useMemo(
+		(): LanePill[] =>
+			coalesceRegionsForRuler(
+				(tl.annotationRegions ?? []).filter((a) => a.annotationSource !== "auto-caption"),
+			).map((p) => {
+				const label =
+					p.member.type === "motion-graphic"
+						? `✨ ${p.member.motionGraphicData?.title || p.member.content || "MG"}`
+						: p.member.textContent || p.member.content || p.member.type;
+				return {
+					id: p.ids[0],
+					kind: "annotation",
+					start: p.start,
+					end: p.end,
+					label,
+					sourceIds: p.ids,
+				};
+			}),
+		[tl.annotationRegions],
+	);
+	const annotationPillBySourceId = useMemo(() => {
+		const index = new Map<string, LanePill>();
+		for (const pill of annotationPills) {
+			for (const sourceId of pill.sourceIds) index.set(sourceId, pill);
+		}
+		return index;
+	}, [annotationPills]);
 	const allEffectPills = useMemo(
-		() => [...zoomPills, ...tiltPills, ...mosaicPills],
-		[zoomPills, tiltPills, mosaicPills],
+		() => [...zoomPills, ...tiltPills, ...mosaicPills, ...annotationPills],
+		[zoomPills, tiltPills, mosaicPills, annotationPills],
 	);
 	const stackedEffectRows = useMemo(() => {
 		const rows = packEffectRows(allEffectPills);
@@ -1031,7 +1058,11 @@ export function V4Timeline({
 			return { pills: rowPills, pillBySourceId };
 		});
 	}, [allEffectPills]);
-	const hasAnyEffects = zoomPills.length > 0 || tiltPills.length > 0 || mosaicPills.length > 0;
+	const hasAnyEffects =
+		zoomPills.length > 0 ||
+		tiltPills.length > 0 ||
+		mosaicPills.length > 0 ||
+		annotationPills.length > 0;
 	const showTiltLane = tiltPills.length > 0 || expandedSeparatedLanes.tilt3d;
 	const showMosaicLane = mosaicPills.length > 0 || expandedSeparatedLanes.mosaic || mosaicDropOver;
 	const clampedPlayheadStartSec = useCallback(() => {
@@ -2523,6 +2554,11 @@ export function V4Timeline({
 											}}
 										>
 											{renderPills(mosaicPills, mosaicPillBySourceId, t("hints.clickMosaic"))}
+										</div>
+									) : null}
+									{annotationPills.length > 0 ? (
+										<div className={styles.tlLane} data-testid="timeline-annotation-lane">
+											{renderPills(annotationPills, annotationPillBySourceId, "")}
 										</div>
 									) : null}
 								</>

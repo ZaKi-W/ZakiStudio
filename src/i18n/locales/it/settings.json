@@ -333,7 +333,20 @@
 		"width": "Larghezza",
 		"lineLength": "Lunghezza riga",
 		"minWords": "Parole min. per riga",
-		"maxWords": "Parole max. per riga"
+		"maxWords": "Parole max. per riga",
+		"vocabularyTitle": "Vocabolario per il riconoscimento (Whisper)",
+		"vocabularyPlaceholder": "ZakiStudio, Codex, ChatGPT, Remotion...",
+		"vocabularyHint": "Separa i termini con virgole per guidare la trascrizione locale con Whisper large-v3-turbo. Salvataggio automatico.",
+		"phaseExtracting": "Estrazione dell’audio…",
+		"phaseLoadingModel": "Caricamento del modello Whisper…",
+		"phaseTranscribing": "Trascrizione dei sottotitoli…",
+		"aiProofread": "Correggi con l’IA",
+		"aiProofreading": "Correzione dei sottotitoli con l’IA…",
+		"aiProofreadDone": "{{count}} segmenti di sottotitoli corretti",
+		"aiProofreadNoChanges": "I sottotitoli sembrano già corretti",
+		"aiProofreadFailed": "Correzione con l’IA non riuscita",
+		"translationOnly": "Solo traduzione",
+		"showTranslation": "Mostra traduzione"
 	},
 	"tilt3d": {
 		"title": "3D Tilt",

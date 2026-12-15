@@ -6,7 +6,10 @@ export {
 	captionLinesForAsset,
 	deriveCaptionCues,
 	sourceSpanToTimelineSpans,
+	stripTrailingNeutralPunctuation,
 } from "./cues";
+export type { ApplyProofreadResult } from "./proofread";
+export { applyProofreadCorrections } from "./proofread";
 export type {
 	CaptionSettings,
 	CaptionSettingsPatch,

@@ -5,6 +5,9 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+const completeCodex = vi.hoisted(() => vi.fn());
+vi.mock("./codex-agent", () => ({ runCodexTextCompletion: completeCodex }));
+
 vi.mock("./deep-agent/service", () => ({
 	invokeOpenScreenAgent: vi.fn(),
 }));
@@ -65,6 +68,27 @@ beforeEach(() => {
 });
 
 describe("compaction", () => {
+	it("compacts a Codex session via the configured CLI without an HTTP model", async () => {
+		const projectId = "codex-compact";
+		const session = createSession(projectId);
+		for (let i = 0; i < 4; i++) await runChat(projectId, session.id, LONG, stubConfig());
+		const config = {
+			getConfig: () => ({
+				provider: "codex-cli",
+				model: "chosen",
+				executablePath: "/custom/codex",
+			}),
+			getCredential: () => null,
+		} as unknown as LlmConfigStore;
+		completeCodex.mockResolvedValueOnce("summary");
+		const result = await compactSessionNow(projectId, session.id, config);
+		expect(result?.summary).toBe("summary");
+		expect(completeCodex).toHaveBeenCalledWith(
+			expect.objectContaining({ binaryPath: "/custom/codex", model: "chosen" }),
+		);
+		expect(chatModelMock).not.toHaveBeenCalled();
+	});
+
 	it("NEVER runs on its own, however big the history gets", async () => {
 		// The headline rule. A turn used to measure the history against a
 		// guessed 80k-token budget and, past 70% of it, block on a whole extra

@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { AxcutDocument, AxcutTranscript } from "../schema";
-import { captionCuesToTextRegions, deriveCaptionCues } from "./cues";
+import {
+	captionCuesToTextRegions,
+	deriveCaptionCues,
+	stripTrailingNeutralPunctuation,
+} from "./cues";
 import {
 	captionBackgroundCss,
 	captionBandRect,
@@ -193,7 +197,7 @@ describe("deriveCaptionCues", () => {
 		expect(deriveCaptionCues(cut, ON, {})).toEqual([]);
 	});
 
-	it("shows the translation for a translated unit and the original for the rest", () => {
+	it("defaults to bilingual (original on top, translation below) when a language is active", () => {
 		const translations = {
 			fr: {
 				language: "fr",
@@ -203,6 +207,30 @@ describe("deriveCaptionCues", () => {
 			},
 		};
 		const cues = deriveCaptionCues(doc(), { ...ON, language: "fr" }, translations);
+		expect(cues[0]?.text).toContain("hello");
+		expect(cues[0]?.secondaryText).toContain("bonjour");
+		// seg_2 has no translation, so secondaryText is omitted rather than duplicating original.
+		const second = cues.find((c) => c.text.includes("goodbye"));
+		expect(second?.secondaryText).toBeUndefined();
+
+		const regions = captionCuesToTextRegions(cues, { ...ON, language: "fr" });
+		expect(regions[0]?.content).toBe(`${cues[0].text}\n${cues[0].secondaryText}`);
+	});
+
+	it("shows the translation for a translated unit and the original for the rest", () => {
+		const translations = {
+			fr: {
+				language: "fr",
+				label: "Français",
+				updatedAt: "2026-01-01T00:00:00.000Z",
+				byAsset: { "asset-1": { "u:seg_1": "bonjour mon ami" } },
+			},
+		};
+		const cues = deriveCaptionCues(
+			doc(),
+			{ ...ON, language: "fr", translationOnly: true },
+			translations,
+		);
 		const text = cues.map((c) => c.text).join(" | ");
 		expect(text).toContain("bonjour");
 		// seg_2 has no translation, so its original words still play.
@@ -218,7 +246,11 @@ describe("deriveCaptionCues", () => {
 				byAsset: { "asset-1": { "u:seg_1": "bonjour", "u:seg_2": "au revoir" } },
 			},
 		};
-		const cues = deriveCaptionCues(doc(), { ...ON, language: "fr" }, translations);
+		const cues = deriveCaptionCues(
+			doc(),
+			{ ...ON, language: "fr", translationOnly: true },
+			translations,
+		);
 		const second = cues.find((c) => c.text.includes("revoir"));
 		expect(second).toBeDefined();
 		expect(second?.startMs).toBeGreaterThanOrEqual(4000);
@@ -396,7 +428,7 @@ describe("translated caption layout", () => {
 		const translations = withTranslation("Welcome to ScreenClub the screen capture app");
 		const cues = deriveCaptionCues(
 			wordPerSegmentDoc(),
-			{ ...ON, language: "fr2", minWordsPerLine: 2, maxWordsPerLine: 4 },
+			{ ...ON, language: "fr2", translationOnly: true, minWordsPerLine: 2, maxWordsPerLine: 4 },
 			translations,
 		);
 
@@ -439,5 +471,22 @@ describe("translated caption layout", () => {
 		expect(cues.map((c) => c.text).join(" ")).toBe(
 			"Bienvenue dans ScreenClub le logiciel de capture",
 		);
+	});
+});
+
+describe("stripTrailingNeutralPunctuation", () => {
+	it("removes trailing periods, commas, semicolons, and colons while preserving expressive endings", () => {
+		expect(stripTrailingNeutralPunctuation("你能用到的任何一个 Agent。")).toBe(
+			"你能用到的任何一个 Agent",
+		);
+		expect(stripTrailingNeutralPunctuation("Codex 也好，")).toBe("Codex 也好");
+		expect(stripTrailingNeutralPunctuation("they can get their hands on ASAP.")).toBe(
+			"they can get their hands on ASAP",
+		);
+		expect(stripTrailingNeutralPunctuation("你好，世界。")).toBe("你好，世界");
+		expect(stripTrailingNeutralPunctuation("真的吗？")).toBe("真的吗？");
+		expect(stripTrailingNeutralPunctuation("Awesome!")).toBe("Awesome!");
+		expect(stripTrailingNeutralPunctuation("Wait...")).toBe("Wait...");
+		expect(stripTrailingNeutralPunctuation("等一下…")).toBe("等一下…");
 	});
 });

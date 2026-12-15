@@ -305,7 +305,11 @@ export interface AiEditionDocumentResult {
 export interface AiEditionLlmConfig {
 	provider: string;
 	model: string;
+	/** Optional faster/lighter model used for automatic subtitle proofreading. */
+	proofreadModel?: string;
 	baseUrl?: string;
+	/** Optional user-specified executable path for `local-cli` providers (e.g. `codex-cli`). */
+	executablePath?: string;
 	reasoningEffort?: string;
 	/** P2.5 — when false, the agent must ask before running write tools.
 	 * Undefined means enabled (edits allowed, protected by checkpoints). */
@@ -324,6 +328,10 @@ export interface AiEditionLlmSnapshot {
 		connected: boolean;
 		authKind: string;
 		credentialKind: AiEditionLlmCredentialKind | null;
+		/** Optional human-readable status (e.g. ChatGPT plan/email or missing CLI hint). */
+		detail?: string;
+		/** Auto-detected or configured executable path for `local-cli` providers. */
+		executablePath?: string | null;
 	}>;
 }
 
@@ -417,6 +425,15 @@ export interface AiEditionCaptionTranslateResult {
 	success: boolean;
 	segments: Record<string, string>;
 	/** Model that produced the translation, for provenance in the UI. */
+	model?: string;
+	error?: string;
+}
+
+export interface AiEditionCaptionProofreadResult {
+	success: boolean;
+	/** segmentId -> corrected text (only entries that changed). */
+	segments: Record<string, string>;
+	/** Model that produced the proofreading pass. */
 	model?: string;
 	error?: string;
 }
@@ -602,7 +619,7 @@ export type NativeBridgeRequest =
 	| {
 			domain: "aiEdition";
 			action: "llm.getSnapshot";
-			payload?: EmptyPayload;
+			payload?: { probeCodexPath: string };
 			requestId?: string;
 	  }
 	| {
@@ -632,7 +649,7 @@ export type NativeBridgeRequest =
 	| {
 			domain: "aiEdition";
 			action: "llm.listProviderModels";
-			payload: { providerId: string };
+			payload: { providerId: string; executablePath?: string };
 			requestId?: string;
 	  }
 	| {
@@ -724,6 +741,16 @@ export type NativeBridgeRequest =
 				segments: Array<{ id: string; text: string }>;
 				targetLanguage: string;
 				sourceLanguage?: string;
+			};
+			requestId?: string;
+	  }
+	| {
+			domain: "aiEdition";
+			action: "captions.proofread";
+			payload: {
+				segments: Array<{ id: string; text: string }>;
+				language?: string;
+				vocabulary?: string;
 			};
 			requestId?: string;
 	  }

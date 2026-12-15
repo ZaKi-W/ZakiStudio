@@ -28,7 +28,10 @@ import { ZOOM_DEPTH_LEGEND } from "../../../src/lib/ai-edition/timeline/zoom-sca
 import {
 	addAnnotationArgs,
 	addCameraFullscreenArgs,
+	addMotionGraphicArgs,
+	addMotionGraphicsArgs,
 	addSpeedArgs,
+	addTilt3DArgs,
 	addTrimArgs,
 	addTrimsArgs,
 	addZoomArgs,
@@ -37,6 +40,7 @@ import {
 	executeAgentTool,
 	getCursorTrackArgs,
 	getTranscriptArgs,
+	inspectVideoFramesArgs,
 	isMutatingTool,
 	moveClipArgs,
 	removeClipArgs,
@@ -47,8 +51,10 @@ import {
 	setAnnotationArgs,
 	setCameraFullscreenArgs,
 	setClipRangeArgs,
+	setMotionGraphicArgs,
 	setSpeedArgs,
 	setTrimArgs,
+	setVideoStyleArgs,
 	setZoomArgs,
 } from "../agent-tools";
 import {
@@ -114,7 +120,21 @@ const BASE_SYSTEM_PROMPT = [
 	"How the tools map to intent — pick the most specific one, and prefer the smallest edit that satisfies the request:",
 	"- Silences, pauses and dead stretches are removed as trims INSIDE the placed clip. Send them together with addTrims once you know the ranges; addTrim is for a single cut or a correction. The placed clip stays the canonical cut; it is not rebuilt to drop them.",
 	"- Changing where a clip starts or ends within its source is setClipRange — the clip's in/out, distinct from a trim.",
-	`- addZoom takes a virtual-timeline span (depth is an ordinal 1–6 selecting from a fixed table — ${ZOOM_DEPTH_LEGEND} — never a multiplier; focus in 0–1 frame fractions). addSpeed changes pacing over a span. addAnnotation puts text on screen. addCameraFullscreen enlarges the webcam, and only does something where assets[].hasCameraTrack is true.`,
+	`- addZoom takes a virtual-timeline span (depth is an ordinal 1–6 selecting from a fixed table — ${ZOOM_DEPTH_LEGEND} — never a multiplier; focus in 0–1 frame fractions). addSpeed changes pacing over a span. addAnnotation puts plain text on screen. addCameraFullscreen enlarges the webcam, and only does something where assets[].hasCameraTrack is true.`,
+	"- For rich animated video packaging (Remotion-grade motion graphics), use addMotionGraphic / addMotionGraphics / setMotionGraphic. There are NO rigid presets — you design bespoke HTML + CSS + inline SVG for every beat, rendered in an isolated Shadow DOM container whose CSS `@keyframes` animations are automatically timeline-synced to the video playhead (play, pause, and scrub).",
+	"",
+	"Whole-Video Packaging Director Workflow (when asked to package a video):",
+	"- Step 1 — SEE the footage first: call getCurrentDocument and getTranscript. When multimodal tool results are supported, call inspectVideoFrames to see the real video's color palette, brightness, subject position, and UI focus (and hear vocal tone/pacing on audio-capable models) before designing anything. If unavailable, disclose this and never infer visual details from metadata.",
+	"- Step 2 — Direct the WHOLE frame, not just tiny stickers: combine `setVideoStyle` (studio backdrop/padding/borderRadius/shadow/motionBlurAmount) + `addZooms` (smooth focus pushes) + `addTilt3D` (cinematic 3D perspective camera moves) + `addSpeed` (tighten slow moments) + `addMotionGraphic` / `addMotionGraphics` (including optional full-screen `width: 100, height: 100` chapter openers or smooth wipe transitions, as well as clean kinetic typography overlays).",
+	"- Step 3 — Craft each beat with care: prefer calling `addMotionGraphic` per key hero beat (or small focused batches) so each graphic has genuinely rich, refined HTML/CSS/SVG craft instead of rushing shallow 10-line CSS.",
+	"",
+	"Motion Graphics Art Direction (CRITICAL — make every overlay look like Apple Keynote / Linear / top-tier editorial YouTube, NEVER generic AI slop):",
+	"- Anti-slop rules: NEVER draw bulky opaque dark-blue/black rectangles with thick neon borders covering a third of the screen. NEVER use rainbow gradients, loud glow shadows, generic emojis, or long sentences. Keep copy ultra-concise (2–8 words max).",
+	"- Visual restraint & craft: Prefer borderless kinetic typography (crisp off-white text with subtle depth shadow), ultra-clean translucent frosted pills (`rgba(12,14,18,0.52)` + `backdrop-filter: blur(20px) saturate(140%)`), hairline `1px solid rgba(255,255,255,0.14)` rules, and thin-stroke (`1.5px`) geometric SVG accents. Use 90% neutral monochrome + 1 cohesive restrained accent color across the whole video.",
+	"- Editorial typography: Pair a tiny tracked-out eyebrow (`letter-spacing: 0.14em`, ~55% opacity) with a bold tight-tracked headline (`letter-spacing: -0.025em`, `line-height: 1.15`, `text-wrap: balance`). Use `cqw`/`cqh`/`clamp()` so text scales cleanly without ever clipping.",
+	"- Respectful framing & proportions: Keep overlays compact so the video footage breathes (`width: 24–38%`, `height: 10–16%` for badges/lower-thirds/keywords; place cleanly in corners like `x: 4–6, y: 78–84` or `x: 62–70, y: 6–10`). `x, y` are top-left % of the video frame. Vary visual forms across beats (e.g., borderless kinetic title → minimal frosted pill → thin SVG callout/timeline indicator) instead of repeating identical boxes.",
+	"- Smooth 3-phase choreography (enter → hold → exit): NEVER let a graphic pop in or vanish abruptly. Drive entrance AND exit cleanly across `calc(var(--duration) * 1s)` (e.g. keyframes at `0%` hidden/offset → `14%` settled → `86%` settled → `100%` soft fade/slide out with `cubic-bezier(0.16, 1, 0.3, 1)` and `animation-fill-mode: both`), with subtle `clip-path` mask reveals or staggered child delays (`0.08s–0.16s`).",
+	"- Always bind key text and accent color to `{{propKey}}` and declare them in `props[]` so the user can tweak them visually in the inspector.",
 	"- moveClip changes the order of placed clips, one call per clip that moves, preserving ids, source ranges, trims and anchored effects. replaceTimeline rebuilds the timeline from kept intervals and sorts them, so it cannot reorder anything.",
 	"- Deleting is a first-class action, not a workaround: removeTrim, removeModifier, removeClip. Never fake a deletion by re-adding an element or zeroing it out (span 0, speed 1×) — that leaves it in the document and misreports what you did.",
 	"If nothing in the list does what was asked, say so; do not approximate it with a bigger tool.",
@@ -143,6 +163,8 @@ export const TOOL_DESCRIPTIONS: Record<string, string> = {
 		"Read the transcript segments (speech and silence, with start/end seconds and text) for an asset. Omit assetId to read the primary asset's transcript.",
 	getCursorTrack:
 		"Read the recorded pointer track for an asset: where the cursor was over time, downsampled to a readable rate. Each point carries atSec (the asset's own source clock), virtualSec (the same instant on the edited timeline — the coordinate addZoom takes, null when no clip carries it), cx/cy as 0–1 fractions of the frame, and `shape`, an index into the pointer bitmaps the recording used (equal values are the same pointer; a change means the pointer changed, e.g. arrow to text caret). Points that are not plain moves carry `kind`; points a trim cuts out of playback carry `trimmed`. These are real samples, not a summary — reading what the pointer was doing is yours. Omit assetId for the primary asset. It answers `available:false` in two DIFFERENT ways you must not confuse: reason 'no-sidecar' means this asset was checked and genuinely has no telemetry, while reason 'unavailable' means it could not be read from here.",
+	inspectVideoFrames:
+		"Requires a multimodal tool channel (Codex CLI). Visually inspect keyframes from the video recording (and attach the audio track on audio-capable models such as gpt-6.3-astra). Call this before designing visual packaging or zooms so you can see the actual footage colors, layout, and subject positions.",
 	addTrim:
 		"Add ONE trim range: a cut of a span inside a clip (this source-time span will not be played or exported) that does NOT split the clip. Times are in seconds of the asset's source time. This is the preferred (and for 'remove silences' requests, the only) way to handle silences; it preserves the user's placed clips and only adds a cut. When you have several cuts to make, use addTrims and send them together — this one is for a single cut or a later correction. A cut belongs to ONE clip: `clipId` is inferred when a single clip covers the range, but when several clips draw on the same asset over it the call FAILS and lists them — pass the `clipId` you mean (ids come from getCurrentDocument).",
 	addTrims:
@@ -158,14 +180,24 @@ export const TOOL_DESCRIPTIONS: Record<string, string> = {
 	addZoom: `Add a zoom-in over a span of the edited timeline (virtual seconds). depth is an ORDINAL 1–6, not a factor: it selects a magnification from a fixed table (${ZOOM_DEPTH_LEGEND}), so the default depth 3 renders at 1.80×. The result reports renderedScale — quote that, never the depth, when telling the user how strong the zoom is. focus is the zoom centre in 0–1 fractions of the frame (default centre). Use for 'zoom in on …' and the smart-zoom pass.`,
 	addZooms: `Add MANY zooms in one call: \`regions\` is a list, each entry taking exactly the fields addZoom takes (same depth table, ${ZOOM_DEPTH_LEGEND}). Use this for the smart-zoom pass, where you have decided every zoom before emitting the first one — sending them one at a time costs one round trip each. Each region stands or falls ALONE: one that covers no clip is refused by itself and listed in \`refused\` with its index and the reason, while the others are still applied. The result leads with requested / appliedCount / refusedCount, and each applied entry carries its renderedScale — quote that, never the depth.`,
 	setZoom: `Move, resize, or restyle an existing zoom by id (virtual-timeline seconds). Only the fields you pass are changed. depth selects from the same table (${ZOOM_DEPTH_LEGEND}); if the zoom carries a customScale (getCurrentDocument shows it as depthIsOverridden), that custom value is what renders, and passing depth clears it so the depth takes effect — the result says so. The result reports the resulting renderedScale.`,
+	addTilt3D:
+		"Add a smooth cinematic 3D perspective camera move over a virtual-timeline span (`rotationX`, `rotationY`, `rotationZ` in degrees, plus optional `scale`, `translateX`, `translateY`). Great for hero feature reveals, dynamic emphasis, and smooth camera choreography.",
+	setVideoStyle:
+		"Set the whole video's studio canvas packaging: `wallpaper` (`#hex` or `linear-gradient(...)`), `padding` (0–100), `borderRadius` (0–48), `shadowIntensity` (0–1), and `motionBlurAmount` (0–1).",
 	addSpeed:
 		"Add a speed-change region over a span of the edited timeline (virtual seconds). speed > 1 fast-forwards, < 1 slows down (default 1.5×). Use to speed through slow stretches without cutting them.",
 	setSpeed:
 		"Move, resize, or change the multiplier of an existing speed region by id (virtual-timeline seconds). Only the fields you pass are changed.",
 	addAnnotation:
-		"Add a text annotation over a span of the edited timeline (virtual seconds). x/y are frame percentages (0–100, default centre). Use for callouts and labels.",
+		"Add a text annotation over a span of the edited timeline (virtual seconds). x/y are frame percentages (0–100, default centre). Use for plain callouts and labels.",
 	setAnnotation:
 		"Move, resize, or edit the text of an existing annotation by id (virtual-timeline seconds). Only the fields you pass are changed.",
+	addMotionGraphic:
+		"Add a bespoke, timeline-synced HTML + CSS + inline SVG Motion Graphic onto the timeline track over a virtual-timeline span (like a Remotion composition). Design freely — no rigid presets! `x`/`y` are TOP-LEFT % of the video frame (0–100) and `width`/`height` are % of the video frame. Inside `html` and `css`, use `{{propKey}}` placeholders (or `var(--prop-propKey)`) for editable text/colors/numbers declared in `props[]`. Write idiomatic CSS `@keyframes` with `animation-fill-mode: both` — every CSS animation inside the Shadow DOM is automatically paused and seeked to the exact video playhead millisecond (`localTimeMs`), and `--t` (sec), `--progress` (0..1), `--duration` (sec) CSS variables are also live. Use `container-type: size` units (`cqw`/`cqh`) or `clamp()` so text fits cleanly at any preview size without clipping.",
+	addMotionGraphics:
+		"Batch-add a complete Remotion-grade HTML/CSS/SVG Motion Graphics package across the video in ONE call (`graphics` array of addMotionGraphic entries). Read getCurrentDocument and getTranscript first, establish a cohesive visual design system (palette, typography, motion language), and place non-overlapping animated graphics synced to speech beats.",
+	setMotionGraphic:
+		"Edit an existing Motion Graphic by annotationId: update its timing, top-left position (`x`/`y`), size (`width`/`height`), `title`, `html`, `css`, or editable `props[]`.",
 	addCameraFullscreen:
 		"Add a camera-fullscreen region over a span of the edited timeline (virtual seconds): the webcam fills the frame for that span. This only does something when the footage under that span comes from an asset with a linked webcam — check assets[].hasCameraTrack (or hasAnyCamera) in getCurrentDocument first. On footage with no camera the call is refused rather than storing a region that would render nothing; say so instead of retrying.",
 	setCameraFullscreen:
@@ -302,6 +334,7 @@ export function buildTools(
 		build("getCurrentDocument", z.object({})),
 		build("getTranscript", getTranscriptArgs),
 		build("getCursorTrack", getCursorTrackArgs),
+		build("inspectVideoFrames", inspectVideoFramesArgs),
 		build("addTrim", addTrimArgs),
 		build("addTrims", addTrimsArgs),
 		build("setTrim", setTrimArgs),
@@ -311,10 +344,15 @@ export function buildTools(
 		build("addZoom", addZoomArgs),
 		build("addZooms", addZoomsArgs),
 		build("setZoom", setZoomArgs),
+		build("addTilt3D", addTilt3DArgs),
+		build("setVideoStyle", setVideoStyleArgs),
 		build("addSpeed", addSpeedArgs),
 		build("setSpeed", setSpeedArgs),
 		build("addAnnotation", addAnnotationArgs),
 		build("setAnnotation", setAnnotationArgs),
+		build("addMotionGraphic", addMotionGraphicArgs),
+		build("addMotionGraphics", addMotionGraphicsArgs),
+		build("setMotionGraphic", setMotionGraphicArgs),
 		build("addCameraFullscreen", addCameraFullscreenArgs),
 		build("setCameraFullscreen", setCameraFullscreenArgs),
 		build("removeTrim", removeTrimArgs),

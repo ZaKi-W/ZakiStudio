@@ -1,4 +1,26 @@
-import { ArrowLeft, Check, Film, Loader2, MessageSquare, Plus, Search, X } from "lucide-react";
+import {
+	AlertCircle,
+	ArrowLeft,
+	ArrowUp,
+	Check,
+	ChevronDown,
+	Clock,
+	Copy,
+	Film,
+	Loader2,
+	MessageSquare,
+	Minimize2,
+	Pencil,
+	Plus,
+	RotateCcw,
+	Search,
+	Settings,
+	ShieldCheck,
+	Sparkles,
+	Trash2,
+	Wrench,
+	X,
+} from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { toast } from "sonner";
@@ -12,7 +34,6 @@ import {
 import { useChatPromptBus } from "@/lib/ai-edition/store/useChatPromptBus";
 import { splitRoundedTime } from "@/lib/ai-edition/timeline/format";
 import type { AssetTranscriptionView } from "@/lib/ai-edition/transcription/status";
-import { TRANSCRIPTION_FEATURE_ENABLED } from "@/lib/featureFlags";
 import { nativeBridgeClient } from "@/native/client";
 import type {
 	AiEditionChatEvent,
@@ -26,6 +47,8 @@ import {
 	PROVIDER_DEFINITIONS,
 	type ReasoningEffort,
 } from "../../../electron/ai-edition/provider-registry";
+import { ChatMarkdown } from "./ChatMarkdown";
+import { ChatQuickActions } from "./ChatQuickActions";
 import { ChatWelcome } from "./ChatWelcome";
 import { canSendChat } from "./chatAvailability";
 import { computeBudget } from "./chatBudget";
@@ -389,6 +412,8 @@ function ModelQuickPopover({
 				...llmConfig,
 				provider: browseProviderId,
 				model: nextModel,
+				proofreadModel:
+					browseProviderId === llmConfig?.provider ? llmConfig?.proofreadModel : undefined,
 			});
 			if (result.success) {
 				onConfigChange();
@@ -760,6 +785,10 @@ function ChatStripPanel() {
 	// Per-message expand state for completed turns. Using a Set keeps the
 	// default-collapsed preview lightweight and the click-to-expand obvious.
 	const [thinkingExpandedIds, setThinkingExpandedIds] = useState<Set<string>>(() => new Set());
+	const [liveTools, setLiveTools] = useState<
+		Array<{ name: string; status: "running" | "done" | "error"; summary?: string }>
+	>([]);
+	const [editsToggleBusy, setEditsToggleBusy] = useState(false);
 	const [reasoningOpen, setReasoningOpen] = useState(false);
 	const reasoningButtonRef = useRef<HTMLButtonElement | null>(null);
 	const [reasoningMenuRect, setReasoningMenuRect] = useState<{
@@ -818,9 +847,32 @@ function ChatStripPanel() {
 	// would race the final message. Add `text` handling when that flow lands.
 	useEffect(() => {
 		const unsubChatEvent = window.electronAPI.onAiEditionChatEvent((event: AiEditionChatEvent) => {
-			if (event.kind !== "thinking") return;
 			if (event.sessionId !== thinkingRunSessionRef.current) return;
-			setThinkingText((prev) => prev + event.delta);
+			if (event.kind === "thinking") {
+				setThinkingText((prev) => prev + event.delta);
+			} else if (event.kind === "toolStart") {
+				setLiveTools((prev) => [...prev, { name: event.name, status: "running" }]);
+			} else if (event.kind === "toolEnd") {
+				setLiveTools((prev) => {
+					const idx = [...prev]
+						.reverse()
+						.findIndex((item) => item.name === event.name && item.status === "running");
+					if (idx === -1) {
+						return [
+							...prev,
+							{ name: event.name, status: event.ok ? "done" : "error", summary: event.summary },
+						];
+					}
+					const target = prev.length - 1 - idx;
+					const next = [...prev];
+					next[target] = {
+						name: event.name,
+						status: event.ok ? "done" : "error",
+						summary: event.summary,
+					};
+					return next;
+				});
+			}
 		});
 		return unsubChatEvent;
 	}, []);
@@ -898,6 +950,7 @@ function ChatStripPanel() {
 		// sessionId and are dropped by the subscription above.
 		setThinkingText("");
 		setThinkingExpanded(false);
+		setLiveTools([]);
 		thinkingRunSessionRef.current = null;
 		// ponytail: pre-seed the user message so the rewind ↩ button is
 		// available before the server confirms. Mirrors axcut's
@@ -977,6 +1030,7 @@ function ChatStripPanel() {
 			thinkingRunSessionRef.current = null;
 			setThinkingText("");
 			setThinkingExpanded(false);
+			setLiveTools([]);
 		}
 	};
 
@@ -1064,7 +1118,38 @@ function ChatStripPanel() {
 		};
 	}, [rewindFor]);
 
-	const modelLabel = llmConfig ? llmConfig.model : t("chat.configureModel");
+	const activeProviderDef = llmConfig
+		? PROVIDER_DEFINITIONS.find((d) => d.id === llmConfig.provider)
+		: undefined;
+	const modelLabel = llmConfig
+		? llmConfig.model ||
+			(activeProviderDef?.authKind === "local-cli"
+				? activeProviderDef.label
+				: t("chat.configureModel"))
+		: t("chat.configureModel");
+	const editsAllowed = llmConfig?.allowAgentEdits !== false;
+	const toggleAllowEdits = useCallback(async () => {
+		if (!llmConfig || editsToggleBusy) return;
+		setEditsToggleBusy(true);
+		const nextAllowed = llmConfig.allowAgentEdits === false;
+		try {
+			const result = await nativeBridgeClient.aiEdition.llmSetConfig({
+				...llmConfig,
+				allowAgentEdits: nextAllowed,
+			});
+			if (result.success) {
+				setLlmConfig({ ...llmConfig, allowAgentEdits: nextAllowed });
+			} else {
+				toast.error(result.error ?? t("chat.editsToggleFailed"));
+			}
+		} catch (err) {
+			toast.error(t("chat.editsToggleFailed"), {
+				description: err instanceof Error ? err.message : String(err),
+			});
+		} finally {
+			setEditsToggleBusy(false);
+		}
+	}, [llmConfig, editsToggleBusy, t]);
 	const providerSupportsReasoning = Boolean(
 		llmConfig &&
 			PROVIDER_DEFINITIONS.find((d) => d.id === llmConfig.provider)?.supportsReasoningEffort,
@@ -1264,129 +1349,19 @@ function ChatStripPanel() {
 		[editingTitle, handleRename, cancelEditTitle],
 	);
 
+	const currentSession = sessions.find((s) => s.id === activeSessionId) ?? null;
+
 	return (
 		<aside className={styles.panel}>
 			<div className={styles.panelHeader}>
-				<div className={styles.chatStrip}>
-					<div className={styles.chatStripRow}>
-						<span
-							className={styles.ctxPill}
-							title={t("chat.contextTooltip", {
-								usedTokens: budget.usedTokens,
-								budgetTokens: budget.budgetTokens,
-							})}
-						>
-							<span className={styles.d} aria-hidden />
-							{t("chat.contextPercent", { percent: Math.min(100, Math.round(budget.ratio * 100)) })}
-						</span>
-						<span className={styles.stripActions}>
-							<button
-								type="button"
-								title={t("chat.compactContext")}
-								aria-label={t("chat.compactContext")}
-								className={styles.iconBtn}
-								onClick={() => void compactNow()}
-								disabled={!activeSessionId || compactNowPending}
-							>
-								<svg
-									width={14}
-									height={14}
-									viewBox="0 0 24 24"
-									fill="none"
-									stroke="currentColor"
-									strokeWidth="2"
-									strokeLinecap="round"
-									strokeLinejoin="round"
-									aria-hidden="true"
-								>
-									<path d="M8 4l4 4 4-4" />
-									<path d="M8 20l4-4 4 4" />
-									<path d="M6 12h12" />
-								</svg>
-							</button>
-							<button
-								type="button"
-								title={t("chat.aiSettings")}
-								aria-label={t("chat.aiSettings")}
-								onClick={() => setSettingsOpen(true)}
-							>
-								<svg
-									width={14}
-									height={14}
-									viewBox="0 0 24 24"
-									fill="none"
-									stroke="currentColor"
-									strokeWidth="2"
-									strokeLinecap="round"
-									strokeLinejoin="round"
-								>
-									<circle cx="12" cy="12" r="3" />
-									<path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
-								</svg>
-							</button>
-							<button
-								type="button"
-								title={t("chat.history")}
-								aria-label={t("chat.history")}
-								onClick={() => setChatsOpen(true)}
-							>
-								<svg
-									width={14}
-									height={14}
-									viewBox="0 0 24 24"
-									fill="none"
-									stroke="currentColor"
-									strokeWidth="2"
-									strokeLinecap="round"
-									strokeLinejoin="round"
-								>
-									<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
-									<path d="M3 3v5h5" />
-									<path d="M12 7v5l4 2" />
-								</svg>
-							</button>
-							<button
-								type="button"
-								title={t("chat.newConversation")}
-								aria-label={t("chat.newConversation")}
-								onClick={newChat}
-							>
-								<svg
-									width={14}
-									height={14}
-									viewBox="0 0 24 24"
-									fill="none"
-									stroke="currentColor"
-									strokeWidth="2"
-									strokeLinecap="round"
-									strokeLinejoin="round"
-								>
-									<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-									<path d="M12 7v6" />
-									<path d="M9 10h6" />
-								</svg>
-							</button>
-						</span>
-					</div>
-				</div>
-
-				{activeSessionId ? (
-					<div
-						style={{
-							display: "flex",
-							alignItems: "center",
-							justifyContent: "space-between",
-							gap: 8,
-							padding: "6px var(--sp-3)",
-							borderTop: "1px solid var(--border-soft)",
-							background: "var(--surface-warm)",
-						}}
-					>
-						{editingSessionId === activeSessionId ? (
+				<div className={styles.chatTopBar}>
+					<div className={styles.chatSessionGroup}>
+						{activeSessionId && editingSessionId === activeSessionId ? (
 							<input
 								ref={editingInputRef}
 								type="text"
 								autoFocus
+								className={styles.chatSessionInput}
 								value={editingTitle}
 								onChange={(event) => setEditingTitle(event.target.value)}
 								onFocus={(event) => event.currentTarget.select()}
@@ -1395,6 +1370,7 @@ function ChatStripPanel() {
 								}}
 								onKeyDown={(event) => {
 									if (event.key === "Enter") {
+										if (event.nativeEvent.isComposing || event.keyCode === 229) return;
 										event.preventDefault();
 										if (editingSessionId) void commitEditTitle(editingSessionId);
 									} else if (event.key === "Escape") {
@@ -1402,314 +1378,269 @@ function ChatStripPanel() {
 										cancelEditTitle();
 									}
 								}}
-								style={{
-									font: "500 12px/1.3 var(--font-body)",
-									color: "var(--fg)",
-									background: "var(--surface)",
-									border: "1px solid var(--accent)",
-									borderRadius: "var(--r-sm)",
-									padding: "2px 6px",
-									flex: 1,
-									minWidth: 0,
-								}}
 							/>
 						) : (
-							<span
-								style={{
-									font: "500 12px/1.3 var(--font-body)",
-									color: "var(--fg-2)",
-									overflow: "hidden",
-									textOverflow: "ellipsis",
-									whiteSpace: "nowrap",
-									flex: 1,
-									cursor: "text",
-								}}
-								title={t("chat.clickToRename")}
-								onClick={() => {
-									const current = sessions.find((s) => s.id === activeSessionId);
-									if (current) beginEditTitle(activeSessionId, current.title);
-								}}
+							<button
+								type="button"
+								className={styles.chatSessionTrigger}
+								onClick={() => setChatsOpen(true)}
+								title={t("chat.history")}
 							>
-								{sessions.find((s) => s.id === activeSessionId)?.title ??
-									t("chat.untitledConversation")}
-							</span>
+								<Clock size={12} aria-hidden="true" />
+								<span className={styles.chatSessionTitle}>
+									{currentSession?.title ?? t("chat.newConversation")}
+								</span>
+								<ChevronDown size={11} aria-hidden="true" />
+							</button>
 						)}
+						{activeSessionId && editingSessionId !== activeSessionId ? (
+							<div className={styles.chatSessionInlineBtns}>
+								<button
+									type="button"
+									className={styles.chatIconBtn}
+									title={t("chat.renameConversation")}
+									aria-label={t("chat.renameConversation")}
+									onClick={() => {
+										if (currentSession) beginEditTitle(activeSessionId, currentSession.title);
+									}}
+								>
+									<Pencil size={12} />
+								</button>
+								<button
+									type="button"
+									className={styles.chatIconBtn}
+									title={t("chat.deleteConversation")}
+									aria-label={t("chat.deleteConversation")}
+									onClick={() => {
+										if (!currentSession) return;
+										if (
+											window.confirm(
+												t("chat.confirmDeleteConversation", { title: currentSession.title }),
+											)
+										) {
+											void handleDelete(activeSessionId);
+										}
+									}}
+								>
+									<Trash2 size={12} />
+								</button>
+							</div>
+						) : null}
+					</div>
+
+					<div className={styles.chatTopBarActions}>
+						{messages.length > 0 ? (
+							<span
+								className={styles.ctxPill}
+								title={t("chat.contextTooltip", {
+									usedTokens: budget.usedTokens,
+									budgetTokens: budget.budgetTokens,
+								})}
+							>
+								<span className={styles.d} aria-hidden />
+								{Math.min(100, Math.round(budget.ratio * 100))}%
+							</span>
+						) : null}
+						{messages.length >= 4 ? (
+							<button
+								type="button"
+								className={styles.chatIconBtn}
+								title={t("chat.compactContext")}
+								aria-label={t("chat.compactContext")}
+								onClick={() => void compactNow()}
+								disabled={!activeSessionId || compactNowPending}
+							>
+								<Minimize2 size={13} />
+							</button>
+						) : null}
 						<button
 							type="button"
-							title={t("chat.renameConversation")}
-							aria-label={t("chat.renameConversation")}
-							disabled={editingSessionId === activeSessionId}
-							onClick={() => {
-								const current = sessions.find((s) => s.id === activeSessionId);
-								if (current) beginEditTitle(activeSessionId, current.title);
-							}}
-							style={{
-								background: "transparent",
-								border: 0,
-								color: "var(--meta)",
-								cursor: "pointer",
-								padding: 2,
-							}}
+							className={styles.chatIconBtn}
+							title={t("chat.newConversation")}
+							aria-label={t("chat.newConversation")}
+							onClick={newChat}
 						>
-							<svg
-								width={12}
-								height={12}
-								viewBox="0 0 24 24"
-								fill="none"
-								stroke="currentColor"
-								strokeWidth="2"
-								strokeLinecap="round"
-								strokeLinejoin="round"
-							>
-								<path d="M12 20h9" />
-								<path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z" />
-							</svg>
+							<Plus size={14} />
 						</button>
 						<button
 							type="button"
-							title={t("chat.deleteConversation")}
-							aria-label={t("chat.deleteConversation")}
-							onClick={() => {
-								const current = sessions.find((s) => s.id === activeSessionId);
-								if (!current) return;
-								if (window.confirm(t("chat.confirmDeleteConversation", { title: current.title }))) {
-									void handleDelete(activeSessionId);
-								}
-							}}
-							style={{
-								background: "transparent",
-								border: 0,
-								color: "var(--meta)",
-								cursor: "pointer",
-								padding: 2,
-							}}
+							className={styles.chatIconBtn}
+							title={t("chat.aiSettings")}
+							aria-label={t("chat.aiSettings")}
+							onClick={() => setSettingsOpen(true)}
 						>
-							<svg
-								width={12}
-								height={12}
-								viewBox="0 0 24 24"
-								fill="none"
-								stroke="currentColor"
-								strokeWidth="2"
-								strokeLinecap="round"
-								strokeLinejoin="round"
-							>
-								<polyline points="3 6 5 6 21 6" />
-								<path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
-								<path d="M10 11v6" />
-								<path d="M14 11v6" />
-								<path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
-							</svg>
+							<Settings size={13} />
 						</button>
 					</div>
-				) : null}
+				</div>
 			</div>
 
-			<div className={styles.panelBody} ref={scrollRef}>
+			<div className={`${styles.panelBody} ${styles.chatFeed}`} ref={scrollRef}>
 				{!canChat && messages.length === 0 ? (
 					<ChatWelcome onOpenProviderSettings={() => setSettingsOpen(true)} />
 				) : messages.length === 0 ? (
-					<p
-						style={{
-							font: "400 12px var(--font-body)",
-							color: "var(--muted)",
-							padding: "24px var(--sp-4)",
-							textAlign: "center",
-							lineHeight: 1.5,
-						}}
-					>
-						{TRANSCRIPTION_FEATURE_ENABLED ? t("chat.emptyState") : t("chat.composerPlaceholder")}
-					</p>
+					<ChatQuickActions
+						providerLabel={
+							activeProviderDef
+								? llmConfig?.model
+									? `${activeProviderDef.label} · ${llmConfig.model}`
+									: activeProviderDef.label
+								: modelLabel
+						}
+						disabled={busy}
+						onSelectPrompt={(prompt) => void send(prompt)}
+					/>
 				) : (
 					<>
-						{messages.map((m, i) => (
-							<div className={styles.msg} key={i}>
-								<div className={styles.msgHead}>
-									<span className={styles.msgAuthor}>
-										{m.role === "user" ? t("chat.authorUser") : t("chat.authorAssistant")}
-									</span>
-									{m.time ? (
-										<span
-											className="right"
-											style={{ font: "500 10px/1 var(--font-mono)", color: "var(--muted)" }}
-										>
-											{m.time}
-										</span>
-									) : null}
-								</div>
-								{m.thinking && m.role !== "user" ? (
-									<ThinkingBlock
-										text={m.thinking}
-										expanded={m.id !== undefined && thinkingExpandedIds.has(m.id)}
-										onToggle={() => {
-											if (!m.id) return;
-											setThinkingExpandedIds((prev) => {
-												const next = new Set(prev);
-												if (next.has(m.id!)) {
-													next.delete(m.id!);
-												} else {
-													next.add(m.id!);
-												}
-												return next;
-											});
-										}}
-										label={t("chat.thinking")}
-									/>
-								) : null}
-								<div className={styles.msgBubble}>{m.content}</div>
+						{messages.map((m, i) => {
+							const isUser = m.role === "user";
+							return (
 								<div
-									style={{
-										display: "flex",
-										alignItems: "center",
-										gap: 4,
-										marginTop: 4,
-										justifyContent: "flex-end",
-									}}
+									className={`${styles.msg} ${isUser ? styles.msgUser : styles.msgAssistant}`}
+									key={m.id ?? i}
 								>
-									{m.role === "user" && m.checkpointId ? (
-										<button
-											type="button"
-											data-rewind-trigger="true"
-											title={t("chat.rewindToMessage")}
-											aria-label={t("chat.rewindToMessage")}
-											aria-expanded={rewindFor?.messageId === m.id}
-											onClick={(event) => {
-												const rect = event.currentTarget.getBoundingClientRect();
-												setRewindFor({
-													messageId: m.id ?? "",
-													anchor: {
-														left: rect.left + rect.width / 2,
-														bottom: window.innerHeight - rect.top + 6,
-													},
+									{!isUser ? (
+										<div className={styles.msgHead}>
+											<span className={styles.msgAuthorBadge}>
+												<Sparkles size={10} aria-hidden="true" />
+												{t("chat.authorAssistant")}
+											</span>
+											{m.time ? <span className={styles.msgTime}>{m.time}</span> : null}
+										</div>
+									) : null}
+
+									{m.thinking && !isUser ? (
+										<ThinkingBlock
+											text={m.thinking}
+											expanded={m.id !== undefined && thinkingExpandedIds.has(m.id)}
+											onToggle={() => {
+												if (!m.id) return;
+												setThinkingExpandedIds((prev) => {
+													const next = new Set(prev);
+													if (next.has(m.id!)) {
+														next.delete(m.id!);
+													} else {
+														next.add(m.id!);
+													}
+													return next;
 												});
 											}}
-											style={{
-												width: 22,
-												height: 22,
-												display: "inline-flex",
-												alignItems: "center",
-												justifyContent: "center",
-												background: "transparent",
-												border: "1px solid var(--border-soft)",
-												borderRadius: "var(--r-sm)",
-												color: "var(--fg-2)",
-												cursor: "pointer",
-											}}
-										>
-											<svg
-												width={12}
-												height={12}
-												viewBox="0 0 24 24"
-												fill="none"
-												stroke="currentColor"
-												strokeWidth="2"
-												strokeLinecap="round"
-												strokeLinejoin="round"
-											>
-												<path d="M3 7v6h6" />
-												<path d="M21 17a9 9 0 0 0-15-6.7L3 13" />
-											</svg>
-										</button>
+											label={t("chat.thinking")}
+										/>
 									) : null}
-									<button
-										type="button"
-										title={t("chat.copyMessage")}
-										aria-label={t("chat.copyMessage")}
-										onClick={() => {
-											void navigator.clipboard.writeText(m.content).then(
-												() => toast.success(t("chat.copiedToClipboard")),
-												() => toast.error(t("chat.copyFailed")),
-											);
-										}}
-										style={{
-											width: 22,
-											height: 22,
-											display: "inline-flex",
-											alignItems: "center",
-											justifyContent: "center",
-											background: "transparent",
-											border: "1px solid var(--border-soft)",
-											borderRadius: "var(--r-sm)",
-											color: "var(--fg-2)",
-											cursor: "pointer",
-										}}
-									>
-										<svg
-											width={12}
-											height={12}
-											viewBox="0 0 24 24"
-											fill="none"
-											stroke="currentColor"
-											strokeWidth="2"
-											strokeLinecap="round"
-											strokeLinejoin="round"
-										>
-											<rect x="9" y="9" width="13" height="13" rx="2" />
-											<path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-										</svg>
-									</button>
-								</div>
-								{m.toolCalls?.length ? (
-									<div style={{ marginTop: 4, display: "flex", flexDirection: "column", gap: 2 }}>
-										{m.toolCalls.map((call, j) => (
-											<div
-												key={j}
-												style={{
-													font: "500 10px/1.5 var(--font-mono)",
-													color: "var(--success)",
+
+									{m.toolCalls?.length ? (
+										<details className={styles.toolCard} open={m.toolCalls.length <= 3}>
+											<summary className={styles.toolCardSummary}>
+												<Wrench size={11} aria-hidden="true" />
+												<span>{t("chat.toolCardCount", { count: m.toolCalls.length })}</span>
+											</summary>
+											<ul className={styles.toolCardList}>
+												{m.toolCalls.map((call, j) => (
+													<li key={`${call.name}-${j}`} className={styles.toolCardItem}>
+														<Check size={11} className={styles.toolOkIcon} aria-hidden="true" />
+														<span>{call.summary}</span>
+													</li>
+												))}
+											</ul>
+										</details>
+									) : null}
+
+									<div className={isUser ? styles.msgBubbleUser : styles.msgBubbleAssistant}>
+										{isUser ? m.content : <ChatMarkdown content={m.content} />}
+									</div>
+
+									<div className={styles.msgFooterActions}>
+										{isUser && m.checkpointId ? (
+											<button
+												type="button"
+												data-rewind-trigger="true"
+												className={styles.msgActionBtn}
+												title={t("chat.rewindToMessage")}
+												aria-label={t("chat.rewindToMessage")}
+												aria-expanded={rewindFor?.messageId === m.id}
+												onClick={(event) => {
+													const rect = event.currentTarget.getBoundingClientRect();
+													setRewindFor({
+														messageId: m.id ?? "",
+														anchor: {
+															left: rect.left + rect.width / 2,
+															bottom: window.innerHeight - rect.top + 6,
+														},
+													});
 												}}
 											>
-												{t("chat.appliedPrefix")} {call.summary}
-											</div>
-										))}
+												<RotateCcw size={11} />
+											</button>
+										) : null}
+										<button
+											type="button"
+											className={styles.msgActionBtn}
+											title={t("chat.copyMessage")}
+											aria-label={t("chat.copyMessage")}
+											onClick={() => {
+												void navigator.clipboard.writeText(m.content).then(
+													() => toast.success(t("chat.copiedToClipboard")),
+													() => toast.error(t("chat.copyFailed")),
+												);
+											}}
+										>
+											<Copy size={11} />
+										</button>
+									</div>
+								</div>
+							);
+						})}
+
+						{busy ? (
+							<div className={`${styles.msg} ${styles.msgAssistant}`} aria-live="polite">
+								<div className={styles.msgHead}>
+									<span className={styles.msgAuthorBadge}>
+										<Loader2 size={10} className="animate-spin" aria-hidden="true" />
+										{t("chat.authorAssistant")}
+									</span>
+								</div>
+
+								{liveTools.length > 0 ? (
+									<div className={styles.toolCard}>
+										<div className={styles.toolCardSummary}>
+											<Wrench size={11} aria-hidden="true" />
+											<span>{t("chat.toolCardRunning")}</span>
+										</div>
+										<ul className={styles.toolCardList}>
+											{liveTools.map((tool, idx) => (
+												<li key={`${tool.name}-${idx}`} className={styles.toolCardItem}>
+													{tool.status === "running" ? (
+														<Loader2 size={11} className="animate-spin" aria-hidden="true" />
+													) : tool.status === "done" ? (
+														<Check size={11} className={styles.toolOkIcon} aria-hidden="true" />
+													) : (
+														<AlertCircle
+															size={11}
+															className={styles.toolErrIcon}
+															aria-hidden="true"
+														/>
+													)}
+													<span>{tool.summary || tool.name}</span>
+												</li>
+											))}
+										</ul>
 									</div>
 								) : null}
-							</div>
-						))}
-						{busy ? (
-							<div className={styles.msg} aria-live="polite">
-								<div className={styles.msgHead}>
-									<span className={styles.msgAuthor}>{t("chat.authorAssistant")}</span>
-								</div>
+
 								{thinkingText ? (
-									<div
-										style={{
-											display: "flex",
-											alignItems: "flex-start",
-											gap: 6,
-										}}
-									>
-										<Loader2
-											size={12}
-											className="animate-spin"
-											style={{
-												marginTop: 10,
-												flex: "0 0 auto",
-												color: "var(--muted)",
-											}}
-										/>
-										<div style={{ flex: 1, minWidth: 0 }}>
-											<ThinkingBlock
-												text={thinkingText}
-												expanded={thinkingExpanded}
-												onToggle={() => setThinkingExpanded((v) => !v)}
-												label={t("chat.thinking")}
-											/>
-										</div>
+									<ThinkingBlock
+										text={thinkingText}
+										expanded={thinkingExpanded}
+										onToggle={() => setThinkingExpanded((v) => !v)}
+										label={t("chat.thinking")}
+									/>
+								) : liveTools.length === 0 ? (
+									<div className={styles.msgThinkingPlaceholder}>
+										<Loader2 size={12} className="animate-spin" aria-hidden="true" />
+										<span>{t("chat.thinking")}</span>
 									</div>
-								) : (
-									<div
-										className={styles.msgBubble}
-										style={{ color: "var(--muted)", fontStyle: "italic" }}
-									>
-										<Loader2
-											size={12}
-											className="animate-spin"
-											style={{ marginRight: 6, verticalAlign: "middle" }}
-										/>
-										{t("chat.thinking")}
-									</div>
-								)}
+								) : null}
 							</div>
 						) : null}
 					</>
@@ -1717,143 +1648,144 @@ function ChatStripPanel() {
 			</div>
 
 			<div className={styles.chatInput}>
-				<textarea
-					placeholder={
-						canChat ? t("chat.composerPlaceholder") : t("chat.composerDisabledNoProvider")
-					}
-					value={input}
-					disabled={!canChat}
-					onChange={(e) => setInput(e.target.value)}
-					onKeyDown={(e) => {
-						if (e.key === "Enter" && !e.shiftKey) {
-							e.preventDefault();
-							void send();
+				<div className={styles.composerCard}>
+					<textarea
+						className={styles.composerTextarea}
+						placeholder={
+							canChat ? t("chat.composerPlaceholder") : t("chat.composerDisabledNoProvider")
 						}
-					}}
-				/>
-				<div className={styles.actions}>
-					<button
-						ref={modelButtonRef}
-						type="button"
-						className={styles.modelPicker}
-						aria-label={t("chat.modelLabel")}
-						aria-haspopup="menu"
-						aria-expanded={modelPopoverOpen}
-						onClick={toggleModelPopoverOpen}
-					>
-						<svg
-							width={12}
-							height={12}
-							viewBox="0 0 24 24"
-							fill="none"
-							stroke="currentColor"
-							strokeWidth="2"
-							strokeLinecap="round"
-							strokeLinejoin="round"
-						>
-							<line x1="3" y1="6" x2="21" y2="6" />
-							<line x1="3" y1="12" x2="21" y2="12" />
-							<line x1="3" y1="18" x2="21" y2="18" />
-						</svg>
-						<span>{modelLabel}</span>
-					</button>
-					{reasoningLabel ? (
-						<button
-							ref={reasoningButtonRef}
-							type="button"
-							className={styles.reasoningBtn}
-							aria-label={t("chat.reasoningEffortLabel")}
-							aria-haspopup="menu"
-							aria-expanded={reasoningOpen}
-							onClick={toggleReasoningOpen}
-						>
-							<span className={styles.chip}>
-								<span className={styles.d} />
-								{reasoningLabel}
-							</span>
-						</button>
-					) : null}
-					{reasoningOpen && reasoningMenuRect
-						? createPortal(
-								<div
-									role="menu"
-									style={{
-										position: "fixed",
-										left: reasoningMenuRect.left,
-										bottom: reasoningMenuRect.bottom,
-										minWidth: 160,
-										background: "var(--surface)",
-										border: "1px solid var(--border)",
-										borderRadius: "var(--r-md)",
-										boxShadow: "var(--elev-pop)",
-										padding: 4,
-										zIndex: 1000,
-									}}
+						value={input}
+						disabled={!canChat}
+						rows={1}
+						onChange={(e) => setInput(e.target.value)}
+						onKeyDown={(e) => {
+							if (e.key === "Enter" && !e.shiftKey) {
+								// IME-safe Enter submit: never fire while confirming CJK composition.
+								if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+								e.preventDefault();
+								void send();
+							}
+						}}
+					/>
+					<div className={styles.composerBar}>
+						<div className={styles.composerControls}>
+							<button
+								ref={modelButtonRef}
+								type="button"
+								className={styles.modelPicker}
+								aria-label={t("chat.modelLabel")}
+								aria-haspopup="menu"
+								aria-expanded={modelPopoverOpen}
+								onClick={toggleModelPopoverOpen}
+							>
+								<span
+									className={`${styles.composerDot} ${canChat ? styles.composerDotReady : ""}`}
+									aria-hidden="true"
+								/>
+								<span className={styles.modelPickerLabel}>{modelLabel}</span>
+								<ChevronDown size={11} aria-hidden="true" />
+							</button>
+
+							{reasoningLabel ? (
+								<button
+									ref={reasoningButtonRef}
+									type="button"
+									className={styles.composerPill}
+									aria-label={t("chat.reasoningEffortLabel")}
+									aria-haspopup="menu"
+									aria-expanded={reasoningOpen}
+									onClick={toggleReasoningOpen}
 								>
-									{getReasoningEffortOptions(llmConfig?.provider ?? "").map((option) => (
-										<button
-											type="button"
-											key={option}
-											role="menuitem"
-											disabled={reasoningBusy}
-											onClick={() => void selectReasoningEffort(option)}
-											style={{
-												display: "flex",
-												alignItems: "center",
-												justifyContent: "space-between",
-												gap: 8,
-												width: "100%",
-												padding: "6px 10px",
-												border: "none",
-												background:
-													option === currentReasoningEffort ? "var(--surface-3)" : "transparent",
-												color: "var(--fg)",
-												borderRadius: "var(--r-sm)",
-												cursor: "pointer",
-												fontSize: 12.5,
-											}}
-										>
-											{getReasoningEffortLabel(llmConfig?.provider ?? "", option)}
-											{option === currentReasoningEffort ? <Check size={12} /> : null}
-										</button>
-									))}
-								</div>,
-								document.body,
-							)
-						: null}
-					{modelPopoverOpen && modelPopoverRect && llmConfig ? (
-						<ModelQuickPopover
-							anchorRect={modelPopoverRect}
-							llmConfig={llmConfig}
-							connectedProviders={connectedProviders ?? []}
-							onClose={() => setModelPopoverOpen(false)}
-							onConfigChange={() => void refreshLlm()}
-							onOpenFullSettings={() => setSettingsOpen(true)}
-						/>
-					) : null}
-					<button
-						type="button"
-						className={styles.sendBtn}
-						title={canChat ? t("chat.sendTitle") : t("chat.composerDisabledNoProvider")}
-						aria-label={t("chat.send")}
-						onClick={() => void send()}
-						disabled={busy || !input.trim() || !canChat}
-					>
-						<svg
-							width={14}
-							height={14}
-							viewBox="0 0 24 24"
-							fill="none"
-							stroke="currentColor"
-							strokeWidth="2"
-							strokeLinecap="round"
-							strokeLinejoin="round"
+									{reasoningLabel}
+								</button>
+							) : null}
+
+							{llmConfig && canChat ? (
+								<button
+									type="button"
+									className={`${styles.composerPill} ${editsAllowed ? styles.composerPillOn : styles.composerPillWarn}`}
+									title={editsAllowed ? t("chat.editsModeAutoHint") : t("chat.editsModeAskHint")}
+									disabled={editsToggleBusy}
+									onClick={() => void toggleAllowEdits()}
+								>
+									<ShieldCheck size={11} aria-hidden="true" />
+									<span>{editsAllowed ? t("chat.editsModeAuto") : t("chat.editsModeAsk")}</span>
+								</button>
+							) : null}
+						</div>
+
+						<button
+							type="button"
+							className={styles.sendBtn}
+							title={canChat ? t("chat.sendTitle") : t("chat.composerDisabledNoProvider")}
+							aria-label={t("chat.send")}
+							onClick={() => void send()}
+							disabled={busy || !input.trim() || !canChat}
 						>
-							<path d="M3.714 3.048a.498.498 0 0 0-.683.627l2.843 7.627a2 2 0 0 1 0 1.396l-2.843 7.627a.498.498 0 0 0 .683.627l18-8.5a.5.5 0 0 0 0-.904Z" />
-							<path d="M6 12h16" />
-						</svg>
-					</button>
+							{busy ? <Loader2 size={14} className="animate-spin" /> : <ArrowUp size={14} />}
+						</button>
+					</div>
 				</div>
+
+				{reasoningOpen && reasoningMenuRect
+					? createPortal(
+							<div
+								role="menu"
+								style={{
+									position: "fixed",
+									left: reasoningMenuRect.left,
+									bottom: reasoningMenuRect.bottom,
+									minWidth: 160,
+									background: "var(--surface)",
+									border: "1px solid var(--border)",
+									borderRadius: "var(--r-md)",
+									boxShadow: "var(--elev-pop)",
+									padding: 4,
+									zIndex: 1000,
+								}}
+							>
+								{getReasoningEffortOptions(llmConfig?.provider ?? "").map((option) => (
+									<button
+										type="button"
+										key={option}
+										role="menuitem"
+										disabled={reasoningBusy}
+										onClick={() => void selectReasoningEffort(option)}
+										style={{
+											display: "flex",
+											alignItems: "center",
+											justifyContent: "space-between",
+											gap: 8,
+											width: "100%",
+											padding: "6px 10px",
+											border: "none",
+											background:
+												option === currentReasoningEffort ? "var(--surface-3)" : "transparent",
+											color: "var(--fg)",
+											borderRadius: "var(--r-sm)",
+											cursor: "pointer",
+											fontSize: 12.5,
+										}}
+									>
+										{getReasoningEffortLabel(llmConfig?.provider ?? "", option)}
+										{option === currentReasoningEffort ? <Check size={12} /> : null}
+									</button>
+								))}
+							</div>,
+							document.body,
+						)
+					: null}
+
+				{modelPopoverOpen && modelPopoverRect && llmConfig ? (
+					<ModelQuickPopover
+						anchorRect={modelPopoverRect}
+						llmConfig={llmConfig}
+						connectedProviders={connectedProviders ?? []}
+						onClose={() => setModelPopoverOpen(false)}
+						onConfigChange={() => void refreshLlm()}
+						onOpenFullSettings={() => setSettingsOpen(true)}
+					/>
+				) : null}
 			</div>
 			<ProviderSettings
 				open={settingsOpen}

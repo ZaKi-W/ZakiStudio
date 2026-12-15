@@ -1,22 +1,4 @@
-// Provider Settings popover/modal for the new editor's chat strip.
-//
-// UI: 3 screens stacked in the modal, navigated by URL-less state
-// (mirroring axcut apps/web/src/App.tsx _p modal):
-//  1. **list**         — grid of provider cards, each showing label, default
-//                       model, and a CONNECTED / API KEY pill.
-//  2. **connect-form** — single form per provider: model + optional baseUrl +
-//                       optional reasoning effort + api-key field +
-//                       Save/Disconnect buttons.
-//
-// Every provider is API-key based since 1.8.0 dropped the ChatGPT and Copilot
-// OAuth providers (see provider-registry.ts); the device-challenge screen went
-// with them. Credentials live in the safeStorage blob (LlmConfigStore) — the
-// renderer never sees raw keys, only `kind`.
-//
-// ponytail: existing consumers (ProviderSettings used as <ProviderSettings open onClose />)
-// must keep working. Internal state is local-only.
-
-import { AlertCircle, Check, Loader2, Unplug, X } from "lucide-react";
+import { AlertCircle, Check, Loader2, RefreshCw, Terminal, Unplug, X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useScopedT } from "@/contexts/I18nContext";
@@ -51,13 +33,15 @@ export function ProviderSettings({
 	const [config, setConfig] = useState<AiEditionLlmConfig | null>(null);
 	const [apiKey, setApiKey] = useState("");
 	const [busy, setBusy] = useState(false);
+	const [probe, setProbe] = useState<AiEditionLlmSnapshot["credentialSummary"][number]>();
+	const [rescanning, setRescanning] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 
 	const refreshSnapshot = useCallback(async (): Promise<AiEditionLlmSnapshot> => {
 		try {
 			const snap = await nativeBridgeClient.aiEdition.llmGetSnapshot();
 			setSnapshot(snap);
-			if (snap.config) setConfig(snap.config);
+
 			return snap;
 		} catch (err) {
 			toast.error(te("providerSettings.loadFailed"), {
@@ -82,12 +66,12 @@ export function ProviderSettings({
 	}, [open]);
 
 	const goBackToList = useCallback(() => {
-		if (busy) return;
+		if (busy || rescanning) return;
 		setMode("list");
 		setActive(null);
 		setApiKey("");
 		setError(null);
-	}, [busy]);
+	}, [busy, rescanning]);
 
 	useEffect(() => {
 		if (!open) return;
@@ -105,21 +89,22 @@ export function ProviderSettings({
 		setActive(def);
 		setApiKey("");
 		setError(null);
-		setConfig((prev) => {
-			const existing = prev?.provider === def.id ? prev : null;
-			return {
-				provider: def.id,
-				model: existing?.model ?? def.defaultModel,
-				baseUrl: existing?.baseUrl ?? def.baseUrl,
-				reasoningEffort: existing?.reasoningEffort,
-				allowAgentEdits: existing?.allowAgentEdits,
-			};
+		setProbe(undefined);
+		const existing = snapshot?.config?.provider === def.id ? snapshot.config : null;
+		setConfig({
+			provider: def.id,
+			model: existing?.model ?? def.defaultModel,
+			proofreadModel: existing?.proofreadModel,
+			baseUrl: existing?.baseUrl ?? def.baseUrl,
+			executablePath: existing?.executablePath,
+			reasoningEffort: existing?.reasoningEffort,
+			allowAgentEdits: existing?.allowAgentEdits,
 		});
 		setMode("form");
 	};
 
 	const close = () => {
-		if (busy) return;
+		if (busy || rescanning) return;
 		onClose();
 		setMode("list");
 		setActive(null);
@@ -136,7 +121,11 @@ export function ProviderSettings({
 				await nativeBridgeClient.aiEdition.llmSetApiKey(active.id, apiKey.trim());
 				setApiKey("");
 			}
-			await nativeBridgeClient.aiEdition.llmSetConfig(config);
+			const result = await nativeBridgeClient.aiEdition.llmSetConfig({
+				...config,
+				executablePath: config.executablePath?.trim() || undefined,
+			});
+			if (!result.success) throw new Error(result.error);
 			const snap = await refreshSnapshot();
 			onActiveProviderChanged?.(snap?.config?.provider ?? null);
 			toast.success(te("providerSettings.saved", { provider: active.label }));
@@ -146,6 +135,22 @@ export function ProviderSettings({
 			setError(err instanceof Error ? err.message : String(err));
 		} finally {
 			setBusy(false);
+		}
+	};
+
+	const rescanLocalCli = async () => {
+		if (!active || !config) return;
+		setRescanning(true);
+		setError(null);
+		try {
+			const snap = await nativeBridgeClient.aiEdition.llmGetSnapshot({
+				probeCodexPath: config.executablePath?.trim() ?? "",
+			});
+			setProbe(snap.credentialSummary.find((c) => c.providerId === active.id));
+		} catch (err) {
+			setError(err instanceof Error ? err.message : String(err));
+		} finally {
+			setRescanning(false);
 		}
 	};
 
@@ -177,27 +182,37 @@ export function ProviderSettings({
 				<ProviderList
 					connected={new Set(snapshot?.connectedProviders ?? [])}
 					activeProvider={snapshot?.config?.provider ?? null}
+					summaryById={
+						new Map((snapshot?.credentialSummary ?? []).map((item) => [item.providerId, item]))
+					}
 					onPick={openForm}
 				/>
 			) : active ? (
-				<ProviderForm
-					def={active}
-					isConnected={(snapshot?.connectedProviders ?? []).includes(active.id)}
-					credentialKind={
-						snapshot?.credentialSummary.find((c) => c.providerId === active.id)?.credentialKind ??
-						null
-					}
-					apiKey={apiKey}
-					setApiKey={setApiKey}
-					config={config}
-					setConfig={setConfig}
-					busy={busy}
-					error={error}
-					onBack={goBackToList}
-					onSave={saveApiKey}
-					onDisconnect={disconnect}
-					listProviderModels={nativeBridgeClient.aiEdition.llmListProviderModels}
-				/>
+				(() => {
+					const summary =
+						probe ?? snapshot?.credentialSummary.find((c) => c.providerId === active.id);
+					return (
+						<ProviderForm
+							def={active}
+							isConnected={summary?.connected ?? false}
+							credentialKind={summary?.credentialKind ?? null}
+							statusDetail={summary?.detail ?? null}
+							detectedExecutablePath={summary?.executablePath ?? null}
+							apiKey={apiKey}
+							setApiKey={setApiKey}
+							config={config}
+							setConfig={setConfig}
+							busy={busy || rescanning}
+							rescanning={rescanning}
+							error={error}
+							onBack={goBackToList}
+							onSave={saveApiKey}
+							onDisconnect={disconnect}
+							onRescan={rescanLocalCli}
+							listProviderModels={nativeBridgeClient.aiEdition.llmListProviderModels}
+						/>
+					);
+				})()
 			) : null}
 		</ModalShell>
 	);
@@ -206,43 +221,81 @@ export function ProviderSettings({
 function ProviderList({
 	connected,
 	activeProvider,
+	summaryById,
 	onPick,
 }: {
 	connected: Set<string>;
 	activeProvider: string | null;
+	summaryById: Map<
+		string,
+		{
+			detail?: string;
+			executablePath?: string | null;
+		}
+	>;
 	onPick: (def: ProviderDefinition) => void;
 }) {
 	const te = useScopedT("editor");
+	const localProviders = PROVIDER_DEFINITIONS.filter((d) => d.authKind === "local-cli");
+	const cloudProviders = [...PROVIDER_DEFINITIONS.filter((d) => d.authKind === "api-key")].sort(
+		(a, b) => Number(connected.has(b.id)) - Number(connected.has(a.id)),
+	);
+
+	const renderCard = (def: ProviderDefinition) => {
+		const isConnected = connected.has(def.id);
+		const isActive = def.id === activeProvider;
+		const summary = summaryById.get(def.id);
+		const subtitle =
+			def.authKind === "local-cli"
+				? (summary?.detail ?? te("providerSettings.localCliDefaultModel"))
+				: def.defaultModel || "—";
+
+		return (
+			<button
+				key={def.id}
+				type="button"
+				className={`${styles.providerCard} ${isActive ? styles.active : ""} ${def.authKind === "local-cli" ? styles.providerCardFeatured : ""}`}
+				onClick={() => onPick(def)}
+			>
+				<div className={styles.head}>
+					<span className={styles.label}>{def.label}</span>
+					{isConnected ? (
+						<span className={`${styles.statusPill} ${styles.ready}`}>
+							<Check size={10} />
+							{te("providerSettings.pillConnected")}
+						</span>
+					) : def.authKind === "local-cli" ? (
+						<span className={`${styles.statusPill} ${styles.idle}`}>
+							<Terminal size={10} />
+							{te("providerSettings.pillLocalCli")}
+						</span>
+					) : (
+						<span className={`${styles.statusPill} ${styles.idle}`}>
+							<KeyIcon />
+							{te("providerSettings.pillApiKey")}
+						</span>
+					)}
+				</div>
+				<span className={styles.model}>{subtitle}</span>
+			</button>
+		);
+	};
+
 	return (
-		<div className={styles.providerGrid}>
-			{PROVIDER_DEFINITIONS.map((def) => {
-				const isConnected = connected.has(def.id);
-				const isActive = def.id === activeProvider;
-				return (
-					<button
-						key={def.id}
-						type="button"
-						className={`${styles.providerCard} ${isActive ? styles.active : ""}`}
-						onClick={() => onPick(def)}
-					>
-						<div className={styles.head}>
-							<span className={styles.label}>{def.label}</span>
-							{isConnected ? (
-								<span className={`${styles.statusPill} ${styles.ready}`}>
-									<Check size={10} />
-									{te("providerSettings.pillConnected")}
-								</span>
-							) : (
-								<span className={`${styles.statusPill} ${styles.idle}`}>
-									<KeyIcon />
-									{te("providerSettings.pillApiKey")}
-								</span>
-							)}
-						</div>
-						<span className={styles.model}>{def.defaultModel || "—"}</span>
-					</button>
-				);
-			})}
+		<div className={styles.providerSections}>
+			{localProviders.length > 0 ? (
+				<section className={styles.providerSection}>
+					<div className={styles.providerSectionTitle}>
+						{te("providerSettings.sectionLocalCli")}
+					</div>
+					<div className={styles.providerGridSingle}>{localProviders.map(renderCard)}</div>
+				</section>
+			) : null}
+
+			<section className={styles.providerSection}>
+				<div className={styles.providerSectionTitle}>{te("providerSettings.sectionCloudApi")}</div>
+				<div className={styles.providerGrid}>{cloudProviders.map(renderCard)}</div>
+			</section>
 		</div>
 	);
 }
@@ -268,32 +321,44 @@ function ProviderForm({
 	def,
 	isConnected,
 	credentialKind,
+	statusDetail,
+	detectedExecutablePath,
 	apiKey,
 	setApiKey,
 	config,
 	setConfig,
 	busy,
+	rescanning,
 	error,
 	onBack,
 	onSave,
 	onDisconnect,
+	onRescan,
 	listProviderModels,
 }: {
 	def: ProviderDefinition;
 	isConnected: boolean;
 	credentialKind: string | null;
+	statusDetail: string | null;
+	detectedExecutablePath: string | null;
 	apiKey: string;
 	setApiKey: (v: string) => void;
 	config: AiEditionLlmConfig | null;
 	setConfig: (c: AiEditionLlmConfig | null) => void;
 	busy: boolean;
+	rescanning: boolean;
 	error: string | null;
 	onBack: () => void;
 	onSave: () => void;
 	onDisconnect: () => void;
-	listProviderModels: (providerId: string) => Promise<{ models: string[]; error?: string }>;
+	onRescan: () => void;
+	listProviderModels: (
+		providerId: string,
+		executablePath?: string,
+	) => Promise<{ models: string[]; error?: string }>;
 }) {
 	const te = useScopedT("editor");
+	const isLocalCli = def.authKind === "local-cli";
 	const showBaseUrl = def.id === "openai-compatible" || Boolean(def.baseUrl);
 	// Every provider exposes a live model list once connected: each hits its own
 	// /models endpoint, or a probe call for MiniMax.
@@ -310,7 +375,7 @@ function ProviderForm({
 		let cancelled = false;
 		setModelsLoading(true);
 		setModelsError(null);
-		void listProviderModels(def.id)
+		void listProviderModels(def.id, detectedExecutablePath ?? undefined)
 			.then((result) => {
 				if (cancelled) return;
 				setModelOptions(result.models);
@@ -327,7 +392,7 @@ function ProviderForm({
 		return () => {
 			cancelled = true;
 		};
-	}, [def.id, isConnected, listProviderModels]);
+	}, [def.id, detectedExecutablePath, isConnected, listProviderModels]);
 
 	const modelSelectable = modelOptions.length > 0;
 
@@ -382,7 +447,11 @@ function ProviderForm({
 						}
 						disabled={busy}
 					>
-						{!modelOptions.includes(config?.model ?? def.defaultModel) ? (
+						{isLocalCli ? (
+							<option value="">{te("providerSettings.localCliDefaultModel")}</option>
+						) : null}
+						{(config?.model ?? def.defaultModel) &&
+						!modelOptions.includes(config?.model ?? def.defaultModel) ? (
 							<option value={config?.model ?? def.defaultModel}>
 								{te("providerSettings.modelSavedOption", {
 									model: config?.model ?? def.defaultModel,
@@ -428,6 +497,51 @@ function ProviderForm({
 				) : null}
 			</Field>
 
+			<Field
+				label={te("providerSettings.proofreadModelLabel")}
+				hint={te("providerSettings.proofreadModelHint")}
+			>
+				{modelSelectable ? (
+					<select
+						value={config?.proofreadModel ?? ""}
+						onChange={(e) =>
+							setConfig({
+								...(config ?? { provider: def.id, model: def.defaultModel }),
+								proofreadModel: e.target.value || undefined,
+							})
+						}
+						disabled={busy}
+					>
+						<option value="">{te("providerSettings.proofreadModelFollowPrimary")}</option>
+						{config?.proofreadModel && !modelOptions.includes(config.proofreadModel) ? (
+							<option value={config.proofreadModel}>
+								{te("providerSettings.modelSavedOption", {
+									model: config.proofreadModel,
+								})}
+							</option>
+						) : null}
+						{modelOptions.map((modelSlug) => (
+							<option key={modelSlug} value={modelSlug}>
+								{modelSlug}
+							</option>
+						))}
+					</select>
+				) : (
+					<input
+						type="text"
+						value={config?.proofreadModel ?? ""}
+						placeholder={te("providerSettings.proofreadModelPlaceholder")}
+						onChange={(e) =>
+							setConfig({
+								...(config ?? { provider: def.id, model: def.defaultModel }),
+								proofreadModel: e.target.value.trim() || undefined,
+							})
+						}
+						disabled={busy}
+					/>
+				)}
+			</Field>
+
 			{showBaseUrl ? (
 				<Field
 					label={te("providerSettings.baseUrlLabel")}
@@ -469,18 +583,77 @@ function ProviderForm({
 				</Field>
 			) : null}
 
-			<Field
-				label={te("providerSettings.apiKeyLabel")}
-				hint={isConnected ? te("providerSettings.apiKeyHintStored") : undefined}
-			>
-				<input
-					type="password"
-					value={apiKey}
-					placeholder={isConnected ? "••••••" : "sk-…"}
-					onChange={(e) => setApiKey(e.target.value)}
-					disabled={busy}
-				/>
-			</Field>
+			{isLocalCli ? (
+				<>
+					<Field
+						label={te("providerSettings.localCliStatusLabel")}
+						hint={detectedExecutablePath ?? undefined}
+					>
+						<div
+							style={{
+								display: "flex",
+								alignItems: "center",
+								justifyContent: "space-between",
+								gap: 8,
+								padding: "8px 10px",
+								borderRadius: 8,
+								border: "1px solid var(--border)",
+								background: "var(--surface-2, rgba(255,255,255,0.03))",
+								font: "500 12px var(--font-body)",
+								color: "var(--fg-2)",
+							}}
+						>
+							<span style={{ overflowWrap: "anywhere" }}>
+								{statusDetail ??
+									(isConnected
+										? te("providerSettings.pillConnected")
+										: te("providerSettings.notConnected"))}
+							</span>
+							<button
+								type="button"
+								className={`${styles.btn} ${styles.btnSecondary}`}
+								onClick={onRescan}
+								disabled={busy || rescanning}
+								style={{ flexShrink: 0 }}
+							>
+								<RefreshCw size={12} className={rescanning ? "animate-spin" : undefined} />
+								{te("providerSettings.localCliRescan")}
+							</button>
+						</div>
+					</Field>
+
+					<Field
+						label={te("providerSettings.executablePathLabel")}
+						hint={te("providerSettings.executablePathHint")}
+					>
+						<input
+							type="text"
+							value={config?.executablePath ?? ""}
+							placeholder={detectedExecutablePath ?? "codex"}
+							onChange={(e) =>
+								setConfig({
+									...(config ?? { provider: def.id, model: def.defaultModel }),
+									executablePath: e.target.value || undefined,
+								})
+							}
+							disabled={busy}
+						/>
+					</Field>
+				</>
+			) : (
+				<Field
+					label={te("providerSettings.apiKeyLabel")}
+					hint={isConnected ? te("providerSettings.apiKeyHintStored") : undefined}
+				>
+					<input
+						type="password"
+						value={apiKey}
+						placeholder={isConnected ? "••••••" : "sk-…"}
+						onChange={(e) => setApiKey(e.target.value)}
+						disabled={busy}
+					/>
+				</Field>
+			)}
 
 			<Field
 				label={te("providerSettings.projectEditsLabel")}
@@ -540,7 +713,7 @@ function ProviderForm({
 				>
 					{te("providerSettings.cancel")}
 				</button>
-				{isConnected ? (
+				{isConnected || isLocalCli ? (
 					<button
 						type="button"
 						className={`${styles.btn} ${styles.btnPrimary}`}
@@ -548,7 +721,7 @@ function ProviderForm({
 						disabled={busy || !config}
 					>
 						{busy ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}
-						{te("providerSettings.save")}
+						{isConnected ? te("providerSettings.saveAndUse") : te("providerSettings.save")}
 					</button>
 				) : (
 					<button

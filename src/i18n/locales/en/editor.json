@@ -308,6 +308,32 @@
 			"subtitle": "Switch or create sessions",
 			"empty": "No conversations yet.",
 			"msgsCount": "{{count}} msgs · {{date}}"
+		},
+		"toolCardCount": "{{count}} timeline edits applied",
+		"toolCardRunning": "Applying edits…",
+		"editsModeAuto": "Auto-edit",
+		"editsModeAsk": "Ask first",
+		"editsModeAutoHint": "AI can edit the timeline directly (every turn has a rewind point).",
+		"editsModeAskHint": "AI will propose edits and ask before changing the timeline.",
+		"editsToggleFailed": "Could not update edit permission",
+		"quickActions": {
+			"packageVideoLabel": "Package whole video (Motion Graphics)",
+			"packageVideoDesc": "Read transcript & timeline and add animated title cards, keyword pops, KPI cards, and custom visuals.",
+			"packageVideoPrompt": "Read the current document and transcript, then design and add a complete Remotion-style Motion Graphics package across the video (intro title card, key point pops, lower-thirds, and visual callouts) using addMotionGraphics.",
+			"title": "What would you like to edit?",
+			"subtitle": "Pick a one-click action below, or describe your edit in plain language.",
+			"trimSilencesLabel": "Remove silences & pauses",
+			"trimSilencesDesc": "Detect dead air and trim pauses while keeping your clips intact.",
+			"trimSilencesPrompt": "Inspect the transcript and trim out awkward silences and long pauses.",
+			"smartZoomLabel": "Smart cursor zooms",
+			"smartZoomDesc": "Read cursor telemetry and add smooth zoom-ins on key interactions.",
+			"smartZoomPrompt": "Check cursor telemetry and add smart zoom-in regions on the key interactions.",
+			"speedUpLabel": "Speed up slow stretches",
+			"speedUpDesc": "Fast-forward repetitive waiting or typing segments to tighten pacing.",
+			"speedUpPrompt": "Review the timeline and speed up slow or repetitive stretches to tighten pacing.",
+			"analyzeTimelineLabel": "Summarize timeline & suggest edits",
+			"analyzeTimelineDesc": "Read the current clips and transcript and propose an editing plan.",
+			"analyzeTimelinePrompt": "Read the current document and transcript, summarize the recording, and suggest concrete edits."
 		}
 	},
 	"newProjectDialog": {
@@ -413,7 +439,19 @@
 		"disconnect": "Disconnect",
 		"cancel": "Cancel",
 		"save": "Save",
-		"saveAndUse": "Save & use"
+		"saveAndUse": "Save & use",
+		"pillLocalCli": "Local CLI",
+		"localCliDefaultModel": "Default (Codex CLI)",
+		"localCliStatusLabel": "Local Codex CLI",
+		"localCliRescan": "Rescan",
+		"executablePathLabel": "Codex executable path (optional)",
+		"executablePathHint": "Leave blank to auto-detect from PATH, Homebrew, nvm, or fnm.",
+		"sectionLocalCli": "Local AI (No API Key)",
+		"sectionCloudApi": "Cloud API Keys",
+		"proofreadModelLabel": "Caption Proofread / Translate Model (Optional)",
+		"proofreadModelHint": "Faster, lighter model used for AI caption proofreading and translation (e.g. luna, Hydrogen, sonnet). Leave empty to follow the primary model; always runs with low reasoning effort.",
+		"proofreadModelFollowPrimary": "Follow primary model",
+		"proofreadModelPlaceholder": "Leave empty to follow primary model"
 	},
 	"cpuCompositor": {
 		"notice": "Running without a compatible GPU — rendering on CPU, so playback is slower.",

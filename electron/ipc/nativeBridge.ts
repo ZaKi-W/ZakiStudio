@@ -550,7 +550,10 @@ export function registerNativeBridgeHandlers(context: NativeBridgeContext) {
 								),
 							);
 						case "llm.getSnapshot":
-							return createSuccessResponse(requestId, await aiEditionService.llmGetSnapshot());
+							return createSuccessResponse(
+								requestId,
+								await aiEditionService.llmGetSnapshot(request.payload?.probeCodexPath),
+							);
 						case "llm.setConfig":
 							return createSuccessResponse(
 								requestId,
@@ -577,7 +580,10 @@ export function registerNativeBridgeHandlers(context: NativeBridgeContext) {
 						case "llm.listProviderModels":
 							return createSuccessResponse(
 								requestId,
-								await aiEditionService.llmListProviderModels(request.payload.providerId),
+								await aiEditionService.llmListProviderModels(
+									request.payload.providerId,
+									request.payload.executablePath,
+								),
 							);
 						case "chat.run": {
 							const sessionId = request.payload.sessionId;
@@ -687,6 +693,15 @@ export function registerNativeBridgeHandlers(context: NativeBridgeContext) {
 									segments: request.payload.segments,
 									targetLanguage: request.payload.targetLanguage,
 									sourceLanguage: request.payload.sourceLanguage,
+								}),
+							);
+						case "captions.proofread":
+							return createSuccessResponse(
+								requestId,
+								await aiEditionService.captionsProofread({
+									segments: request.payload.segments,
+									language: request.payload.language,
+									vocabulary: request.payload.vocabulary,
 								}),
 							);
 						default:

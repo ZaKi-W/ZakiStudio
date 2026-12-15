@@ -308,6 +308,32 @@
 			"subtitle": "セッションを切り替えるか新規作成",
 			"empty": "まだ会話はありません。",
 			"msgsCount": "{{count}} 件のメッセージ · {{date}}"
+		},
+		"toolCardCount": "タイムラインに{{count}}件の編集を適用しました",
+		"toolCardRunning": "編集を適用中…",
+		"editsModeAuto": "自動編集",
+		"editsModeAsk": "事前に確認",
+		"editsModeAutoHint": "AI がタイムラインを直接編集します。やり取りごとに編集前の状態に戻せます。",
+		"editsModeAskHint": "AI が編集案を提示し、タイムラインを変更する前に確認します。",
+		"editsToggleFailed": "編集権限を更新できませんでした",
+		"quickActions": {
+			"packageVideoLabel": "動画全体にモーショングラフィックスを追加",
+			"packageVideoDesc": "文字起こしとタイムラインをもとに、動くタイトルやキーワード、KPI カード、独自のグラフィックを追加します。",
+			"packageVideoPrompt": "現在のドキュメントと文字起こしを読み、動画全体に合う Remotion 風のモーショングラフィックスをデザインしてください。addMotionGraphics を使って、冒頭のタイトルカード、要点を強調するアニメーション、画面下部のテロップ、注目箇所を示すグラフィックを追加してください。",
+			"title": "どこを編集しますか？",
+			"subtitle": "下の操作を選ぶか、編集したい内容を入力してください。",
+			"trimSilencesLabel": "無音部分や長い間をカット",
+			"trimSilencesDesc": "元のクリップを残したまま、無音部分を検出して長い間を詰めます。",
+			"trimSilencesPrompt": "文字起こしを確認し、不自然な無音部分や長い間をカットしてください。",
+			"smartZoomLabel": "カーソルに合わせて自動ズーム",
+			"smartZoomDesc": "カーソルの動きを分析し、重要な操作を滑らかに拡大します。",
+			"smartZoomPrompt": "カーソルの動作記録を確認し、重要な操作に合わせてズームインする区間を追加してください。",
+			"speedUpLabel": "間延びする部分を早送り",
+			"speedUpDesc": "待ち時間や繰り返しの入力操作を早送りして、テンポを整えます。",
+			"speedUpPrompt": "タイムラインを確認し、間延びする部分や繰り返しの多い部分を早送りして、テンポを整えてください。",
+			"analyzeTimelineLabel": "タイムラインの要約と編集案",
+			"analyzeTimelineDesc": "現在のクリップと文字起こしを確認し、編集プランを提案します。",
+			"analyzeTimelinePrompt": "現在のドキュメントと文字起こしを読み、録画内容を要約して具体的な編集案を提案してください。"
 		}
 	},
 	"newProjectDialog": {
@@ -413,7 +439,19 @@
 		"disconnect": "接続を解除",
 		"cancel": "キャンセル",
 		"save": "保存",
-		"saveAndUse": "保存して使用"
+		"saveAndUse": "保存して使用",
+		"pillLocalCli": "ローカル CLI",
+		"localCliDefaultModel": "デフォルト（Codex CLI）",
+		"localCliStatusLabel": "ローカルの Codex CLI",
+		"localCliRescan": "再スキャン",
+		"executablePathLabel": "Codex 実行ファイルのパス（任意）",
+		"executablePathHint": "空欄にすると PATH、Homebrew、nvm、fnm から自動検出します。",
+		"sectionLocalCli": "ローカル AI（API キー不要）",
+		"sectionCloudApi": "クラウド API キー",
+		"proofreadModelLabel": "字幕の校正・翻訳モデル（任意）",
+		"proofreadModelHint": "字幕の校正と翻訳に高速な軽量モデル（luna、Hydrogen、sonnet など）を使えます。空欄の場合はメインモデルを使います。推論の強度は常に「低」です。",
+		"proofreadModelFollowPrimary": "メインモデルを使用",
+		"proofreadModelPlaceholder": "空欄の場合はメインモデルを使用"
 	},
 	"cpuCompositor": {
 		"notice": "対応 GPU がないため CPU で描画しています。再生が遅くなります。",

@@ -434,13 +434,34 @@ const clipAnchorShape = {
 	sourceEndSec: z.number().nonnegative().optional(),
 };
 
+export const motionGraphicPropSchema = z.object({
+	key: z.string().min(1),
+	label: z.string().min(1),
+	kind: z.enum(["text", "number", "color", "boolean"]),
+	value: z.union([z.string(), z.number(), z.boolean()]),
+	min: z.number().optional(),
+	max: z.number().optional(),
+	step: z.number().optional(),
+});
+
+export const motionGraphicDataSchema = z
+	.object({
+		title: z.string().min(1),
+		html: z.string().default(""),
+		css: z.string().default(""),
+		props: z.array(motionGraphicPropSchema).default([]),
+		/** Legacy optional fields kept for backward compatibility with older saved projects. */
+		preset: z.string().optional(),
+	})
+	.optional();
+
 export const annotationRegionSchema = endGteStart(
 	z.object({
 		id: z.string().min(1),
 		startMs: z.number().nonnegative(),
 		endMs: z.number().nonnegative(),
 		...clipAnchorShape,
-		type: z.enum(["text", "image", "figure", "blur"]),
+		type: z.enum(["text", "image", "figure", "blur", "motion-graphic"]),
 		content: z.string().default(""),
 		textContent: z.string().optional(),
 		imageContent: z.string().optional(),
@@ -457,6 +478,7 @@ export const annotationRegionSchema = endGteStart(
 		annotationSource: z.literal("auto-caption").optional(),
 		figureData: figureDataSchema,
 		blurData: blurDataSchema,
+		motionGraphicData: motionGraphicDataSchema,
 	}),
 	"endMs",
 	"startMs",

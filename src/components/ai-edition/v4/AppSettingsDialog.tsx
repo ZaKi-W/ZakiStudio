@@ -1,5 +1,6 @@
 import {
 	Battery,
+	BookText,
 	Check,
 	Gauge,
 	Globe,
@@ -17,6 +18,10 @@ import {
 	type PreviewPerformanceMode,
 	usePreviewPerformanceStore,
 } from "@/lib/ai-edition/store/previewPerformance";
+import {
+	readSttVocabulary,
+	writeSttVocabulary,
+} from "@/lib/ai-edition/transcription/promptSettings";
 
 export type SettingsSection = "general" | "shortcuts";
 
@@ -33,14 +38,17 @@ export function AppSettingsDialog({
 }: AppSettingsDialogProps) {
 	const t = useScopedT("editor");
 	const ts = useScopedT("shortcuts");
+	const tSettings = useScopedT("settings");
 	const { locale, setLocale } = useI18n();
 	const previewMode = usePreviewPerformanceStore((s) => s.mode);
 	const setPreviewMode = usePreviewPerformanceStore((s) => s.setMode);
 	const [section, setSection] = useState<SettingsSection>(initialSection);
+	const [vocabulary, setVocabulary] = useState<string>(() => readSttVocabulary());
 
 	useEffect(() => {
 		if (open) {
 			setSection(initialSection);
+			setVocabulary(readSttVocabulary());
 		}
 	}, [open, initialSection]);
 
@@ -197,6 +205,29 @@ export function AppSettingsDialog({
 											);
 										})}
 									</div>
+								</section>
+
+								<section className="pt-4 border-t border-white/10">
+									<div className="flex items-center gap-2 mb-1">
+										<BookText className="w-3.5 h-3.5 text-[#7366FF]" />
+										<h3 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
+											{tSettings("captions.vocabularyTitle")}
+										</h3>
+									</div>
+									<p className="text-xs text-slate-400 mb-3">
+										{tSettings("captions.vocabularyHint")}
+									</p>
+									<textarea
+										value={vocabulary}
+										placeholder={tSettings("captions.vocabularyPlaceholder")}
+										rows={3}
+										onChange={(e) => {
+											const next = e.target.value;
+											setVocabulary(next);
+											writeSttVocabulary(next);
+										}}
+										className="w-full rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-xs leading-relaxed text-slate-100 placeholder:text-slate-500 focus:border-[#7366FF]/60 focus:outline-none resize-y"
+									/>
 								</section>
 							</div>
 						) : (

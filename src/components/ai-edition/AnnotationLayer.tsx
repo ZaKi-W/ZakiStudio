@@ -99,6 +99,8 @@ export function AnnotationLayer({
 					onRectChange={onRectChange}
 					onCommit={onCommit}
 					renderContent={renderContent}
+					clockRef={clockRef}
+					currentTimeSec={currentTimeSec}
 					onClick={handleClick}
 					zIndex={annotation.zIndex}
 					isSelectedBoost={annotation.id === selectedAnnotationId}

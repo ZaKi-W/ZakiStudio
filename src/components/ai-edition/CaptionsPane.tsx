@@ -9,17 +9,19 @@
 // translation is stored beside the transcript, keyed by segment id, and picking
 // "Original" goes straight back to the SSOT text.
 
-import { Captions as CaptionsIcon, Languages, Loader2, Trash2 } from "lucide-react";
+import { Captions as CaptionsIcon, Languages, Loader2, Sparkles, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useScopedT } from "@/contexts/I18nContext";
 import type { CaptionTextAlign, CaptionVerticalPosition } from "@/lib/ai-edition/captions";
-import { untranslatedUnits } from "@/lib/ai-edition/captions";
+import { applyProofreadCorrections, untranslatedUnits } from "@/lib/ai-edition/captions";
 import { useProjectStore } from "@/lib/ai-edition/store/projectStore";
 import {
 	useTimelineTranscriptGate,
 	useTranscriptionStore,
 } from "@/lib/ai-edition/store/transcriptionStore";
 import { useCaptions } from "@/lib/ai-edition/store/useCaptions";
+import { readSttVocabulary } from "@/lib/ai-edition/transcription/promptSettings";
+import { progressFraction, type TranscriptionPhase } from "@/lib/ai-edition/transcription/status";
 import { nativeBridgeClient } from "@/native";
 import { ColorField } from "./ColorField";
 import styles from "./NewEditorShell.module.css";
@@ -72,16 +74,15 @@ export function CaptionsPane() {
 	const {
 		settings,
 		translations,
-		cues,
 		hasDocument,
 		hasTranscript,
 		set,
 		setLive,
 		commit,
 		saveTranslation,
-		deleteTranslation,
 	} = useCaptions();
 	const document = useProjectStore((s) => s.document);
+	const setDocument = useProjectStore((s) => s.setDocument);
 	const saveDocument = useProjectStore((s) => s.saveDocument);
 	// Captions are a view of the transcript, and the transcript arrives on its
 	// own (transcriptionStore's background pass). The pane reads that state
@@ -94,14 +95,91 @@ export function CaptionsPane() {
 	// actual footage had speech.
 	const gate = useTimelineTranscriptGate();
 	const requestTimelineTranscripts = useTranscriptionStore((s) => s.requestTimelineTranscripts);
-	const isTranscribing = gate.state === "pending";
+	const jobs = useTranscriptionStore((s) => s.jobs);
+	const activeJob = useMemo(
+		() => Object.values(jobs).find((j) => j.status === "running" || j.status === "queued") ?? null,
+		[jobs],
+	);
+	const isTranscribing = gate.state === "pending" || activeJob !== null;
+	const activePhase: TranscriptionPhase | undefined = activeJob?.phase;
+	const progressRatio = progressFraction(activeJob?.progress);
+	const progressPercent =
+		progressRatio !== null && progressRatio > 0 ? Math.round(progressRatio * 100) : null;
 	const silentMedia = gate.state === "blocked" && gate.reason === "no-audio";
 	const noSpeech = gate.state === "blocked" && gate.reason === "no-speech";
 	const engineError = gate.state === "blocked" && gate.reason === "failed" ? gate.message : null;
 
-	const [target, setTarget] = useState<string>(TRANSLATION_LANGUAGES[1].code);
+	const [target, setTarget] = useState<string>(TRANSLATION_LANGUAGES[0].code);
 	const [translating, setTranslating] = useState(false);
 	const [translateError, setTranslateError] = useState<string | null>(null);
+	const [proofreading, setProofreading] = useState(false);
+	const [proofreadMessage, setProofreadMessage] = useState<string | null>(null);
+	const [proofreadError, setProofreadError] = useState<string | null>(null);
+
+	const handleAiProofread = async () => {
+		const initialDoc = useProjectStore.getState().document;
+		if (!initialDoc || proofreading || isTranscribing) return;
+
+		setProofreading(true);
+		setProofreadMessage(null);
+		setProofreadError(null);
+		try {
+			const assetIds = new Set(initialDoc.timeline.clips.map((c) => c.assetId));
+			const targetTranscripts = initialDoc.transcripts.filter(
+				(tr) => (assetIds.size === 0 || assetIds.has(tr.assetId)) && tr.segments.length > 0,
+			);
+			if (targetTranscripts.length === 0) {
+				setProofreadError(t("captions.noTranscript"));
+				return;
+			}
+
+			const vocabulary = readSttVocabulary();
+			const patches = new Map<string, Record<string, string>>();
+
+			for (const transcript of targetTranscripts) {
+				const result = await nativeBridgeClient.aiEdition.proofreadCaptions({
+					segments: transcript.segments.map((s) => ({ id: s.id, text: s.text })),
+					language: transcript.language,
+					vocabulary,
+				});
+				if (!result.success) {
+					setProofreadError(result.error ?? t("captions.aiProofreadFailed"));
+					return;
+				}
+				patches.set(transcript.assetId, result.segments);
+			}
+
+			// Keep edits made while the model was running, including manual corrections.
+			const latest = useProjectStore.getState().document;
+			if (!latest || latest.project.id !== initialDoc.project.id) return;
+			let workingDoc = latest;
+			let totalChanged = 0;
+			for (const transcript of targetTranscripts) {
+				const patch = patches.get(transcript.assetId);
+				if (!patch) continue;
+				const applied = applyProofreadCorrections(
+					workingDoc,
+					transcript.assetId,
+					patch,
+					transcript,
+				);
+				workingDoc = applied.document;
+				totalChanged += applied.changedCount;
+			}
+
+			if (totalChanged > 0) {
+				setDocument(workingDoc);
+				await saveDocument(workingDoc);
+				setProofreadMessage(t("captions.aiProofreadDone", { count: totalChanged }));
+			} else {
+				setProofreadMessage(t("captions.aiProofreadNoChanges"));
+			}
+		} catch (error) {
+			setProofreadError(error instanceof Error ? error.message : String(error));
+		} finally {
+			setProofreading(false);
+		}
+	};
 
 	// Documents made by the old "generate captions" flow carry caption text as
 	// real annotations. They'd now render *on top of* the derived layer, so the
@@ -113,6 +191,11 @@ export function CaptionsPane() {
 
 	const disabled = !hasDocument;
 	const languageOptions = useMemo(() => Object.values(translations), [translations]);
+	const activeTranslationTarget = translations[target]
+		? target
+		: (languageOptions[0]?.language ?? null);
+	const hasAnyTranslation = activeTranslationTarget !== null;
+	const translationVisible = settings.language !== null;
 
 	const handleTranslate = async () => {
 		const doc = useProjectStore.getState().document;
@@ -191,7 +274,34 @@ export function CaptionsPane() {
 					/>
 				</div>
 
-				{!hasTranscript ? (
+				{isTranscribing ? (
+					<div className={styles.sttProgressCard} role="status" aria-live="polite">
+						<div className={styles.sttProgressHead}>
+							<span className={styles.sttProgressLabel}>
+								<span>
+									{activePhase === "extracting-audio"
+										? t("captions.phaseExtracting")
+										: activePhase === "loading-model"
+											? t("captions.phaseLoadingModel")
+											: t("captions.phaseTranscribing")}
+								</span>
+							</span>
+							{progressPercent !== null ? (
+								<span className={styles.sttProgressPct}>{progressPercent}%</span>
+							) : null}
+						</div>
+						<div className={styles.sttProgressTrack}>
+							<div
+								className={
+									progressPercent !== null
+										? styles.sttProgressFill
+										: `${styles.sttProgressFill} ${styles.sttProgressIndeterminate}`
+								}
+								style={progressPercent !== null ? { width: `${progressPercent}%` } : undefined}
+							/>
+						</div>
+					</div>
+				) : !hasTranscript ? (
 					<div
 						style={{
 							padding: "14px",
@@ -226,28 +336,51 @@ export function CaptionsPane() {
 							className={`${styles.btn} ${styles.btnPrimary}`}
 							// A media with no audio track has nothing to transcribe — the
 							// button would fail the same way every time it is pressed.
-							disabled={disabled || isTranscribing || silentMedia}
+							disabled={disabled || silentMedia}
 							onClick={() => void requestTimelineTranscripts()}
 						>
-							{isTranscribing ? <Loader2 size={14} className="animate-spin" /> : null}
-							{isTranscribing ? t("captions.transcribing") : t("captions.transcribe")}
+							{t("captions.transcribe")}
 						</button>
 					</div>
 				) : (
-					<p
-						style={{
-							margin: 0,
-							font: "400 11.5px/1.5 var(--font-body)",
-							color: "var(--muted)",
-						}}
-					>
-						{/* The cue count is only meaningful while the layer is on — deriving
-						    cues short-circuits when it's off, so a "0 lines" reading there
-						    would say the transcript is empty when it isn't. */}
-						{settings.enabled
-							? t("captions.derivedFromTranscript", { count: cues.length })
-							: t("captions.hiddenHint")}
-					</p>
+					<div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+						<button
+							type="button"
+							className={`${styles.btn} ${styles.btnSecondary}`}
+							disabled={disabled || proofreading || isTranscribing}
+							onClick={() => void handleAiProofread()}
+							style={{ width: "100%", minHeight: 32, flexShrink: 0, justifyContent: "center" }}
+						>
+							{proofreading ? (
+								<Loader2 size={13} className="animate-spin" />
+							) : (
+								<Sparkles size={13} />
+							)}
+							{proofreading ? t("captions.aiProofreading") : t("captions.aiProofread")}
+						</button>
+						{proofreadMessage ? (
+							<p
+								style={{
+									margin: 0,
+									font: "400 11.5px/1.45 var(--font-body)",
+									color: "var(--accent)",
+								}}
+							>
+								{proofreadMessage}
+							</p>
+						) : null}
+						{proofreadError ? (
+							<p
+								style={{
+									margin: 0,
+									font: "400 11.5px/1.45 var(--font-body)",
+									color: "var(--danger)",
+								}}
+							>
+								{proofreadError}
+							</p>
+						) : null}
+					</div>
 				)}
 
 				{legacyCaptionAnnotations.length > 0 ? (
@@ -278,23 +411,6 @@ export function CaptionsPane() {
 
 				{/* ── Language ───────────────────────────────────────────── */}
 				<div className={styles.sectionLabel}>{t("captions.language")}</div>
-				<div className={styles.paneRow}>
-					<span className="label">{t("captions.displayLanguage")}</span>
-					<select
-						value={settings.language ?? ""}
-						disabled={disabled}
-						onChange={(e) => void set({ language: e.target.value || null })}
-						style={selectStyle}
-					>
-						<option value="">{t("captions.original")}</option>
-						{languageOptions.map((entry) => (
-							<option key={entry.language} value={entry.language}>
-								{entry.label}
-							</option>
-						))}
-					</select>
-				</div>
-
 				<div
 					style={{
 						display: "flex",
@@ -305,7 +421,13 @@ export function CaptionsPane() {
 					<select
 						value={target}
 						disabled={disabled || translating}
-						onChange={(e) => setTarget(e.target.value)}
+						onChange={(e) => {
+							const nextLang = e.target.value;
+							setTarget(nextLang);
+							if (translationVisible && translations[nextLang]) {
+								void set({ language: nextLang });
+							}
+						}}
 						style={{ ...selectStyle, flex: 1 }}
 					>
 						{TRANSLATION_LANGUAGES.map((language) => (
@@ -325,16 +447,25 @@ export function CaptionsPane() {
 						{translating ? t("captions.translating") : t("captions.translate")}
 					</button>
 				</div>
-				{settings.language ? (
-					<button
-						type="button"
-						className={`${styles.btn} ${styles.btnSecondary}`}
-						disabled={disabled}
-						onClick={() => void deleteTranslation(settings.language as string)}
-					>
-						<Trash2 size={13} />
-						{t("captions.deleteTranslation")}
-					</button>
+				{hasAnyTranslation ? (
+					<div className={styles.paneRow}>
+						<span className="label">{t("captions.showTranslation")}</span>
+						<Toggle
+							checked={translationVisible}
+							disabled={disabled}
+							onChange={(next) => void set({ language: next ? activeTranslationTarget : null })}
+						/>
+					</div>
+				) : null}
+				{translationVisible ? (
+					<div className={styles.paneRow}>
+						<span className="label">{t("captions.translationOnly")}</span>
+						<Toggle
+							checked={settings.translationOnly}
+							disabled={disabled}
+							onChange={(next) => void set({ translationOnly: next })}
+						/>
+					</div>
 				) : null}
 				{translateError ? (
 					<p
@@ -347,15 +478,6 @@ export function CaptionsPane() {
 						{translateError}
 					</p>
 				) : null}
-				<p
-					style={{
-						margin: 0,
-						font: "400 11px/1.5 var(--font-body)",
-						color: "var(--meta)",
-					}}
-				>
-					{t("captions.translationIsNonDestructive")}
-				</p>
 
 				{/* ── Text ───────────────────────────────────────────────── */}
 				<div className={styles.sectionLabel}>{t("captions.text")}</div>

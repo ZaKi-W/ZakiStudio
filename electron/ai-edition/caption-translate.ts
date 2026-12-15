@@ -12,6 +12,7 @@
 // and shows the original text, which is the honest fallback for a partial run.
 
 import { HumanMessage, SystemMessage } from "@langchain/core/messages";
+import { runCodexTextCompletion } from "./codex-agent";
 import { createOpenScreenChatModel, messageContentToText } from "./deep-agent/chat-model";
 
 /** One transcript segment to translate. */
@@ -30,6 +31,7 @@ export interface CaptionTranslateOptions {
 	model: string;
 	apiKey: string;
 	baseUrl?: string;
+	executablePath?: string;
 	reasoningEffort?: string;
 	/** Segments per request. Keeps each call small enough to stay reliable while
 	 *  still giving the model surrounding context to translate coherently. */
@@ -57,7 +59,7 @@ const SYSTEM_PROMPT = [
 	"- Return one entry per input segment, with the SAME `id`. Never merge, split, drop or reorder segments.",
 	"- Keep each translation about as long as the original — these are timed subtitles, not prose.",
 	"- Preserve names, product names, numbers, URLs and code identifiers verbatim.",
-	"- Keep the register and the punctuation style of the original.",
+	"- Keep the register of the original, but omit trailing periods or commas (`.`, `,`, `。`, `，`) at the end of subtitle lines; keep only expressive endings like `?`, `!`, or `…`.",
 	"- If a segment is already in the target language, return it unchanged.",
 ].join("\n");
 
@@ -127,22 +129,42 @@ export async function translateCaptionSegments(
 	const out: Record<string, string> = {};
 	let done = 0;
 
-	// Built once, not per batch: a long transcript is a lot of batches and the
-	// model object is reusable across all of them.
-	let model: Awaited<ReturnType<typeof createOpenScreenChatModel>>;
-	try {
-		model = await createOpenScreenChatModel({
-			provider: options.provider,
-			model: options.model,
-			apiKey: options.apiKey,
-			baseUrl: options.baseUrl,
-			reasoningEffort: options.reasoningEffort,
-		});
-	} catch (error) {
-		return {
-			success: false,
-			segments: out,
-			error: error instanceof Error ? error.message : String(error),
+	let invokeBatch: (userPrompt: string) => Promise<string>;
+	if (options.provider === "codex-cli") {
+		invokeBatch = (userPrompt) =>
+			runCodexTextCompletion({
+				systemPrompt: SYSTEM_PROMPT,
+				userPrompt,
+				model: options.model,
+				reasoningEffort: options.reasoningEffort,
+				binaryPath: options.executablePath,
+				signal: options.signal,
+			});
+	} else {
+		// Built once, not per batch: a long transcript is a lot of batches and the
+		// model object is reusable across all of them.
+		let model: Awaited<ReturnType<typeof createOpenScreenChatModel>>;
+		try {
+			model = await createOpenScreenChatModel({
+				provider: options.provider,
+				model: options.model,
+				apiKey: options.apiKey,
+				baseUrl: options.baseUrl,
+				reasoningEffort: options.reasoningEffort,
+			});
+		} catch (error) {
+			return {
+				success: false,
+				segments: out,
+				error: error instanceof Error ? error.message : String(error),
+			};
+		}
+		invokeBatch = async (userPrompt) => {
+			const result = await model.invoke(
+				[new SystemMessage(SYSTEM_PROMPT), new HumanMessage(userPrompt)],
+				{ signal: options.signal },
+			);
+			return messageContentToText(result.content);
 		};
 	}
 
@@ -153,14 +175,9 @@ export async function translateCaptionSegments(
 		const batch = segments.slice(i, i + batchSize);
 		let reply = "";
 		try {
-			const result = await model.invoke(
-				[
-					new SystemMessage(SYSTEM_PROMPT),
-					new HumanMessage(buildUserPrompt(batch, options.targetLanguage, options.sourceLanguage)),
-				],
-				{ signal: options.signal },
+			reply = await invokeBatch(
+				buildUserPrompt(batch, options.targetLanguage, options.sourceLanguage),
 			);
-			reply = messageContentToText(result.content);
 			if (!reply) {
 				return {
 					success: false,

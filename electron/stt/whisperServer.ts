@@ -300,6 +300,7 @@ export class WhisperServerManager {
 	private async runMultipartInfer(opts: {
 		wavPath: string;
 		language?: string;
+		prompt?: string;
 	}): Promise<WhisperJsonResponse> {
 		await this.ensureReady();
 		const url = `${this.baseUrl()}/inference`;
@@ -309,6 +310,9 @@ export class WhisperServerManager {
 		form.set("file", blob, path.basename(opts.wavPath));
 		form.set("response_format", "verbose_json");
 		form.set("language", opts.language && opts.language !== "auto" ? opts.language : "auto");
+		if (opts.prompt?.trim()) {
+			form.set("prompt", opts.prompt.trim());
+		}
 		let res: Response;
 		try {
 			res = await fetch(url, {
@@ -368,7 +372,7 @@ export class WhisperServerManager {
 	}
 
 	/** Run one transcription; serializes concurrent callers. */
-	async transcribe(opts: { samples: Float32Array; language?: string }): Promise<{
+	async transcribe(opts: { samples: Float32Array; language?: string; prompt?: string }): Promise<{
 		segments: SttPhraseSegment[];
 		wordSegments: SttWordSegment[];
 		detectedLanguage: string;
@@ -379,7 +383,11 @@ export class WhisperServerManager {
 		return task;
 	}
 
-	private async transcribeImpl(opts: { samples: Float32Array; language?: string }): Promise<{
+	private async transcribeImpl(opts: {
+		samples: Float32Array;
+		language?: string;
+		prompt?: string;
+	}): Promise<{
 		segments: SttPhraseSegment[];
 		wordSegments: SttWordSegment[];
 		detectedLanguage: string;
@@ -387,7 +395,11 @@ export class WhisperServerManager {
 	}> {
 		const wavPath = await writeSamplesAsWav(opts.samples);
 		try {
-			const json = await this.runMultipartInfer({ wavPath, language: opts.language });
+			const json = await this.runMultipartInfer({
+				wavPath,
+				language: opts.language,
+				prompt: opts.prompt,
+			});
 			const raw = json.segments ?? [];
 			const segments: SttPhraseSegment[] = raw
 				.map((seg) => {
