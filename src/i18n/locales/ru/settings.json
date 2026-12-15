@@ -333,7 +333,20 @@
 		"width": "Ширина",
 		"lineLength": "Длина строки",
 		"minWords": "Мин. слов в строке",
-		"maxWords": "Макс. слов в строке"
+		"maxWords": "Макс. слов в строке",
+		"vocabularyTitle": "Словарь распознавания (подсказка Whisper)",
+		"vocabularyPlaceholder": "ZakiStudio, Codex, ChatGPT, Remotion...",
+		"vocabularyHint": "Введите термины через запятую. Они сохраняются автоматически и передаются локальной модели Whisper large-v3-turbo при расшифровке.",
+		"phaseExtracting": "Извлекаем звук…",
+		"phaseLoadingModel": "Загружаем модель Whisper…",
+		"phaseTranscribing": "Создаём субтитры…",
+		"aiProofread": "Проверить с помощью ИИ",
+		"aiProofreading": "ИИ проверяет субтитры…",
+		"aiProofreadDone": "Автоматически исправлено фрагментов субтитров: {{count}}",
+		"aiProofreadNoChanges": "Ошибок в субтитрах не найдено",
+		"aiProofreadFailed": "Не удалось проверить субтитры с помощью ИИ",
+		"translationOnly": "Только перевод",
+		"showTranslation": "Показать перевод"
 	},
 	"tilt3d": {
 		"title": "3D Tilt",

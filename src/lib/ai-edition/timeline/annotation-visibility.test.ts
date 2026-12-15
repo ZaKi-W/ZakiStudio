@@ -18,6 +18,23 @@ describe("annotation visibility index", () => {
 	];
 	const prepared = prepareAnnotationVisibility(annotations);
 
+	it("keeps a single animation time origin across adjacent clips but respects gaps", () => {
+		const graphic = (id: string, start: number, end: number) => ({
+			...annotation(id, start, end, 1),
+			type: "motion-graphic" as const,
+			clipId: id,
+		});
+		const index = prepareAnnotationVisibility([
+			graphic("a", 1000, 3000),
+			graphic("b", 3000, 5000),
+			graphic("c", 6000, 7000),
+		]);
+		expect(resolveVisibleAnnotations(index, 3500, "a")).toEqual([
+			expect.objectContaining({ id: "a", startMs: 1000, endMs: 5000 }),
+		]);
+		expect(resolveVisibleAnnotations(index, 5500, null)).toHaveLength(0);
+	});
+
 	it("uses stable half-open visibility spans", () => {
 		expect(findAnnotationVisibilitySpan(prepared, 999)).toBeUndefined();
 		expect(resolveVisibleAnnotations(prepared, 1000, null).map((item) => item.id)).toEqual([

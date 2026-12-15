@@ -68,6 +68,8 @@ export interface SttTranscribeRequest {
 	 * The spec locks language detection on by default; we only honour an explicit value.
 	 */
 	language?: string;
+	/** Optional initial prompt (e.g. Simplified Chinese style + custom vocabulary) forwarded to whisper.cpp. */
+	prompt?: string;
 }
 
 /** IPC response: main → renderer. */

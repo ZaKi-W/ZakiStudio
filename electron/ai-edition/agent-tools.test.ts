@@ -156,7 +156,10 @@ describe("the mutating-tool table", () => {
 			[
 				"addAnnotation",
 				"addCameraFullscreen",
+				"addMotionGraphic",
+				"addMotionGraphics",
 				"addSpeed",
+				"addTilt3D",
 				"addTrim",
 				"addTrims",
 				"addZoom",
@@ -169,8 +172,10 @@ describe("the mutating-tool table", () => {
 				"setAnnotation",
 				"setCameraFullscreen",
 				"setClipRange",
+				"setMotionGraphic",
 				"setSpeed",
 				"setTrim",
+				"setVideoStyle",
 				"setZoom",
 			].sort(),
 		);
@@ -1638,5 +1643,51 @@ describe("getCursorTrack", () => {
 		expect(result.document).toBeUndefined();
 		expect(JSON.parse(result.resultJson).available).toBe(true);
 		expect(isMutatingTool("getCursorTrack")).toBe(false);
+	});
+});
+
+describe("motion graphic edits", () => {
+	it("preserves both fragments on content edits and the untouched edge on a resize", () => {
+		const added = executeAgentTool(
+			fixtureDocument(),
+			"addMotionGraphic",
+			JSON.stringify({
+				title: "Title",
+				html: "<div>Title</div>",
+				startSec: 25,
+				endSec: 35,
+				x: 99,
+				width: 42,
+			}),
+		).document;
+		if (!added) throw new Error("failed to add motion graphic");
+		expect(added.annotations).toHaveLength(2);
+		expect(added.annotations[0].position.x).toBe(55);
+		const updated = executeAgentTool(
+			added,
+			"setMotionGraphic",
+			JSON.stringify({
+				annotationId: added.annotations[1].id,
+				title: "Updated",
+				width: 100,
+			}),
+		).document;
+		if (!updated) throw new Error("failed to update motion graphic");
+		expect(updated.annotations).toMatchObject([
+			{ startMs: 25000, endMs: 30000, content: "Updated", position: { x: 0 } },
+			{ startMs: 30000, endMs: 35000, content: "Updated", position: { x: 0 } },
+		]);
+		const resized = executeAgentTool(
+			updated,
+			"setMotionGraphic",
+			JSON.stringify({
+				annotationId: updated.annotations[0].id,
+				startSec: 26,
+			}),
+		).document;
+		expect(resized?.annotations).toMatchObject([
+			{ startMs: 26000, endMs: 30000 },
+			{ startMs: 30000, endMs: 35000 },
+		]);
 	});
 });

@@ -333,7 +333,20 @@
 		"width": "Chiều rộng",
 		"lineLength": "Độ dài dòng",
 		"minWords": "Số từ tối thiểu mỗi dòng",
-		"maxWords": "Số từ tối đa mỗi dòng"
+		"maxWords": "Số từ tối đa mỗi dòng",
+		"vocabularyTitle": "Từ vựng nhận dạng (gợi ý cho Whisper)",
+		"vocabularyPlaceholder": "ZakiStudio, Codex, ChatGPT, Remotion...",
+		"vocabularyHint": "Phân cách các thuật ngữ bằng dấu phẩy. Các thuật ngữ được tự động lưu và chuyển cho mô hình Whisper large-v3-turbo cục bộ khi chép lời.",
+		"phaseExtracting": "Đang trích xuất âm thanh…",
+		"phaseLoadingModel": "Đang tải mô hình Whisper…",
+		"phaseTranscribing": "Đang tạo phụ đề…",
+		"aiProofread": "Hiệu đính bằng AI",
+		"aiProofreading": "AI đang hiệu đính phụ đề…",
+		"aiProofreadDone": "Đã tự động sửa {{count}} đoạn phụ đề",
+		"aiProofreadNoChanges": "Phụ đề có vẻ đã chính xác",
+		"aiProofreadFailed": "AI không thể hiệu đính phụ đề",
+		"translationOnly": "Chỉ hiện bản dịch",
+		"showTranslation": "Hiện bản dịch"
 	},
 	"tilt3d": {
 		"title": "3D Tilt",

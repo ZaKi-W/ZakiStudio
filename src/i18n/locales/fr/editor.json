@@ -308,6 +308,32 @@
 			"subtitle": "Changer ou créer des sessions",
 			"empty": "Aucune conversation pour l'instant.",
 			"msgsCount": "{{count}} messages · {{date}}"
+		},
+		"toolCardCount": "{{count}} modifications appliquées à la timeline",
+		"toolCardRunning": "Application des modifications…",
+		"editsModeAuto": "Montage automatique",
+		"editsModeAsk": "Demander avant",
+		"editsModeAutoHint": "L’IA peut modifier la timeline directement. Chaque étape est réversible.",
+		"editsModeAskHint": "L’IA proposera des modifications et demandera votre accord avant de les appliquer.",
+		"editsToggleFailed": "Impossible de modifier l’autorisation de montage",
+		"quickActions": {
+			"packageVideoLabel": "Habiller toute la vidéo",
+			"packageVideoDesc": "Animez titres, mots clés et chiffres clés à partir de la transcription et de la timeline.",
+			"packageVideoPrompt": "Lis le document et la transcription. Utilise addMotionGraphics pour créer un habillage animé de style Remotion sur toute la vidéo, avec un titre d’ouverture, des points clés, des bandeaux et des repères visuels.",
+			"title": "Que souhaitez-vous modifier ?",
+			"subtitle": "Choisissez une action ou décrivez le montage souhaité.",
+			"trimSilencesLabel": "Supprimer les silences et les pauses",
+			"trimSilencesDesc": "Raccourcissez les pauses sans scinder les clips.",
+			"trimSilencesPrompt": "Examine la transcription et coupe les silences gênants et les longues pauses.",
+			"smartZoomLabel": "Zoom intelligent sur le curseur",
+			"smartZoomDesc": "Suivez le curseur et zoomez en douceur sur les interactions clés.",
+			"smartZoomPrompt": "Analyse les mouvements du curseur et ajoute des zooms progressifs sur les interactions clés.",
+			"speedUpLabel": "Accélérer les passages lents",
+			"speedUpDesc": "Accélérez les temps d’attente et les saisies répétitives.",
+			"speedUpPrompt": "Parcours la timeline et accélère les passages lents ou répétitifs pour améliorer le rythme.",
+			"analyzeTimelineLabel": "Résumer et suggérer des modifications",
+			"analyzeTimelineDesc": "Obtenez un plan de montage à partir des clips et de la transcription.",
+			"analyzeTimelinePrompt": "Lis le document et la transcription, résume l’enregistrement et propose des modifications précises."
 		}
 	},
 	"newProjectDialog": {
@@ -413,7 +439,19 @@
 		"disconnect": "Déconnecter",
 		"cancel": "Annuler",
 		"save": "Enregistrer",
-		"saveAndUse": "Enregistrer et utiliser"
+		"saveAndUse": "Enregistrer et utiliser",
+		"pillLocalCli": "CLI locale",
+		"localCliDefaultModel": "Par défaut (Codex CLI)",
+		"localCliStatusLabel": "CLI Codex locale",
+		"localCliRescan": "Relancer la recherche",
+		"executablePathLabel": "Chemin de l’exécutable Codex (facultatif)",
+		"executablePathHint": "Laissez vide pour rechercher dans PATH, Homebrew, nvm ou fnm.",
+		"sectionLocalCli": "IA locale (sans clé API)",
+		"sectionCloudApi": "Clés API des services cloud",
+		"proofreadModelLabel": "Modèle de correction et de traduction des sous-titres (facultatif)",
+		"proofreadModelHint": "Choisissez un modèle rapide et léger comme luna, Hydrogen ou sonnet. Laissez vide pour utiliser le modèle principal. L’effort de raisonnement reste faible.",
+		"proofreadModelFollowPrimary": "Utiliser le modèle principal",
+		"proofreadModelPlaceholder": "Laisser vide pour utiliser le modèle principal"
 	},
 	"cpuCompositor": {
 		"notice": "Aucun GPU compatible — rendu sur CPU, la lecture est donc plus lente.",

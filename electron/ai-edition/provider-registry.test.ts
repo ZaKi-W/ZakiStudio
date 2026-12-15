@@ -17,8 +17,10 @@ const FIRST_PARTY_ONLY_HOSTS = [
 ];
 
 describe("PROVIDER_DEFINITIONS", () => {
-	it("ships only API-key providers", () => {
-		const others = PROVIDER_DEFINITIONS.filter((def) => def.authKind !== "api-key");
+	it("ships only API-key or sanctioned local-cli providers", () => {
+		const others = PROVIDER_DEFINITIONS.filter(
+			(def) => def.authKind !== "api-key" && def.authKind !== "local-cli",
+		);
 		expect(others.map((d) => d.id)).toEqual([]);
 	});
 

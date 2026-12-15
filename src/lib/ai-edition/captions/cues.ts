@@ -24,7 +24,11 @@ import {
 import type { CaptionSegment } from "@/lib/captioning/transcribe";
 import type { AxcutClip, AxcutDocument, AxcutTranscript } from "../schema";
 import { type CaptionSettings, captionBackgroundCss, captionBandRect } from "./settings";
-import { type CaptionTranslations, captionTranslationUnits } from "./translations";
+import {
+	type CaptionTranslations,
+	captionTranslationUnits,
+	isPhraseLevelCjkTranscript,
+} from "./translations";
 
 /** One on-screen caption line, in whichever time base the producer documented. */
 export interface CaptionCue {
@@ -32,6 +36,8 @@ export interface CaptionCue {
 	startMs: number;
 	endMs: number;
 	text: string;
+	/** Optional translated line rendered beneath `text` in bilingual mode. */
+	secondaryText?: string;
 }
 
 /** Captions draw above every user annotation so a blur or a sticker can't bury
@@ -86,6 +92,83 @@ function textAsPseudoWords(startSec: number, endSec: number, text: string): Capt
  * transcript stores one segment per word, so translating per segment would have
  * translated word by word.
  */
+function splitLongCjkSegment(seg: CaptionSegment, maxChars = 18): CaptionSegment[] {
+	const text = seg.text.trim();
+	if (!text || text.length <= maxChars + 4) return [{ ...seg, text }];
+
+	// Split at Chinese/English clause punctuation first so breaks stay natural.
+	const rawParts = text
+		.split(/(?<=[，。！？；、,.!?;])/)
+		.map((p) => p.trim())
+		.filter(Boolean);
+
+	const chunks: string[] = [];
+	let acc = "";
+	for (const part of rawParts) {
+		if (!acc) {
+			acc = part;
+			continue;
+		}
+		if (acc.length + part.length <= maxChars) {
+			acc += part;
+		} else {
+			chunks.push(acc);
+			acc = part;
+		}
+	}
+	if (acc) chunks.push(acc);
+
+	// Hard-wrap any remaining single chunk that had no punctuation at all.
+	const finalChunks: string[] = [];
+	for (const chunk of chunks) {
+		if (chunk.length <= maxChars + 4) {
+			finalChunks.push(chunk);
+			continue;
+		}
+		for (let i = 0; i < chunk.length; i += maxChars) {
+			finalChunks.push(chunk.slice(i, i + maxChars));
+		}
+	}
+
+	if (finalChunks.length <= 1) return [{ ...seg, text }];
+	const totalLen = finalChunks.reduce((sum, c) => sum + Math.max(1, c.length), 0);
+	const dur = Math.max(0.05, seg.endSec - seg.startSec);
+	let cursor = seg.startSec;
+	return finalChunks.map((chunk, idx) => {
+		const startSec = cursor;
+		const endSec =
+			idx === finalChunks.length - 1
+				? seg.endSec
+				: startSec + (dur * Math.max(1, chunk.length)) / totalLen;
+		cursor = endSec;
+		return { startSec, endSec, text: chunk };
+	});
+}
+
+function originalLinesForAsset(
+	transcript: AxcutTranscript,
+	settings: CaptionSettings,
+): CaptionSegment[] {
+	const polish = (lines: CaptionSegment[]) =>
+		finalizeCaptionSegmentsForPlayback(dedupeAdjacentCaptionRepeats(lines));
+
+	if (isPhraseLevelCjkTranscript(transcript)) {
+		const raw = transcript.segments
+			.filter((s) => s.text.trim().length > 0)
+			.sort((a, b) => a.startSec - b.startSec || a.endSec - b.endSec)
+			.flatMap((s) =>
+				splitLongCjkSegment({ startSec: s.startSec, endSec: s.endSec, text: s.text }),
+			);
+		return raw.length > 0 ? polish(raw) : [];
+	}
+
+	const stream = originalWordStream(transcript);
+	if (stream.length === 0) return [];
+	return polish(
+		groupTimedCaptionWordsIntoLines(stream, settings.minWordsPerLine, settings.maxWordsPerLine),
+	);
+}
+
 export function captionLinesForAsset(
 	transcript: AxcutTranscript,
 	settings: CaptionSettings,
@@ -101,11 +184,11 @@ export function captionLinesForAsset(
 	const polish = (lines: CaptionSegment[]) =>
 		finalizeCaptionSegmentsForPlayback(dedupeAdjacentCaptionRepeats(lines));
 
-	const stream =
-		settings.language === null
-			? originalWordStream(transcript)
-			: translatedWordStream(transcript, translations, settings.language);
+	if (settings.language === null) {
+		return originalLinesForAsset(transcript, settings);
+	}
 
+	const stream = translatedWordStream(transcript, translations, settings.language);
 	if (stream.length === 0) return [];
 	return polish(groupTimedCaptionWordsIntoLines(stream, minWords, maxWords));
 }
@@ -139,6 +222,81 @@ function translatedWordStream(
 	});
 }
 
+function translatedOnlyWordStream(
+	transcript: AxcutTranscript,
+	translations: CaptionTranslations,
+	language: string,
+): CaptionSegment[] {
+	const translated = translations[language]?.byAsset[transcript.assetId] ?? {};
+	return captionTranslationUnits(transcript).flatMap((unit) => {
+		const replacement = translated[unit.id];
+		if (typeof replacement === "string" && replacement.trim()) {
+			return textAsPseudoWords(unit.startSec, unit.endSec, replacement);
+		}
+		return [];
+	});
+}
+
+function matchSecondaryTextForSpan(
+	startSec: number,
+	endSec: number,
+	translatedLines: readonly CaptionSegment[],
+): string | undefined {
+	if (translatedLines.length === 0) return undefined;
+	const byMidpoint: string[] = [];
+	let bestOverlap = 0;
+	let bestText: string | undefined;
+
+	for (const line of translatedLines) {
+		const text = line.text.trim();
+		if (!text) continue;
+		const mid = (line.startSec + line.endSec) / 2;
+		if (mid >= startSec && mid <= endSec) {
+			byMidpoint.push(text);
+		}
+		const overlap = Math.min(endSec, line.endSec) - Math.max(startSec, line.startSec);
+		if (overlap > bestOverlap) {
+			bestOverlap = overlap;
+			bestText = text;
+		}
+	}
+
+	if (byMidpoint.length > 0) return byMidpoint.join(" ");
+	return bestOverlap > 0 ? bestText : undefined;
+}
+
+interface AssetCaptionLine extends CaptionSegment {
+	secondaryText?: string;
+}
+
+function bilingualLinesForAsset(
+	transcript: AxcutTranscript,
+	settings: CaptionSettings,
+	translations: CaptionTranslations,
+): AssetCaptionLine[] {
+	const minWords = settings.minWordsPerLine;
+	const maxWords = settings.maxWordsPerLine;
+	const polish = (lines: CaptionSegment[]) =>
+		finalizeCaptionSegmentsForPlayback(dedupeAdjacentCaptionRepeats(lines));
+
+	const origLines = originalLinesForAsset(transcript, settings);
+	if (origLines.length === 0) return [];
+
+	const language = settings.language;
+	if (!language) return origLines;
+
+	const transStream = translatedOnlyWordStream(transcript, translations, language);
+	const transLines =
+		transStream.length > 0
+			? polish(groupTimedCaptionWordsIntoLines(transStream, minWords, maxWords))
+			: [];
+
+	return origLines.map((line) => {
+		const secondaryText = matchSecondaryTextForSpan(line.startSec, line.endSec, transLines);
+		return secondaryText ? { ...line, secondaryText } : line;
+	});
+}
+
 /**
  * Map a source-time span onto the ruler through the clips that play it.
  *
@@ -169,6 +327,28 @@ export function sourceSpanToTimelineSpans(
 }
 
 /**
+ * Strips trailing neutral punctuation (periods, commas, semicolons, colons)
+ * from an on-screen caption line while preserving expressive endings (`?`, `!`,
+ * `...`, `…`) and all mid-line punctuation.
+ */
+export function stripTrailingNeutralPunctuation(text: string): string {
+	let out = text.trim();
+	while (out.length > 0) {
+		if (out.endsWith("...") || out.endsWith("…")) break;
+		if (/[，。、；：,;:]$/.test(out)) {
+			out = out.slice(0, -1).trimEnd();
+			continue;
+		}
+		if (out.endsWith(".") && !out.endsWith("..")) {
+			out = out.slice(0, -1).trimEnd();
+			continue;
+		}
+		break;
+	}
+	return out;
+}
+
+/**
  * Every caption cue for the document, in VIRTUAL (timeline) ms.
  *
  * Returns [] when the layer is off — the caller doesn't need to check twice, and
@@ -186,24 +366,40 @@ export function deriveCaptionCues(
 	const transcripts = new Map(document.transcripts.map((t) => [t.assetId, t]));
 	// A transcript is only projected once per asset even when several clips draw
 	// from it (line grouping is the expensive part, clipping is cheap).
-	const linesByAsset = new Map<string, CaptionSegment[]>();
+	const linesByAsset = new Map<string, AssetCaptionLine[]>();
 	const cues: CaptionCue[] = [];
 	let n = 0;
 
+	const isBilingual = settings.language !== null && !settings.translationOnly;
 	for (const assetId of new Set(clips.map((c) => c.assetId))) {
 		const transcript = transcripts.get(assetId);
 		if (!transcript) continue;
-		linesByAsset.set(assetId, captionLinesForAsset(transcript, settings, translations));
+		linesByAsset.set(
+			assetId,
+			isBilingual
+				? bilingualLinesForAsset(transcript, settings, translations)
+				: captionLinesForAsset(transcript, settings, translations),
+		);
 	}
 
 	for (const [assetId, lines] of linesByAsset) {
 		for (const line of lines) {
-			const text = line.text.trim();
+			const text = stripTrailingNeutralPunctuation(line.text);
 			if (!text) continue;
+			const rawSecondary = line.secondaryText
+				? stripTrailingNeutralPunctuation(line.secondaryText)
+				: "";
+			const secondaryText = rawSecondary || undefined;
 			for (const span of sourceSpanToTimelineSpans(assetId, line.startSec, line.endSec, clips)) {
 				const startMs = Math.round(span.startSec * 1000);
 				const endMs = Math.max(Math.round(span.endSec * 1000), startMs + 1);
-				cues.push({ id: `caption-${n++}`, startMs, endMs, text });
+				cues.push({
+					id: `caption-${n++}`,
+					startMs,
+					endMs,
+					text,
+					...(secondaryText ? { secondaryText } : {}),
+				});
 			}
 		}
 	}
@@ -249,7 +445,7 @@ export function captionCuesToTextRegions(
 		startMs: cue.startMs,
 		endMs: cue.endMs,
 		type: "text" as const,
-		content: cue.text,
+		content: cue.secondaryText ? `${cue.text}\n${cue.secondaryText}` : cue.text,
 		position: { x: rect.x, y: rect.y },
 		size: { width: rect.width, height: rect.height },
 		style: {

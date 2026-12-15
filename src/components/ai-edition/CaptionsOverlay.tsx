@@ -35,7 +35,8 @@ function findActiveCue(cues: readonly CaptionCue[], timeMs: number): CaptionCue 
 export function CaptionsOverlay({ clockRef, containerHeight }: CaptionsOverlayProps) {
 	const { settings, cues } = useCaptions();
 	const bandRef = useRef<HTMLDivElement | null>(null);
-	const textRef = useRef<HTMLSpanElement | null>(null);
+	const primaryRef = useRef<HTMLSpanElement | null>(null);
+	const secondaryRef = useRef<HTMLSpanElement | null>(null);
 
 	const band = useMemo(() => captionBandRect(settings), [settings]);
 	const bgCss = useMemo(() => captionBackgroundCss(settings), [settings]);
@@ -43,18 +44,21 @@ export function CaptionsOverlay({ clockRef, containerHeight }: CaptionsOverlayPr
 		() => Math.max(10, annotationFontSizePx(settings.fontSize, containerHeight)),
 		[settings.fontSize, containerHeight],
 	);
+	const secondaryFontPx = useMemo(() => Math.max(10, fontPx * 0.78), [fontPx]);
 
 	useEffect(() => {
 		const bandEl = bandRef.current;
-		const textEl = textRef.current;
-		if (!bandEl || !textEl) return;
+		const primaryEl = primaryRef.current;
+		const secondaryEl = secondaryRef.current;
+		if (!bandEl || !primaryEl || !secondaryEl) return;
 
-		let previousText = "";
-		let previousVisible = false;
+		let previousText: string | null = null;
+		let previousSecondary: string | null = null;
+		let previousVisible: boolean | null = null;
 
 		const paint = () => {
 			if (!settings.enabled || cues.length === 0) {
-				if (previousVisible) {
+				if (previousVisible !== false) {
 					previousVisible = false;
 					bandEl.style.visibility = "hidden";
 				}
@@ -63,11 +67,17 @@ export function CaptionsOverlay({ clockRef, containerHeight }: CaptionsOverlayPr
 			const timeMs = clockRef.current.virtualTimeSec * 1000;
 			const active = findActiveCue(cues, timeMs);
 			const nextText = active?.text ?? "";
+			const nextSecondary = active?.secondaryText ?? "";
 			const nextVisible = nextText.length > 0;
 
 			if (nextText !== previousText) {
 				previousText = nextText;
-				textEl.textContent = nextText;
+				primaryEl.textContent = nextText;
+			}
+			if (nextSecondary !== previousSecondary) {
+				previousSecondary = nextSecondary;
+				secondaryEl.textContent = nextSecondary;
+				secondaryEl.style.display = nextSecondary ? "block" : "none";
 			}
 			if (nextVisible !== previousVisible) {
 				previousVisible = nextVisible;
@@ -107,9 +117,15 @@ export function CaptionsOverlay({ clockRef, containerHeight }: CaptionsOverlayPr
 			}}
 		>
 			<span
-				ref={textRef}
 				style={{
-					display: "inline-block",
+					display: "inline-flex",
+					flexDirection: "column",
+					alignItems:
+						settings.textAlign === "left"
+							? "flex-start"
+							: settings.textAlign === "right"
+								? "flex-end"
+								: "center",
 					maxWidth: "100%",
 					padding: settings.backgroundEnabled ? "0.18em 0.45em" : "0",
 					borderRadius: settings.backgroundEnabled ? "0.22em" : "0",
@@ -124,7 +140,20 @@ export function CaptionsOverlay({ clockRef, containerHeight }: CaptionsOverlayPr
 					wordBreak: "break-word",
 					textShadow: settings.backgroundEnabled ? "none" : "0 2px 6px rgba(0, 0, 0, 0.75)",
 				}}
-			/>
+			>
+				<span ref={primaryRef} style={{ display: "block" }} />
+				<span
+					ref={secondaryRef}
+					style={{
+						display: "none",
+						marginTop: "0.18em",
+						fontSize: `${secondaryFontPx.toFixed(2)}px`,
+						fontWeight: "normal",
+						opacity: 0.92,
+						lineHeight: 1.22,
+					}}
+				/>
+			</span>
 		</div>
 	);
 }

@@ -55,7 +55,7 @@ const FALLBACK_MODEL_BASE = "https://hf-mirror.com";
 // long-standing public model-file repo that never moved when the engine's
 // GitHub org was renamed.
 const MODEL_REPO = "ggerganov/whisper.cpp";
-const MODEL_FILE = "ggml-small-q8_0.bin";
+const MODEL_FILE = "ggml-large-v3-turbo-q5_0.bin";
 // Pinned to a commit rather than `main` so `expectedSha256` is an invariant and
 // not a bet: `main` is a mutable branch pointer, and a re-upload under it would
 // now invalidate every cache in the field at once instead of merely breaking new
@@ -71,8 +71,8 @@ export const STT_MODELS: Record<SttModelId, SttModelDescriptor> = {
 			{
 				name: MODEL_FILE,
 				url: `${MODEL_BASE}/${MODEL_REPO}/resolve/${MODEL_REVISION}/${MODEL_FILE}`,
-				expectedSha256: "49C8FB02B65E6049D5FA6C04F81F53B867B5EC9540406812C643F177317F779F",
-				approximateBytes: 264_000_000,
+				expectedSha256: "394221709CD5AD1F40C46E6031CA61BCE88931E6E088C188294C6D5A55FFA7E2",
+				approximateBytes: 574_041_195,
 			},
 		],
 	},

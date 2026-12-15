@@ -308,6 +308,32 @@
 			"subtitle": "Oturum değiştir veya oluştur",
 			"empty": "Henüz konuşma yok.",
 			"msgsCount": "{{count}} mesaj · {{date}}"
+		},
+		"toolCardCount": "Zaman çizelgesinde {{count}} düzenleme uygulandı",
+		"toolCardRunning": "Düzenlemeler uygulanıyor…",
+		"editsModeAuto": "Otomatik düzenle",
+		"editsModeAsk": "Önce sor",
+		"editsModeAutoHint": "Yapay zekâ zaman çizelgesini doğrudan düzenleyebilir. Her adım geri alınabilir.",
+		"editsModeAskHint": "Yapay zekâ düzenleme önerir ve zaman çizelgesini değiştirmeden önce onay ister.",
+		"editsToggleFailed": "Düzenleme izni güncellenemedi",
+		"quickActions": {
+			"packageVideoLabel": "Tüm videoya hareketli grafikler ekle",
+			"packageVideoDesc": "Döküm ve zaman çizelgesine göre animasyonlu başlıklar, vurgulu anahtar kelimeler, KPI kartları ve özel görseller ekler.",
+			"packageVideoPrompt": "Geçerli belgeyi ve dökümü oku. addMotionGraphics kullanarak tüm video için Remotion tarzında hareketli grafikler tasarla ve ekle. Açılış başlığı, beliren önemli noktalar, alt bantlar ve görsel açıklamalar kullan.",
+			"title": "Neyi düzenlemek istersiniz?",
+			"subtitle": "Tek tıkla bir işlem seçin veya istediğiniz değişikliği kendi sözlerinizle anlatın.",
+			"trimSilencesLabel": "Sessizlikleri ve duraklamaları kaldır",
+			"trimSilencesDesc": "Sessiz bölümleri algılar ve özgün klipleri koruyarak duraklamaları kısaltır.",
+			"trimSilencesPrompt": "Dökümü incele, akışı bozan sessizlikleri ve uzun duraklamaları kes.",
+			"smartZoomLabel": "İmlece akıllı yakınlaştırma",
+			"smartZoomDesc": "İmleç verilerini inceleyip önemli etkileşimlere yumuşak geçişlerle yakınlaşır.",
+			"smartZoomPrompt": "İmleç verilerini incele ve önemli etkileşimlere akıllı yakınlaştırma bölgeleri ekle.",
+			"speedUpLabel": "Yavaş bölümleri hızlandır",
+			"speedUpDesc": "Akışı iyileştirmek için tekrarlayan bekleme veya yazma bölümlerini hızlandırır.",
+			"speedUpPrompt": "Zaman çizelgesini incele ve akışı iyileştirmek için yavaş veya tekrarlayan bölümleri hızlandır.",
+			"analyzeTimelineLabel": "Zaman çizelgesini özetle ve düzenleme öner",
+			"analyzeTimelineDesc": "Mevcut klipleri ve dökümü inceleyerek bir kurgu planı önerir.",
+			"analyzeTimelinePrompt": "Geçerli belgeyi ve dökümü oku, kaydı özetle ve somut düzenlemeler öner."
 		}
 	},
 	"newProjectDialog": {
@@ -413,7 +439,19 @@
 		"disconnect": "Bağlantıyı kes",
 		"cancel": "İptal",
 		"save": "Kaydet",
-		"saveAndUse": "Kaydet ve kullan"
+		"saveAndUse": "Kaydet ve kullan",
+		"pillLocalCli": "Yerel CLI",
+		"localCliDefaultModel": "Varsayılan (Codex CLI)",
+		"localCliStatusLabel": "Yerel Codex CLI",
+		"localCliRescan": "Yeniden tara",
+		"executablePathLabel": "Codex yürütülebilir dosya yolu (isteğe bağlı)",
+		"executablePathHint": "PATH, Homebrew, nvm veya fnm üzerinden otomatik algılama için boş bırakın.",
+		"sectionLocalCli": "Yerel yapay zekâ (API anahtarı gerekmez)",
+		"sectionCloudApi": "Bulut API anahtarları",
+		"proofreadModelLabel": "Altyazı düzeltme ve çeviri modeli (isteğe bağlı)",
+		"proofreadModelHint": "Altyazı düzeltme ve çevirisi için daha hızlı ve hafif bir model seçin (ör. luna, Hydrogen, sonnet). Ana modeli kullanmak için boş bırakın. Akıl yürütme düzeyi her zaman düşüktür.",
+		"proofreadModelFollowPrimary": "Ana modeli kullan",
+		"proofreadModelPlaceholder": "Ana modeli kullanmak için boş bırakın"
 	},
 	"cpuCompositor": {
 		"notice": "Uyumlu GPU yok — işleme CPU üzerinde yapılıyor, bu yüzden oynatma daha yavaş.",

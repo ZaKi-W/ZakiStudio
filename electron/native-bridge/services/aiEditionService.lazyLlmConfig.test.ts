@@ -1,6 +1,16 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { LlmConfigStore } from "../../ai-edition/llm-config-store";
 import { AiEditionService, type AiEditionServiceOptions } from "./aiEditionService";
+
+const probe = vi.hoisted(() => vi.fn(async () => ({ connected: false })));
+vi.mock("../../ai-edition/codex-app-server", () => ({ probeCodexStatus: probe }));
+
+it("probes the draft CLI path without saving or changing the active provider", async () => {
+	const { service } = serviceWithCountingFactory();
+	const snapshot = await service.llmGetSnapshot("/draft/codex");
+	expect(probe).toHaveBeenCalledWith("/draft/codex", { bypassCache: true });
+	expect(snapshot.config).toBeNull();
+});
 
 /**
  * `LlmConfigStore`'s constructor does two sync readFileSync plus a `safeStorage`

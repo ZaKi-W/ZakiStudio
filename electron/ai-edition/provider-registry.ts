@@ -10,10 +10,11 @@ export interface ProviderDefinition {
 	id: string;
 	label: string;
 	defaultModel: string;
-	/** Only API-key providers ship today — see the removal note in
-	 * PROVIDER_DEFINITIONS. Widen this again when the Copilot SDK / Codex
-	 * app-server providers land. */
-	authKind: "api-key";
+	/** API-key providers use an encrypted key in safeStorage; `local-cli`
+	 * providers (e.g. `codex-cli`) drive the user's locally authenticated CLI
+	 * via its official protocol (`codex app-server`) with no bundled OAuth
+	 * client ID. */
+	authKind: "api-key" | "local-cli";
 	supportsReasoningEffort: boolean;
 	/** True when this provider always requires the user to enter a base URL
 	 * (e.g. openai-compatible). False when the default is implicit. */
@@ -125,6 +126,16 @@ export const PROVIDER_DEFINITIONS: ProviderDefinition[] = [
 		setupHint: "Use MINIMAX_TOKEN_PLAN_API_KEY or paste a MiniMax token-plan API key.",
 	},
 	{
+		id: "codex-cli",
+		label: "Codex CLI (Local)",
+		defaultModel: "",
+		authKind: "local-cli",
+		supportsReasoningEffort: true,
+		envKeys: [],
+		setupHint:
+			"Connects to your local `codex` CLI (`codex app-server`) using your existing `codex login` ChatGPT subscription. No API key required.",
+	},
+	{
 		id: "openai-compatible",
 		label: "OpenAI Compatible",
 		defaultModel: "",
@@ -193,6 +204,9 @@ export function normalizeProviderId(provider?: string): string | undefined {
 	if (normalized === "claude") return "anthropic";
 	if (normalized === "anthropic-proxy") return "anthropic";
 	if (normalized === "gemini") return "google";
+	if (normalized === "codex" || normalized === "codex-app-server" || normalized === "local-codex") {
+		return "codex-cli";
+	}
 	const def = PROVIDER_DEFINITIONS.find((p) => p.id === normalized);
 	return def?.id;
 }

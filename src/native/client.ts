@@ -1,5 +1,6 @@
 import {
 	type AiEditionAssetResult,
+	type AiEditionCaptionProofreadResult,
 	type AiEditionCaptionTranslateResult,
 	type AiEditionChatBudget,
 	type AiEditionChatCompactResult,
@@ -228,10 +229,11 @@ export const nativeBridgeClient = {
 				action: "document.removeAsset",
 				payload: { projectId, assetId },
 			}),
-		llmGetSnapshot: () =>
+		llmGetSnapshot: (probe?: { probeCodexPath: string }) =>
 			requireNativeBridgeData<AiEditionLlmSnapshot>({
 				domain: "aiEdition",
 				action: "llm.getSnapshot",
+				payload: probe,
 			}),
 		llmSetConfig: (config: AiEditionLlmConfig) =>
 			requireNativeBridgeData<AiEditionDocumentResult>({
@@ -257,11 +259,11 @@ export const nativeBridgeClient = {
 				action: "llm.disconnect",
 				payload: { providerId },
 			}),
-		llmListProviderModels: (providerId: string) =>
+		llmListProviderModels: (providerId: string, executablePath?: string) =>
 			requireNativeBridgeData<AiEditionLlmProviderModelsResult>({
 				domain: "aiEdition",
 				action: "llm.listProviderModels",
-				payload: { providerId },
+				payload: { providerId, executablePath },
 			}),
 		chatRun: (
 			projectId: string,
@@ -351,6 +353,18 @@ export const nativeBridgeClient = {
 			requireNativeBridgeData<AiEditionCaptionTranslateResult>({
 				domain: "aiEdition",
 				action: "captions.translate",
+				payload: input,
+			}),
+		/** Proofread transcript segments through the configured AI provider.
+		 *  Returns a sparse segmentId -> corrected text map. */
+		proofreadCaptions: (input: {
+			segments: Array<{ id: string; text: string }>;
+			language?: string;
+			vocabulary?: string;
+		}) =>
+			requireNativeBridgeData<AiEditionCaptionProofreadResult>({
+				domain: "aiEdition",
+				action: "captions.proofread",
 				payload: input,
 			}),
 	},

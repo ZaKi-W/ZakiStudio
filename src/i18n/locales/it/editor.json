@@ -308,6 +308,32 @@
 			"subtitle": "Cambia o crea sessioni",
 			"empty": "Nessuna conversazione ancora.",
 			"msgsCount": "{{count}} messaggi · {{date}}"
+		},
+		"toolCardCount": "{{count}} modifiche applicate alla timeline",
+		"toolCardRunning": "Applicazione delle modifiche…",
+		"editsModeAuto": "Montaggio automatico",
+		"editsModeAsk": "Chiedi prima",
+		"editsModeAutoHint": "L’IA può modificare direttamente la timeline. Puoi annullare ogni passaggio.",
+		"editsModeAskHint": "L’IA proporrà le modifiche e chiederà conferma prima di applicarle.",
+		"editsToggleFailed": "Impossibile aggiornare il permesso di modifica",
+		"quickActions": {
+			"packageVideoLabel": "Aggiungi grafica animata a tutto il video",
+			"packageVideoDesc": "Usa trascrizione e timeline per animare titoli, parole chiave e dati importanti.",
+			"packageVideoPrompt": "Leggi il documento e la trascrizione. Usa addMotionGraphics per creare e applicare a tutto il video una grafica animata in stile Remotion con titolo iniziale, punti chiave, sottopancia e richiami visivi.",
+			"title": "Cosa vuoi modificare?",
+			"subtitle": "Scegli un’azione o descrivi le modifiche a parole tue.",
+			"trimSilencesLabel": "Rimuovi silenzi e pause",
+			"trimSilencesDesc": "Riduci le pause senza dividere le clip.",
+			"trimSilencesPrompt": "Controlla la trascrizione e taglia i silenzi imbarazzanti e le pause lunghe.",
+			"smartZoomLabel": "Zoom intelligente sul cursore",
+			"smartZoomDesc": "Segui il cursore e ingrandisci gradualmente le interazioni principali.",
+			"smartZoomPrompt": "Analizza i movimenti del cursore e aggiungi zoom fluidi sulle interazioni principali.",
+			"speedUpLabel": "Accelera i passaggi lenti",
+			"speedUpDesc": "Velocizza le attese e la digitazione ripetitiva.",
+			"speedUpPrompt": "Esamina la timeline e accelera le parti lente o ripetitive per migliorare il ritmo.",
+			"analyzeTimelineLabel": "Riassumi e suggerisci modifiche",
+			"analyzeTimelineDesc": "Ottieni un piano di montaggio dalle clip e dalla trascrizione.",
+			"analyzeTimelinePrompt": "Leggi il documento e la trascrizione, riassumi la registrazione e suggerisci modifiche concrete."
 		}
 	},
 	"newProjectDialog": {
@@ -413,7 +439,19 @@
 		"disconnect": "Disconnetti",
 		"cancel": "Annulla",
 		"save": "Salva",
-		"saveAndUse": "Salva e usa"
+		"saveAndUse": "Salva e usa",
+		"pillLocalCli": "CLI locale",
+		"localCliDefaultModel": "Predefinito (Codex CLI)",
+		"localCliStatusLabel": "CLI Codex locale",
+		"localCliRescan": "Cerca di nuovo",
+		"executablePathLabel": "Percorso dell’eseguibile Codex (facoltativo)",
+		"executablePathHint": "Lascia vuoto per cercare in PATH, Homebrew, nvm o fnm.",
+		"sectionLocalCli": "IA locale (senza chiave API)",
+		"sectionCloudApi": "Chiavi API dei servizi cloud",
+		"proofreadModelLabel": "Modello per correggere e tradurre i sottotitoli (facoltativo)",
+		"proofreadModelHint": "Scegli un modello veloce e leggero come luna, Hydrogen o sonnet. Lascia vuoto per usare il modello principale. Lo sforzo di ragionamento è sempre basso.",
+		"proofreadModelFollowPrimary": "Usa il modello principale",
+		"proofreadModelPlaceholder": "Lascia vuoto per usare il modello principale"
 	},
 	"cpuCompositor": {
 		"notice": "Nessuna GPU compatibile: il rendering avviene sulla CPU, quindi la riproduzione è più lenta.",

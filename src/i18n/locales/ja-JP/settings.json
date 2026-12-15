@@ -333,7 +333,20 @@
 		"width": "幅",
 		"lineLength": "行の長さ",
 		"minWords": "1 行の最小単語数",
-		"maxWords": "1 行の最大単語数"
+		"maxWords": "1 行の最大単語数",
+		"vocabularyTitle": "認識用語集（Whisper プロンプト）",
+		"vocabularyPlaceholder": "ZakiStudio, Codex, ChatGPT, Remotion…",
+		"vocabularyHint": "用語をコンマで区切って入力します。自動保存され、ローカルの Whisper large-v3-turbo が文字起こしの際に参照します。",
+		"phaseExtracting": "音声を抽出中…",
+		"phaseLoadingModel": "Whisper モデルを読み込み中…",
+		"phaseTranscribing": "字幕を文字起こし中…",
+		"aiProofread": "AI 校正",
+		"aiProofreading": "AI が字幕を校正中…",
+		"aiProofreadDone": "字幕を{{count}}件自動修正しました",
+		"aiProofreadNoChanges": "修正が必要な字幕はありません",
+		"aiProofreadFailed": "AI 校正に失敗しました",
+		"translationOnly": "翻訳のみ",
+		"showTranslation": "翻訳を表示"
 	},
 	"tilt3d": {
 		"title": "3D Tilt",

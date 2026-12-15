@@ -614,6 +614,12 @@ function createShimBridgeClient() {
 					segments: {},
 					error: "Caption translation needs the desktop app's AI provider.",
 				}),
+			proofreadCaptions: () =>
+				Promise.resolve({
+					success: false,
+					segments: {},
+					error: "Caption proofreading needs the desktop app's AI provider.",
+				}),
 		},
 		matte: {
 			// Browser mode has no native inference engine. The portrait pane shows

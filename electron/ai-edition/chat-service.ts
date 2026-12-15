@@ -395,25 +395,36 @@ export async function runChat(
 		error: (message: string) => emit.error(message),
 	};
 
-	const { invokeOpenScreenAgent } = await import("./deep-agent/service");
+	const result =
+		def.id === "codex-cli"
+			? await (await import("./codex-agent")).invokeCodexAgent({
+					document: workingDocument ?? emptyDocumentForTextOnly(projectId),
+					model: config.model,
+					executablePath: config.executablePath,
+					reasoningEffort: config.reasoningEffort,
+					history,
+					userMessage: message,
+					sink: agentSink,
+					editsAllowed,
+					cursor: env.cursor,
+				})
+			: await (await import("./deep-agent/service")).invokeOpenScreenAgent({
+					document: workingDocument ?? emptyDocumentForTextOnly(projectId),
+					model: {
+						provider: config.provider,
+						model: config.model,
+						apiKey: apiKey ?? undefined,
+						baseUrl: config.baseUrl,
+						reasoningEffort: config.reasoningEffort,
+					},
+					history,
+					userMessage: message,
+					sink: agentSink,
+					editsAllowed,
+					cursor: env.cursor,
+				});
 
-	const result = await invokeOpenScreenAgent({
-		document: workingDocument ?? emptyDocumentForTextOnly(projectId),
-		model: {
-			provider: config.provider,
-			model: config.model,
-			apiKey: apiKey ?? undefined,
-			baseUrl: config.baseUrl,
-			reasoningEffort: config.reasoningEffort,
-		},
-		history,
-		userMessage: message,
-		sink: agentSink,
-		editsAllowed,
-		cursor: env.cursor,
-	});
-
-	if (!result.text) {
+	if (!result.text || (def.id === "codex-cli" && result.reason)) {
 		// ponytail: surface the deep-agent's diagnostic so the user can see
 		// *why* the model produced no text (e.g. MiniMax streaming only
 		// thinking blocks, or a non-text content shape that our extractor
@@ -605,6 +616,7 @@ export async function compactSessionNow(
 	const ok = await tryCompactSession({
 		session,
 		plan,
+		executablePath: config.executablePath,
 		apiKey,
 		provider: config.provider,
 		model: config.model,
@@ -698,6 +710,7 @@ export async function compactSession(
 	const ok = await tryCompactSession({
 		session,
 		plan,
+		executablePath: config.executablePath,
 		apiKey,
 		provider: config.provider,
 		model: config.model,
@@ -742,6 +755,7 @@ function planCompaction(session: ChatSession): CompactionPlan | null {
 async function tryCompactSession(opts: {
 	session: ChatSession;
 	plan: CompactionPlan;
+	executablePath?: string;
 	apiKey: string;
 	provider: string;
 	model: string;
@@ -755,21 +769,32 @@ async function tryCompactSession(opts: {
 	const prompt = buildCompactionPrompt(oldMessages);
 	let summary = "";
 	try {
-		const { createOpenScreenChatModel, messageContentToText } = await import(
-			"./deep-agent/chat-model"
-		);
-		const chatModel = await createOpenScreenChatModel({
-			provider,
-			model,
-			apiKey,
-			baseUrl,
-			reasoningEffort,
-		});
-		const result = await chatModel.invoke([
-			new SystemMessage(COMPACTION_SYSTEM_PROMPT),
-			new HumanMessage(prompt),
-		]);
-		summary = messageContentToText(result.content);
+		if (provider === "codex-cli") {
+			const { runCodexTextCompletion } = await import("./codex-agent");
+			summary = await runCodexTextCompletion({
+				systemPrompt: COMPACTION_SYSTEM_PROMPT,
+				userPrompt: prompt,
+				model,
+				reasoningEffort,
+				binaryPath: opts.executablePath,
+			});
+		} else {
+			const { createOpenScreenChatModel, messageContentToText } = await import(
+				"./deep-agent/chat-model"
+			);
+			const chatModel = await createOpenScreenChatModel({
+				provider,
+				model,
+				apiKey,
+				baseUrl,
+				reasoningEffort,
+			});
+			const result = await chatModel.invoke([
+				new SystemMessage(COMPACTION_SYSTEM_PROMPT),
+				new HumanMessage(prompt),
+			]);
+			summary = messageContentToText(result.content);
+		}
 		if (!summary) {
 			return null;
 		}

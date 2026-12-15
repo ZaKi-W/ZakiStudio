@@ -308,6 +308,32 @@
 			"subtitle": "切換或新增工作階段",
 			"empty": "尚無對話。",
 			"msgsCount": "{{count}} 則訊息 · {{date}}"
+		},
+		"toolCardCount": "已套用 {{count}} 項時間軸修改",
+		"toolCardRunning": "正在執行剪輯操作…",
+		"editsModeAuto": "直接剪輯",
+		"editsModeAsk": "僅給建議",
+		"editsModeAutoHint": "AI 可直接修改時間軸（每輪對話均支援一鍵回溯）。",
+		"editsModeAskHint": "AI 僅提出修改方案，不會直接改動時間軸。",
+		"editsToggleFailed": "切換編輯權限失敗",
+		"quickActions": {
+			"packageVideoLabel": "一鍵全片動效包裝（類 Remotion）",
+			"packageVideoDesc": "讀取字幕與時間軸，自動鋪設開場標題卡、關鍵字彈出、數據卡與自訂動效，並全部落入軌道可編輯。",
+			"packageVideoPrompt": "請先讀取目前工程與字幕，為整個影片設計並加入一套完整的類 Remotion 動效包裝（包含開場標題卡、重點關鍵字彈出、數據/要點卡片與自訂動效），使用 addMotionGraphics 批次放到時間軸軌道上。",
+			"title": "想讓 AI 幫你怎麼剪？",
+			"subtitle": "點下方快捷指令一鍵開始，或直接在底部輸入你的想法。",
+			"trimSilencesLabel": "去除靜音與停頓",
+			"trimSilencesDesc": "自動識別空白與卡頓並批次裁剪，保留原有片段結構。",
+			"trimSilencesPrompt": "讀取目前字幕與靜音段，幫我批次裁掉明顯的靜音和長停頓。",
+			"smartZoomLabel": "結合滑鼠軌跡智慧縮放",
+			"smartZoomDesc": "讀取錄屏滑鼠軌跡，在關鍵操作處自動推進放大。",
+			"smartZoomPrompt": "讀取目前工程與滑鼠軌跡，在關鍵操作時間段自動加入智慧縮放（Zoom）。",
+			"speedUpLabel": "加速拖沓片段",
+			"speedUpDesc": "把冗長的等待或重複操作加速快轉，讓節奏更緊湊。",
+			"speedUpPrompt": "檢查目前時間軸與字幕，把節奏偏慢或等待時間長的片段適當加速。",
+			"analyzeTimelineLabel": "分析時間軸並給剪輯建議",
+			"analyzeTimelineDesc": "先讀取目前素材與逐字稿，總結內容並給出具體剪輯方案。",
+			"analyzeTimelinePrompt": "讀取目前工程與字幕，簡要總結影片內容，並給我幾條具體的剪輯優化建議。"
 		}
 	},
 	"newProjectDialog": {
@@ -413,7 +439,19 @@
 		"disconnect": "中斷連線",
 		"cancel": "取消",
 		"save": "儲存",
-		"saveAndUse": "儲存並使用"
+		"saveAndUse": "儲存並使用",
+		"pillLocalCli": "本機 CLI",
+		"localCliDefaultModel": "預設（跟隨 Codex CLI）",
+		"localCliStatusLabel": "本機 Codex CLI 狀態",
+		"localCliRescan": "重新掃描",
+		"executablePathLabel": "Codex 執行檔路徑（可選）",
+		"executablePathHint": "留空將自動從 PATH、Homebrew、nvm 或 fnm 偵測。",
+		"sectionLocalCli": "本機 AI（訂閱額度 / 免 Key）",
+		"sectionCloudApi": "雲端 API Key",
+		"proofreadModelLabel": "字幕糾錯 / 翻譯模型（選填）",
+		"proofreadModelHint": "用於「AI 自動糾錯」與「字幕翻譯」的輕量快速模型（如 luna / Hydrogen / sonnet），留空則跟隨主模型；自動使用低推理模式以提速。",
+		"proofreadModelFollowPrimary": "跟隨主模型",
+		"proofreadModelPlaceholder": "留空則跟隨主模型（如 gpt-5.6-luna）"
 	},
 	"cpuCompositor": {
 		"notice": "沒有相容的 GPU，正在使用 CPU 算繪，因此播放較慢。",

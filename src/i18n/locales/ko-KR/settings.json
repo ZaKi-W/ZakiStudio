@@ -333,7 +333,20 @@
 		"width": "너비",
 		"lineLength": "줄 길이",
 		"minWords": "줄당 최소 단어 수",
-		"maxWords": "줄당 최대 단어 수"
+		"maxWords": "줄당 최대 단어 수",
+		"vocabularyTitle": "인식 용어 목록(Whisper 프롬프트)",
+		"vocabularyPlaceholder": "ZakiStudio, Codex, ChatGPT, Remotion…",
+		"vocabularyHint": "용어를 쉼표로 구분해 입력하세요. 자동으로 저장되며 로컬 Whisper large-v3-turbo가 음성 인식 시 참고합니다.",
+		"phaseExtracting": "오디오 추출 중…",
+		"phaseLoadingModel": "Whisper 모델 불러오는 중…",
+		"phaseTranscribing": "음성을 자막으로 변환하는 중…",
+		"aiProofread": "AI 교정",
+		"aiProofreading": "AI가 자막을 교정하는 중…",
+		"aiProofreadDone": "자막 {{count}}개를 자동으로 수정했습니다",
+		"aiProofreadNoChanges": "수정할 자막이 없습니다",
+		"aiProofreadFailed": "AI 교정에 실패했습니다",
+		"translationOnly": "번역만 표시",
+		"showTranslation": "번역 표시"
 	},
 	"tilt3d": {
 		"title": "3D Tilt",

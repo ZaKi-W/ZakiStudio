@@ -334,7 +334,20 @@
 		"width": "寬度",
 		"lineLength": "行長",
 		"minWords": "每行最少字數",
-		"maxWords": "每行最多字數"
+		"maxWords": "每行最多字數",
+		"vocabularyTitle": "常用詞表 / Prompt（專有名詞）",
+		"vocabularyPlaceholder": "ZakiStudio, Codex, ChatGPT, Remotion...",
+		"vocabularyHint": "用逗號分隔常用中英文詞彙，轉寫時自動注入本機 Whisper large-v3-turbo（修改後自動儲存）。",
+		"phaseExtracting": "正在擷取音訊…",
+		"phaseLoadingModel": "正在載入 Whisper 模型…",
+		"phaseTranscribing": "正在辨識字幕…",
+		"aiProofread": "AI 自動糾錯",
+		"aiProofreading": "AI 正在校準字幕…",
+		"aiProofreadDone": "已自動校準 {{count}} 處字幕",
+		"aiProofreadNoChanges": "字幕已很準確，無需修改",
+		"aiProofreadFailed": "AI 字幕糾錯失敗",
+		"translationOnly": "僅顯示外文",
+		"showTranslation": "顯示翻譯"
 	},
 	"tilt3d": {
 		"title": "3D 傾斜",

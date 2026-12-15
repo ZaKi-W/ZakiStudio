@@ -867,82 +867,93 @@ export function buildSceneDescription(
 					},
 				};
 			}),
-			...projectedAnnotations.map((region): SceneAnnotation => {
-				const style = region.style;
-				const base = {
-					id: region.id,
-					startSec: region.startMs / 1000,
-					endSec: region.endMs / 1000,
-					clipIndex: region.clipIndex,
-					kind: region.type,
-					// Authored as percentages of the screen rect; the native side wants fractions.
-					x: region.position.x / 100,
-					y: region.position.y / 100,
-					w: region.size.width / 100,
-					h: region.size.height / 100,
-					zIndex: region.zIndex,
-				} as const;
-				if (region.type === "text") {
+			// TODO(motion-graphics-export): The native Rust compositor currently only
+			// renders text/image/figure/blur annotations, so HTML/CSS/SVG
+			// `motion-graphic` overlays are skipped during MP4 export. Implement
+			// offscreen frame/video baking (e.g. Electron offscreen BrowserWindow ->
+			// transparent PNG sequence / ProRes 4444 / WebM alpha overlay composited
+			// via FFmpeg or image annotations) so exported videos match live preview.
+			...projectedAnnotations
+				.filter(
+					(region): region is typeof region & { type: "text" | "image" | "figure" | "blur" } =>
+						region.type !== "motion-graphic",
+				)
+				.map((region): SceneAnnotation => {
+					const style = region.style;
+					const base = {
+						id: region.id,
+						startSec: region.startMs / 1000,
+						endSec: region.endMs / 1000,
+						clipIndex: region.clipIndex,
+						kind: region.type,
+						// Authored as percentages of the screen rect; the native side wants fractions.
+						x: region.position.x / 100,
+						y: region.position.y / 100,
+						w: region.size.width / 100,
+						h: region.size.height / 100,
+						zIndex: region.zIndex,
+					} as const;
+					if (region.type === "text") {
+						return {
+							...base,
+							text: {
+								// `content` first, and with `||` rather than `??`. The inspector's textarea
+								// writes to `content`; `textContent` is the parallel slot, which
+								// `addAnnotation` initialises to "". Since "" is neither null nor undefined,
+								// `textContent ?? content` returned that empty string for every annotation
+								// created since — so the compositor was handed nothing to draw and text
+								// vanished from the preview the moment the DOM overlay stopped painting it.
+								content: region.content || region.textContent || "",
+								color: style.color,
+								backgroundColor: style.backgroundColor,
+								fontSizeRel: annotationFontSizeFraction(style.fontSize),
+								fontFamily: style.fontFamily,
+								fontWeight: style.fontWeight,
+								fontStyle: style.fontStyle,
+								textDecoration: style.textDecoration,
+								textAlign: style.textAlign,
+								animation: style.textAnimation ?? null,
+							},
+						};
+					}
+					if (region.type === "image") {
+						// `content` first: that is the field the live overlay reads (it checks
+						// `content.startsWith("data:image")`), `imageContent` being the parallel slot
+						// older documents used. Reading them the other way round would render an image
+						// the preview isn't showing.
+						return { ...base, imagePath: region.content || region.imageContent || "" };
+					}
+					if (region.type === "figure") {
+						const figure = region.figureData;
+						return {
+							...base,
+							figure: {
+								direction: figure?.arrowDirection ?? "right",
+								color: figure?.color ?? "#7366FF",
+								strokeWidth: figure?.strokeWidth ?? 4,
+							},
+						};
+					}
+					const blur = region.blurData;
 					return {
 						...base,
-						text: {
-							// `content` first, and with `||` rather than `??`. The inspector's textarea
-							// writes to `content`; `textContent` is the parallel slot, which
-							// `addAnnotation` initialises to "". Since "" is neither null nor undefined,
-							// `textContent ?? content` returned that empty string for every annotation
-							// created since — so the compositor was handed nothing to draw and text
-							// vanished from the preview the moment the DOM overlay stopped painting it.
-							content: region.content || region.textContent || "",
-							color: style.color,
-							backgroundColor: style.backgroundColor,
-							fontSizeRel: annotationFontSizeFraction(style.fontSize),
-							fontFamily: style.fontFamily,
-							fontWeight: style.fontWeight,
-							fontStyle: style.fontStyle,
-							textDecoration: style.textDecoration,
-							textAlign: style.textAlign,
-							animation: style.textAnimation ?? null,
+						blur: {
+							style: blur?.type ?? "mosaic",
+							shape: blur?.shape ?? "rectangle",
+							color: blur?.color ?? "white",
+							intensity: blur?.intensity ?? 12,
+							blockSize: blur?.blockSize ?? 12,
+							...(blur?.freehandPoints
+								? {
+										freehandPoints: blur.freehandPoints.map((p) => ({
+											x: p.x / 100,
+											y: p.y / 100,
+										})),
+									}
+								: {}),
 						},
 					};
-				}
-				if (region.type === "image") {
-					// `content` first: that is the field the live overlay reads (it checks
-					// `content.startsWith("data:image")`), `imageContent` being the parallel slot
-					// older documents used. Reading them the other way round would render an image
-					// the preview isn't showing.
-					return { ...base, imagePath: region.content || region.imageContent || "" };
-				}
-				if (region.type === "figure") {
-					const figure = region.figureData;
-					return {
-						...base,
-						figure: {
-							direction: figure?.arrowDirection ?? "right",
-							color: figure?.color ?? "#7366FF",
-							strokeWidth: figure?.strokeWidth ?? 4,
-						},
-					};
-				}
-				const blur = region.blurData;
-				return {
-					...base,
-					blur: {
-						style: blur?.type ?? "mosaic",
-						shape: blur?.shape ?? "rectangle",
-						color: blur?.color ?? "white",
-						intensity: blur?.intensity ?? 12,
-						blockSize: blur?.blockSize ?? 12,
-						...(blur?.freehandPoints
-							? {
-									freehandPoints: blur.freehandPoints.map((p) => ({
-										x: p.x / 100,
-										y: p.y / 100,
-									})),
-								}
-							: {}),
-					},
-				};
-			}),
+				}),
 		]
 			// Ascending zIndex so the compositor paints in order without sorting per frame.
 			.sort((a, b) => a.zIndex - b.zIndex),

@@ -1,6 +1,7 @@
 import { documentSchema } from "../../../src/lib/ai-edition/schema";
 import type {
 	AiEditionAssetResult,
+	AiEditionCaptionProofreadResult,
 	AiEditionCaptionTranslateResult,
 	AiEditionChatBudget,
 	AiEditionChatCompactResult,
@@ -157,12 +158,29 @@ export class AiEditionService {
 		return { assetId, document };
 	}
 
-	async llmGetSnapshot(): Promise<AiEditionLlmSnapshot> {
+	async llmGetSnapshot(probeCodexPath?: string): Promise<AiEditionLlmSnapshot> {
 		const llmConfig = await this.getLlmConfig();
 		const config = llmConfig.getConfig();
 		const credentialSummary: AiEditionLlmSnapshot["credentialSummary"] = [];
 		const connectedProviders: string[] = [];
 		for (const def of PROVIDER_DEFINITIONS) {
+			if (def.authKind === "local-cli" && def.id === "codex-cli") {
+				const { probeCodexStatus } = await import("../../ai-edition/codex-app-server");
+				const customPath = config?.provider === "codex-cli" ? config.executablePath : undefined;
+				const status = await probeCodexStatus(probeCodexPath ?? customPath, {
+					bypassCache: probeCodexPath !== undefined,
+				});
+				if (status.connected) connectedProviders.push(def.id);
+				credentialSummary.push({
+					providerId: def.id,
+					connected: status.connected,
+					authKind: def.authKind,
+					credentialKind: status.connected ? "codex" : null,
+					detail: status.detail,
+					executablePath: status.executablePath,
+				});
+				continue;
+			}
 			const resolved = llmConfig.getCredential(def.id, def.envKeys);
 			const connected = Boolean(resolved);
 			if (connected) connectedProviders.push(def.id);
@@ -188,6 +206,10 @@ export class AiEditionService {
 	async llmSetConfig(config: AiEditionLlmConfig): Promise<AiEditionDocumentResult> {
 		try {
 			await (await this.getLlmConfig()).setConfig(config);
+			if (config.provider === "codex-cli") {
+				const { clearCodexStatusCache } = await import("../../ai-edition/codex-app-server");
+				clearCodexStatusCache();
+			}
 			return { success: true };
 		} catch (error) {
 			return { success: false, error: error instanceof Error ? error.message : String(error) };
@@ -226,7 +248,10 @@ export class AiEditionService {
 		return { success: true, snapshot: await this.llmGetSnapshot() };
 	}
 
-	async llmListProviderModels(providerId: string): Promise<{ models: string[]; error?: string }> {
+	async llmListProviderModels(
+		providerId: string,
+		executablePath?: string,
+	): Promise<{ models: string[]; error?: string }> {
 		try {
 			const {
 				listAnthropicModels,
@@ -239,9 +264,14 @@ export class AiEditionService {
 			const llmConfig = await this.getLlmConfig();
 			const def = PROVIDER_DEFINITIONS.find((d) => d.id === providerId);
 			if (!def) return { models: [], error: `Unknown provider ${providerId}` };
+			const config = llmConfig.getConfig();
+			if (providerId === "codex-cli") {
+				const { listCodexModels } = await import("../../ai-edition/codex-app-server");
+				const customPath = config?.provider === "codex-cli" ? config.executablePath : undefined;
+				return { models: await listCodexModels(executablePath ?? customPath) };
+			}
 			const cred = llmConfig.getCredential(providerId, def.envKeys);
 			if (!cred) return { models: [], error: "Not connected" };
-			const config = llmConfig.getConfig();
 			const baseUrl = (config?.provider === providerId ? config.baseUrl : undefined) ?? def.baseUrl;
 
 			if (providerId === "anthropic") {
@@ -376,17 +406,58 @@ export class AiEditionService {
 		}
 		const def = PROVIDER_DEFINITIONS.find((d) => d.id === config.provider);
 		const credential = def ? llmConfig.getCredential(def.id, def.envKeys) : null;
+		const translateModel = config.proofreadModel?.trim() || config.model;
 		const { translateCaptionSegments } = await import("../../ai-edition/caption-translate");
 		const result = await translateCaptionSegments({
 			segments: input.segments,
 			targetLanguage: input.targetLanguage,
 			sourceLanguage: input.sourceLanguage,
 			provider: config.provider,
-			model: config.model,
+			model: translateModel,
 			apiKey: credential?.value ?? "",
 			baseUrl: config.baseUrl,
-			reasoningEffort: config.reasoningEffort,
+			executablePath: config.executablePath,
+			reasoningEffort: def?.supportsReasoningEffort ? "low" : undefined,
 		});
-		return { ...result, model: config.model };
+		return { ...result, model: translateModel };
+	}
+
+	/**
+	 * Proofread transcript segments for ASR errors using whichever provider/model
+	 * is currently configured (including local Codex CLI). Returns a sparse
+	 * `segmentId -> corrected text` map for segments that changed.
+	 */
+	async captionsProofread(input: {
+		segments: CaptionTranslateSegment[];
+		language?: string;
+		vocabulary?: string;
+	}): Promise<AiEditionCaptionProofreadResult> {
+		const llmConfig = await this.getLlmConfig();
+		const config = llmConfig.getConfig();
+		if (!config) {
+			return {
+				success: false,
+				segments: {},
+				error: "No AI provider is configured. Connect one in the agent settings first.",
+			};
+		}
+		const def = PROVIDER_DEFINITIONS.find((d) => d.id === config.provider);
+		const credential = def ? llmConfig.getCredential(def.id, def.envKeys) : null;
+		const proofreadModel = config.proofreadModel?.trim() || config.model;
+		const { proofreadCaptionSegments } = await import("../../ai-edition/caption-proofread");
+		const result = await proofreadCaptionSegments({
+			segments: input.segments,
+			language: input.language,
+			vocabulary: input.vocabulary,
+			provider: config.provider,
+			model: proofreadModel,
+			apiKey: credential?.value ?? "",
+			baseUrl: config.baseUrl,
+			executablePath: config.executablePath,
+			// Proofreading is a lightweight pattern-matching pass — always use low
+			// reasoning effort when supported so it stays fast and doesn't overthink.
+			reasoningEffort: def?.supportsReasoningEffort ? "low" : undefined,
+		});
+		return { ...result, model: proofreadModel };
 	}
 }

@@ -478,6 +478,85 @@ export const setAnnotationArgs = z.object({
 	text: z.string().optional(),
 });
 
+export const motionGraphicPropArg = z.object({
+	key: z.string().min(1),
+	label: z.string().min(1),
+	kind: z.enum(["text", "number", "color", "boolean"]).default("text"),
+	value: z.union([z.string(), z.number(), z.boolean()]),
+	min: z.number().optional(),
+	max: z.number().optional(),
+	step: z.number().optional(),
+});
+
+function motionGraphicRect(rect: { x: number; y: number; width: number; height: number }) {
+	const width = Math.min(100, Math.max(6, rect.width));
+	const height = Math.min(100, Math.max(6, rect.height));
+	const margin = width >= 92 || height >= 92 ? 0 : 3;
+	const clamp = (value: number, size: number) =>
+		Math.max(margin, Math.min(100 - margin - size, value));
+	return {
+		position: { x: clamp(rect.x, width), y: clamp(rect.y, height) },
+		size: { width, height },
+	};
+}
+
+export const addMotionGraphicArgs = z.object({
+	startSec: secondsSchema,
+	endSec: secondsSchema,
+	title: z.string().min(1),
+	html: z.string().min(1),
+	css: z.string().default(""),
+	x: z.number().min(0).max(100).default(8),
+	y: z.number().min(0).max(100).default(10),
+	width: z.number().min(6).max(100).default(42),
+	height: z.number().min(6).max(100).default(24),
+	props: z.array(motionGraphicPropArg).optional(),
+});
+
+export const addMotionGraphicsArgs = z.object({
+	graphics: z.array(addMotionGraphicArgs).min(1).max(30),
+});
+
+export const setMotionGraphicArgs = z.object({
+	annotationId: z.string().min(1),
+	startSec: secondsSchema.optional(),
+	endSec: secondsSchema.optional(),
+	title: z.string().min(1).optional(),
+	html: z.string().optional(),
+	css: z.string().optional(),
+	x: z.number().min(0).max(100).optional(),
+	y: z.number().min(0).max(100).optional(),
+	width: z.number().min(6).max(100).optional(),
+	height: z.number().min(6).max(100).optional(),
+	props: z.array(motionGraphicPropArg).optional(),
+});
+
+export const inspectVideoFramesArgs = z.object({
+	assetId: z.string().min(1).optional(),
+	timestampsSec: z.array(secondsSchema).max(8).optional(),
+	maxFrames: z.number().int().min(1).max(8).default(6),
+	includeAudio: z.boolean().default(true),
+});
+
+export const addTilt3DArgs = z.object({
+	startSec: secondsSchema,
+	endSec: secondsSchema,
+	rotationX: z.number().min(-35).max(35).default(8),
+	rotationY: z.number().min(-35).max(35).default(-12),
+	rotationZ: z.number().min(-20).max(20).default(0),
+	scale: z.number().min(1).max(2.2).optional(),
+	translateX: z.number().min(-40).max(40).optional(),
+	translateY: z.number().min(-40).max(40).optional(),
+});
+
+export const setVideoStyleArgs = z.object({
+	wallpaper: z.string().min(1).optional(),
+	padding: z.number().min(0).max(100).optional(),
+	borderRadius: z.number().min(0).max(48).optional(),
+	shadowIntensity: z.number().min(0).max(1).optional(),
+	motionBlurAmount: z.number().min(0).max(1).optional(),
+});
+
 export const addCameraFullscreenArgs = z.object({
 	startSec: secondsSchema,
 	endSec: secondsSchema,
@@ -530,6 +609,11 @@ export const MUTATING_TOOL_NAMES: ReadonlySet<string> = new Set([
 	"setSpeed",
 	"addAnnotation",
 	"setAnnotation",
+	"addMotionGraphic",
+	"addMotionGraphics",
+	"setMotionGraphic",
+	"addTilt3D",
+	"setVideoStyle",
 	"addCameraFullscreen",
 	"setCameraFullscreen",
 	"removeTrim",
@@ -581,6 +665,18 @@ export function documentSnapshotForModel(
 	const cameraFullscreenRegions =
 		(legacy?.cameraFullscreenRegions as
 			| Array<{ id: string; startMs: number; endMs: number }>
+			| undefined) ?? [];
+	const tilt3DRegions =
+		(legacy?.tilt3DRegions as
+			| Array<{
+					id: string;
+					startMs: number;
+					endMs: number;
+					rotationX: number;
+					rotationY: number;
+					rotationZ: number;
+					scale?: number;
+			  }>
 			| undefined) ?? [];
 	// The global Auto-Focus toggle OVERRIDES each region's own focusMode at
 	// render (sceneDescription.ts:703) and the inspector disables the per-region
@@ -673,8 +769,31 @@ export function documentSnapshotForModel(
 			startSec: roundSec(a.startMs),
 			endSec: roundSec(a.endMs),
 			type: a.type,
-			text: a.textContent ?? a.content ?? "",
+			text: a.motionGraphicData?.title ?? a.textContent ?? a.content ?? "",
+			...(a.motionGraphicData
+				? {
+						props: a.motionGraphicData.props,
+					}
+				: {}),
 		})),
+		tilt3DRegions: coalesceForAgent(tilt3DRegions).map((t) => ({
+			id: t.id,
+			startSec: roundSec(t.startMs),
+			endSec: roundSec(t.endMs),
+			rotationX: t.rotationX,
+			rotationY: t.rotationY,
+			rotationZ: t.rotationZ,
+			...(t.scale !== undefined ? { scale: t.scale } : {}),
+		})),
+		videoStyle: {
+			wallpaper: typeof legacy?.wallpaper === "string" ? legacy.wallpaper : undefined,
+			padding: typeof legacy?.padding === "number" ? legacy.padding : undefined,
+			borderRadius: typeof legacy?.borderRadius === "number" ? legacy.borderRadius : undefined,
+			shadowIntensity:
+				typeof legacy?.shadowIntensity === "number" ? legacy.shadowIntensity : undefined,
+			motionBlurAmount:
+				typeof legacy?.motionBlurAmount === "number" ? legacy.motionBlurAmount : undefined,
+		},
 		cameraFullscreenRegions: coalesceForAgent(cameraFullscreenRegions).map((c) => ({
 			id: c.id,
 			startSec: roundSec(c.startMs),
@@ -1531,6 +1650,279 @@ export function executeAgentTool(
 				summary:
 					`updated annotation ${formatSec(landing.startSec)} – ${formatSec(landing.endSec)}` +
 					landingSuffix(landing, startMs / 1000, endMs / 1000),
+			};
+		}
+
+		case "addMotionGraphic": {
+			const parsed = addMotionGraphicArgs.safeParse(args);
+			if (!parsed.success) return failure(parsed.error.message);
+			const startMs = toMs(Math.min(parsed.data.startSec, parsed.data.endSec));
+			const endMs = toMs(Math.max(parsed.data.startSec, parsed.data.endSec));
+			const ann = {
+				id: createId("ann"),
+				startMs,
+				endMs,
+				type: "motion-graphic" as const,
+				content: parsed.data.title,
+				...motionGraphicRect(parsed.data),
+				style: {
+					color: "#ffffff",
+					backgroundColor: "transparent",
+					fontSize: 32,
+					fontFamily: "Inter",
+					fontWeight: "bold" as const,
+					fontStyle: "normal" as const,
+					textDecoration: "none" as const,
+					textAlign: "center" as const,
+				},
+				zIndex: document.annotations.length + 1,
+				motionGraphicData: {
+					title: parsed.data.title,
+					html: parsed.data.html,
+					css: parsed.data.css,
+					props: parsed.data.props ?? [],
+				},
+			};
+			const placed = anchorForAgent(ann, document, "ann");
+			const landing = landingOf(placed, document);
+			if (!landing.anchored) {
+				return coversNoClip("motion graphic", startMs / 1000, endMs / 1000, document);
+			}
+			const next: AxcutDocument = {
+				...document,
+				annotations: [...document.annotations, ...placed] as AxcutDocument["annotations"],
+			};
+			return {
+				ok: true,
+				document: next,
+				resultJson: JSON.stringify({
+					annotationId: landing.ids[0],
+					title: parsed.data.title,
+					...landingReport(landing, startMs / 1000, endMs / 1000),
+				}),
+				summary:
+					`added MG "${parsed.data.title.slice(0, 24)}" ${formatSec(landing.startSec)} – ${formatSec(landing.endSec)}` +
+					landingSuffix(landing, startMs / 1000, endMs / 1000),
+			};
+		}
+
+		case "addMotionGraphics": {
+			const parsed = addMotionGraphicsArgs.safeParse(args);
+			if (!parsed.success) return failure(parsed.error.message);
+			let working = document;
+			const applied: Array<{
+				index: number;
+				annotationId: string;
+				title: string;
+				startSec: number;
+				endSec: number;
+			}> = [];
+			const refused: Array<{ index: number; title: string; reason: string }> = [];
+
+			for (let idx = 0; idx < parsed.data.graphics.length; idx += 1) {
+				const item = parsed.data.graphics[idx];
+				const single = executeAgentTool(working, "addMotionGraphic", JSON.stringify(item), {
+					editsAllowed: true,
+				});
+				if (single.ok && single.document) {
+					working = single.document;
+					const resObj = JSON.parse(single.resultJson) as {
+						annotationId: string;
+						landedStartSec?: number;
+						landedEndSec?: number;
+					};
+					applied.push({
+						index: idx,
+						annotationId: resObj.annotationId,
+						title: item.title,
+						startSec: resObj.landedStartSec ?? item.startSec,
+						endSec: resObj.landedEndSec ?? item.endSec,
+					});
+				} else {
+					refused.push({
+						index: idx,
+						title: item.title,
+						reason: single.resultJson,
+					});
+				}
+			}
+
+			if (applied.length === 0) {
+				return failure(
+					`None of the ${parsed.data.graphics.length} motion graphics could be placed: ${refused[0]?.reason ?? "unknown error"}`,
+				);
+			}
+			return {
+				ok: true,
+				document: working,
+				resultJson: JSON.stringify({
+					requested: parsed.data.graphics.length,
+					appliedCount: applied.length,
+					refusedCount: refused.length,
+					applied,
+					refused,
+				}),
+				summary: `packaged ${applied.length} motion graphics onto timeline`,
+			};
+		}
+
+		case "setMotionGraphic": {
+			const parsed = setMotionGraphicArgs.safeParse(args);
+			if (!parsed.success) return failure(parsed.error.message);
+			const { annotationId } = parsed.data;
+			const pill = coalesceRegionsForRuler(document.annotations).find((p) =>
+				p.ids.includes(annotationId),
+			);
+			if (!pill) return failure(`Unknown annotation: ${annotationId}`);
+			const annPill = new Set(pill.ids);
+			const { startMs, endMs } = resolveSpanMs(
+				{ startMs: toMs(pill.start), endMs: toMs(pill.end) },
+				parsed.data.startSec,
+				parsed.data.endSec,
+			);
+
+			const rebuiltAnnotations = replacePillSpan(
+				document.annotations.map((a) => {
+					if (!annPill.has(a.id)) return a;
+					const prevMg = a.motionGraphicData ?? {
+						title: a.content || "MG",
+						html: "",
+						css: "",
+						props: [],
+					};
+					const nextTitle = parsed.data.title ?? prevMg.title;
+					let nextProps = prevMg.props;
+					if (parsed.data.props) {
+						nextProps = [
+							...prevMg.props.map((p) => {
+								const override = parsed.data.props?.find((n) => n.key === p.key);
+								return override ? { ...p, ...override } : p;
+							}),
+							...parsed.data.props.filter((n) => !prevMg.props.some((p) => p.key === n.key)),
+						];
+					}
+					return {
+						...a,
+						type: "motion-graphic" as const,
+						content: nextTitle,
+						...motionGraphicRect({
+							x: parsed.data.x ?? a.position.x,
+							y: parsed.data.y ?? a.position.y,
+							width: parsed.data.width ?? a.size.width,
+							height: parsed.data.height ?? a.size.height,
+						}),
+						motionGraphicData: {
+							...prevMg,
+							title: nextTitle,
+							html: parsed.data.html ?? prevMg.html,
+							css: parsed.data.css ?? prevMg.css,
+							props: nextProps,
+						},
+					};
+				}),
+				annotationId,
+				startMs,
+				endMs,
+				document.timeline.clips,
+				() => createId("ann"),
+			);
+			const landing = landingAfterPillEdit(
+				document.annotations,
+				rebuiltAnnotations,
+				annPill,
+				document,
+			);
+			if (!landing.anchored) {
+				return coversNoClip("motion graphic", startMs / 1000, endMs / 1000, document);
+			}
+			const next: AxcutDocument = { ...document, annotations: rebuiltAnnotations };
+			return {
+				ok: true,
+				document: next,
+				resultJson: JSON.stringify({
+					annotationId: landing.ids[0] ?? annotationId,
+					...landingReport(landing, startMs / 1000, endMs / 1000),
+				}),
+				summary:
+					`updated MG ${formatSec(landing.startSec)} – ${formatSec(landing.endSec)}` +
+					landingSuffix(landing, startMs / 1000, endMs / 1000),
+			};
+		}
+
+		case "inspectVideoFrames":
+			// Codex handles this before entering the text-only executor.
+			return failure(
+				"This tool channel does not support image or audio results. No frames were inspected. Use the transcript and timeline only, or switch to Codex CLI for visual inspection.",
+			);
+
+		case "addTilt3D": {
+			const parsed = addTilt3DArgs.safeParse(args);
+			if (!parsed.success) return failure(parsed.error.message);
+			const startMs = toMs(Math.min(parsed.data.startSec, parsed.data.endSec));
+			const endMs = toMs(Math.max(parsed.data.startSec, parsed.data.endSec));
+			const legacy = (document.legacyEditor as Record<string, unknown>) ?? {};
+			const prev = (legacy.tilt3DRegions as unknown[] | undefined) ?? [];
+			const region = {
+				id: createId("tilt3d"),
+				startMs,
+				endMs,
+				preset: "custom" as const,
+				rotationX: parsed.data.rotationX,
+				rotationY: parsed.data.rotationY,
+				rotationZ: parsed.data.rotationZ,
+				...(parsed.data.scale !== undefined ? { scale: parsed.data.scale } : {}),
+				...(parsed.data.translateX !== undefined ? { translateX: parsed.data.translateX } : {}),
+				...(parsed.data.translateY !== undefined ? { translateY: parsed.data.translateY } : {}),
+			};
+			const placed = anchorForAgent(region, document, "tilt3d");
+			const landing = landingOf(placed, document);
+			if (!landing.anchored) {
+				return coversNoClip("3D tilt region", startMs / 1000, endMs / 1000, document);
+			}
+			const next: AxcutDocument = {
+				...document,
+				legacyEditor: { ...legacy, tilt3DRegions: [...prev, ...placed] },
+			};
+			return {
+				ok: true,
+				document: next,
+				resultJson: JSON.stringify({
+					tilt3DId: landing.ids[0],
+					rotationX: parsed.data.rotationX,
+					rotationY: parsed.data.rotationY,
+					rotationZ: parsed.data.rotationZ,
+					...landingReport(landing, startMs / 1000, endMs / 1000),
+				}),
+				summary:
+					`added 3D tilt (${parsed.data.rotationX}°/${parsed.data.rotationY}°) ${formatSec(landing.startSec)} – ${formatSec(landing.endSec)}` +
+					landingSuffix(landing, startMs / 1000, endMs / 1000),
+			};
+		}
+
+		case "setVideoStyle": {
+			const parsed = setVideoStyleArgs.safeParse(args);
+			if (!parsed.success) return failure(parsed.error.message);
+			const legacy = (document.legacyEditor as Record<string, unknown>) ?? {};
+			const patch: Record<string, unknown> = {};
+			if (parsed.data.wallpaper !== undefined) patch.wallpaper = parsed.data.wallpaper;
+			if (parsed.data.padding !== undefined) patch.padding = parsed.data.padding;
+			if (parsed.data.borderRadius !== undefined) patch.borderRadius = parsed.data.borderRadius;
+			if (parsed.data.shadowIntensity !== undefined)
+				patch.shadowIntensity = parsed.data.shadowIntensity;
+			if (parsed.data.motionBlurAmount !== undefined)
+				patch.motionBlurAmount = parsed.data.motionBlurAmount;
+			if (Object.keys(patch).length === 0) {
+				return failure("Provide at least one video style field to update.");
+			}
+			const next: AxcutDocument = {
+				...document,
+				legacyEditor: { ...legacy, ...patch },
+			};
+			return {
+				ok: true,
+				document: next,
+				resultJson: JSON.stringify({ updated: patch }),
+				summary: `updated video canvas style (${Object.keys(patch).join(", ")})`,
 			};
 		}
 

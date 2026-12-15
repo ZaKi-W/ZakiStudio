@@ -241,7 +241,7 @@ export interface CameraFullscreenRegion {
 	endMs: number;
 }
 
-export type AnnotationType = "text" | "image" | "figure" | "blur";
+export type AnnotationType = "text" | "image" | "figure" | "blur" | "motion-graphic";
 
 export type ArrowDirection =
 	| "up"
@@ -327,6 +327,21 @@ export interface AnnotationRegion {
 	annotationSource?: "auto-caption";
 	figureData?: FigureData;
 	blurData?: BlurData;
+	motionGraphicData?: {
+		title: string;
+		html: string;
+		css: string;
+		props: Array<{
+			key: string;
+			label: string;
+			kind: "text" | "number" | "color" | "boolean";
+			value: string | number | boolean;
+			min?: number;
+			max?: number;
+			step?: number;
+		}>;
+		preset?: string;
+	};
 }
 
 export const DEFAULT_ANNOTATION_POSITION: AnnotationPosition = {

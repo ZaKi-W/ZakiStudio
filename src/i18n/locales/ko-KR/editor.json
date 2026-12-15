@@ -308,6 +308,32 @@
 			"subtitle": "세션 전환 또는 새로 만들기",
 			"empty": "아직 대화가 없습니다.",
 			"msgsCount": "메시지 {{count}}개 · {{date}}"
+		},
+		"toolCardCount": "타임라인에 편집 {{count}}건 적용됨",
+		"toolCardRunning": "편집 적용 중…",
+		"editsModeAuto": "자동 편집",
+		"editsModeAsk": "먼저 확인",
+		"editsModeAutoHint": "AI가 타임라인을 직접 편집합니다. 대화할 때마다 편집 전 상태로 되돌릴 수 있습니다.",
+		"editsModeAskHint": "AI가 편집안을 제안하고 타임라인을 변경하기 전에 확인을 요청합니다.",
+		"editsToggleFailed": "편집 권한을 변경하지 못했습니다",
+		"quickActions": {
+			"packageVideoLabel": "영상 전체에 모션 그래픽 추가",
+			"packageVideoDesc": "스크립트와 타임라인을 분석해 움직이는 제목, 강조 키워드, KPI 카드와 맞춤 그래픽을 추가합니다.",
+			"packageVideoPrompt": "현재 문서와 스크립트를 읽고 영상 전체에 어울리는 Remotion 스타일의 모션 그래픽을 디자인해 주세요. addMotionGraphics를 사용해 오프닝 타이틀 카드, 핵심 내용 강조 애니메이션, 하단 자막과 시선을 끄는 그래픽을 추가해 주세요.",
+			"title": "무엇을 편집할까요?",
+			"subtitle": "아래 작업을 선택하거나 원하는 편집 내용을 입력하세요.",
+			"trimSilencesLabel": "무음과 긴 공백 제거",
+			"trimSilencesDesc": "원본 클립을 유지하면서 무음 구간을 찾아 긴 공백을 줄입니다.",
+			"trimSilencesPrompt": "스크립트를 확인하고 어색한 무음 구간과 긴 공백을 잘라 주세요.",
+			"smartZoomLabel": "커서 위치에 맞춰 자동 확대",
+			"smartZoomDesc": "커서 움직임을 분석해 주요 동작을 부드럽게 확대합니다.",
+			"smartZoomPrompt": "커서 이동 기록을 확인하고 주요 동작에 맞춰 자동으로 확대되는 구간을 추가해 주세요.",
+			"speedUpLabel": "늘어지는 구간 빠르게 재생",
+			"speedUpDesc": "대기 시간이나 반복되는 입력 구간을 빠르게 재생해 영상에 속도감을 더합니다.",
+			"speedUpPrompt": "타임라인을 검토하고 늘어지거나 반복되는 구간의 속도를 높여 영상의 흐름을 개선해 주세요.",
+			"analyzeTimelineLabel": "타임라인 요약 및 편집 제안",
+			"analyzeTimelineDesc": "현재 클립과 스크립트를 검토해 편집 계획을 제안합니다.",
+			"analyzeTimelinePrompt": "현재 문서와 스크립트를 읽고 녹화 내용을 요약한 뒤 구체적인 편집 방법을 제안해 주세요."
 		}
 	},
 	"newProjectDialog": {
@@ -413,7 +439,19 @@
 		"disconnect": "연결 해제",
 		"cancel": "취소",
 		"save": "저장",
-		"saveAndUse": "저장 후 사용"
+		"saveAndUse": "저장 후 사용",
+		"pillLocalCli": "로컬 CLI",
+		"localCliDefaultModel": "기본값(Codex CLI)",
+		"localCliStatusLabel": "로컬 Codex CLI",
+		"localCliRescan": "다시 검색",
+		"executablePathLabel": "Codex 실행 파일 경로(선택 사항)",
+		"executablePathHint": "비워 두면 PATH, Homebrew, nvm 또는 fnm에서 자동으로 찾습니다.",
+		"sectionLocalCli": "로컬 AI(API 키 불필요)",
+		"sectionCloudApi": "클라우드 API 키",
+		"proofreadModelLabel": "자막 교정 및 번역 모델(선택 사항)",
+		"proofreadModelHint": "자막 교정과 번역에 빠르고 가벼운 모델(예: luna, Hydrogen, sonnet)을 사용할 수 있습니다. 비워 두면 기본 모델을 사용합니다. 추론 강도는 항상 낮음으로 설정됩니다.",
+		"proofreadModelFollowPrimary": "기본 모델 사용",
+		"proofreadModelPlaceholder": "비워 두면 기본 모델 사용"
 	},
 	"cpuCompositor": {
 		"notice": "호환되는 GPU가 없어 CPU로 렌더링합니다. 재생이 느려집니다.",

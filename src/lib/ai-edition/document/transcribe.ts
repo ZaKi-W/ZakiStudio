@@ -8,6 +8,7 @@
 import { toFileUrl } from "@/components/video-editor/projectPersistence";
 import { extractMono16kFromVideoUrl, transcribeMono16kToSegments } from "@/lib/captioning";
 import type { AxcutDocument, AxcutTranscript, AxcutTranscriptSegment, AxcutWord } from "../schema";
+import { buildWhisperPrompt } from "../transcription/promptSettings";
 
 /**
  * What the caller can show while a transcription runs. `completedSec` /
@@ -22,6 +23,7 @@ export interface TranscribeStatus {
 
 export interface TranscribeAssetOptions {
 	language?: string;
+	prompt?: string;
 	onStatus?: (status: TranscribeStatus) => void;
 	signal?: AbortSignal;
 }
@@ -55,6 +57,7 @@ export async function transcribeAsset(
 		trimRegions: [],
 		signal: options.signal,
 		language: forcedLanguage,
+		prompt: options.prompt ?? buildWhisperPrompt(undefined, forcedLanguage),
 		// Forward the main process's per-chunk progress. Without this the status
 		// callback only ever fired the two coarse phases above, so a 30-minute
 		// recording showed one static "transcribing" for ten minutes.

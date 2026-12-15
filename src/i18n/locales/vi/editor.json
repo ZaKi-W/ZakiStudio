@@ -308,6 +308,32 @@
 			"subtitle": "Chuyển đổi hoặc tạo phiên",
 			"empty": "Chưa có cuộc trò chuyện nào.",
 			"msgsCount": "{{count}} tin nhắn · {{date}}"
+		},
+		"toolCardCount": "Đã áp dụng {{count}} chỉnh sửa trên dòng thời gian",
+		"toolCardRunning": "Đang áp dụng chỉnh sửa…",
+		"editsModeAuto": "Tự động chỉnh sửa",
+		"editsModeAsk": "Hỏi trước",
+		"editsModeAutoHint": "AI có thể chỉnh sửa trực tiếp dòng thời gian. Bạn có thể hoàn tác từng lượt.",
+		"editsModeAskHint": "AI sẽ đề xuất chỉnh sửa và hỏi ý bạn trước khi thay đổi dòng thời gian.",
+		"editsToggleFailed": "Không thể cập nhật quyền chỉnh sửa",
+		"quickActions": {
+			"packageVideoLabel": "Thêm đồ họa chuyển động cho toàn bộ video",
+			"packageVideoDesc": "Dựa vào bản chép lời và dòng thời gian để thêm thẻ tiêu đề động, từ khóa nổi bật, thẻ KPI và hình minh họa riêng.",
+			"packageVideoPrompt": "Đọc tài liệu hiện tại và bản chép lời, sau đó dùng addMotionGraphics để thiết kế và thêm bộ đồ họa chuyển động theo phong cách Remotion cho toàn bộ video, gồm thẻ tiêu đề mở đầu, ý chính bật lên, tiêu đề ở phần dưới khung hình và chú thích trực quan.",
+			"title": "Bạn muốn chỉnh sửa gì?",
+			"subtitle": "Chọn một thao tác bên dưới hoặc mô tả thay đổi bạn muốn bằng lời của mình.",
+			"trimSilencesLabel": "Xóa khoảng lặng và đoạn ngập ngừng",
+			"trimSilencesDesc": "Phát hiện khoảng lặng và rút ngắn đoạn ngắt lời mà vẫn giữ nguyên clip gốc.",
+			"trimSilencesPrompt": "Xem bản chép lời và cắt bỏ những khoảng lặng thiếu tự nhiên cùng những đoạn ngừng quá lâu.",
+			"smartZoomLabel": "Phóng to thông minh theo con trỏ",
+			"smartZoomDesc": "Dựa vào dữ liệu con trỏ để phóng to mượt mà các tương tác chính.",
+			"smartZoomPrompt": "Kiểm tra dữ liệu con trỏ và thêm vùng phóng to thông minh tại các tương tác chính.",
+			"speedUpLabel": "Tăng tốc các đoạn chậm",
+			"speedUpDesc": "Tăng tốc những đoạn chờ hoặc gõ phím lặp lại để video gọn hơn.",
+			"speedUpPrompt": "Xem dòng thời gian và tăng tốc các đoạn chậm hoặc lặp lại để nhịp video gọn hơn.",
+			"analyzeTimelineLabel": "Tóm tắt dòng thời gian và đề xuất chỉnh sửa",
+			"analyzeTimelineDesc": "Xem các clip hiện tại và bản chép lời để đề xuất kế hoạch dựng video.",
+			"analyzeTimelinePrompt": "Đọc tài liệu hiện tại và bản chép lời, tóm tắt bản ghi và đề xuất các chỉnh sửa cụ thể."
 		}
 	},
 	"newProjectDialog": {
@@ -413,7 +439,19 @@
 		"disconnect": "Ngắt kết nối",
 		"cancel": "Hủy",
 		"save": "Lưu",
-		"saveAndUse": "Lưu và dùng"
+		"saveAndUse": "Lưu và dùng",
+		"pillLocalCli": "CLI cục bộ",
+		"localCliDefaultModel": "Mặc định (Codex CLI)",
+		"localCliStatusLabel": "Codex CLI cục bộ",
+		"localCliRescan": "Quét lại",
+		"executablePathLabel": "Đường dẫn tệp thực thi Codex (không bắt buộc)",
+		"executablePathHint": "Để trống để tự động tìm qua PATH, Homebrew, nvm hoặc fnm.",
+		"sectionLocalCli": "AI cục bộ (không cần khóa API)",
+		"sectionCloudApi": "Khóa API đám mây",
+		"proofreadModelLabel": "Mô hình hiệu đính và dịch phụ đề (không bắt buộc)",
+		"proofreadModelHint": "Mô hình nhanh và nhẹ hơn để hiệu đính và dịch phụ đề, ví dụ luna, Hydrogen hoặc sonnet. Để trống để dùng mô hình chính. Mức suy luận luôn ở mức thấp.",
+		"proofreadModelFollowPrimary": "Dùng mô hình chính",
+		"proofreadModelPlaceholder": "Để trống để dùng mô hình chính"
 	},
 	"cpuCompositor": {
 		"notice": "Không có GPU tương thích — kết xuất trên CPU nên phát lại chậm hơn.",

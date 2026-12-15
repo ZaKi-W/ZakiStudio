@@ -27,6 +27,12 @@ export interface CaptionSettings {
 	 * layer (see `translations.ts`) — the transcript is never rewritten.
 	 */
 	language: string | null;
+	/**
+	 * When a translation `language` is active:
+	 * - `false` (default): bilingual captions — original text on top, translation below.
+	 * - `true`: show only the translated language and hide the original.
+	 */
+	translationOnly: boolean;
 	/** Pixels at a 1080-high frame, the same convention as `AnnotationTextStyle.fontSize`
 	 *  — both the preview overlay and the compositor scale it by the height of the box
 	 *  they draw into (see `annotationScale.ts`), so it is resolution-free. */
@@ -55,6 +61,7 @@ export interface CaptionSettings {
 export const DEFAULT_CAPTION_SETTINGS: CaptionSettings = {
 	enabled: true,
 	language: null,
+	translationOnly: false,
 	fontSize: 48,
 	fontFamily: "Inter",
 	fontWeight: "bold",
@@ -129,6 +136,7 @@ export function getCaptionSettings(doc: AxcutDocument | null | undefined): Capti
 		// `null` is a meaningful value here ("show the original"), so an explicit
 		// null must survive; only a missing/garbage entry falls back to the default.
 		language: raw.language === null || typeof raw.language === "string" ? raw.language : d.language,
+		translationOnly: readBoolean(raw.translationOnly, d.translationOnly),
 		fontSize: readNumber(raw.fontSize, d.fontSize, 12, 200),
 		fontFamily: readString(raw.fontFamily, d.fontFamily),
 		fontWeight: readEnum(raw.fontWeight, ["normal", "bold"] as const, d.fontWeight),
