@@ -9,8 +9,18 @@
 // translation is stored beside the transcript, keyed by segment id, and picking
 // "Original" goes straight back to the SSOT text.
 
-import { Captions as CaptionsIcon, Languages, Loader2, Sparkles, Trash2 } from "lucide-react";
-import { useMemo, useState } from "react";
+import {
+	AlignCenter,
+	AlignLeft,
+	AlignRight,
+	Bold,
+	Captions as CaptionsIcon,
+	Languages,
+	Loader2,
+	Sparkles,
+	Trash2,
+} from "lucide-react";
+import { type ReactNode, useMemo, useState } from "react";
 import { useScopedT } from "@/contexts/I18nContext";
 import type { CaptionTextAlign, CaptionVerticalPosition } from "@/lib/ai-edition/captions";
 import { applyProofreadCorrections, untranslatedUnits } from "@/lib/ai-edition/captions";
@@ -479,15 +489,15 @@ export function CaptionsPane() {
 					</p>
 				) : null}
 
-				{/* ── Text ───────────────────────────────────────────────── */}
+				{/* ── Text & Background ──────────────────────────────────── */}
 				<div className={styles.sectionLabel}>{t("captions.text")}</div>
-				<div className={styles.paneRow}>
-					<span className="label">{t("captions.font")}</span>
+				<div style={{ display: "flex", alignItems: "center", gap: 6 }}>
 					<select
+						aria-label={t("captions.font")}
 						value={settings.fontFamily}
 						disabled={disabled}
 						onChange={(e) => void set({ fontFamily: e.target.value })}
-						style={selectStyle}
+						style={{ ...selectStyle, flex: 1, minWidth: 0, maxWidth: "none" }}
 					>
 						{CAPTION_FONTS.map((font) => (
 							<option key={font} value={font} style={{ fontFamily: font }}>
@@ -495,13 +505,41 @@ export function CaptionsPane() {
 							</option>
 						))}
 					</select>
-				</div>
-				<div className={styles.paneRow}>
-					<span className="label">{t("captions.bold")}</span>
-					<Toggle
-						checked={settings.fontWeight === "bold"}
+					<button
+						type="button"
+						title={t("captions.bold")}
+						aria-label={t("captions.bold")}
+						aria-pressed={settings.fontWeight === "bold"}
 						disabled={disabled}
-						onChange={(next) => void set({ fontWeight: next ? "bold" : "normal" })}
+						onClick={() =>
+							void set({ fontWeight: settings.fontWeight === "bold" ? "normal" : "bold" })
+						}
+						style={{
+							width: 30,
+							height: 30,
+							flexShrink: 0,
+							display: "inline-flex",
+							alignItems: "center",
+							justifyContent: "center",
+							borderRadius: 7,
+							border:
+								settings.fontWeight === "bold"
+									? "1px solid var(--accent)"
+									: "1px solid var(--border)",
+							background:
+								settings.fontWeight === "bold" ? "rgba(115, 102, 255, 0.16)" : "var(--surface-2)",
+							color: settings.fontWeight === "bold" ? "var(--fg)" : "var(--muted)",
+							cursor: disabled ? "not-allowed" : "pointer",
+						}}
+					>
+						<Bold size={13} />
+					</button>
+					<ColorField
+						label={t("captions.textColor")}
+						value={settings.color}
+						disabled={disabled}
+						onChange={(color) => setLive({ color })}
+						onCommit={() => void commit()}
 					/>
 				</div>
 				<div className={styles.sliderGrid}>
@@ -515,23 +553,19 @@ export function CaptionsPane() {
 						onChange={(v) => setLive({ fontSize: v })}
 						onCommit={() => void commit()}
 					/>
+					{settings.backgroundEnabled ? (
+						<SliderCell
+							label={t("captions.backgroundOpacity")}
+							value={Math.round(settings.backgroundOpacity * 100)}
+							min={0}
+							max={100}
+							suffix="%"
+							disabled={disabled}
+							onChange={(v) => setLive({ backgroundOpacity: v / 100 })}
+							onCommit={() => void commit()}
+						/>
+					) : null}
 				</div>
-				<div className={styles.paneRow}>
-					<span className="label">{t("captions.textColor")}</span>
-					<ColorField
-						label={t("captions.textColor")}
-						value={settings.color}
-						disabled={disabled}
-						onChange={(color) => setLive({ color })}
-						onCommit={() => void commit()}
-					/>
-				</div>
-
-				{/* ── Background ─────────────────────────────────────────── */}
-				<div className={styles.sectionLabel}>{t("captions.background")}</div>
-				{/* Colour + switch on one row, exactly like the annotation pane's text
-				    background: the swatch keeps showing the remembered colour while the
-				    plate is off, because that is what turning it back on will draw. */}
 				<div className={styles.paneRow}>
 					<span className="label">{t("captions.background")}</span>
 					<div style={{ display: "flex", alignItems: "center", gap: 8 }}>
@@ -549,43 +583,43 @@ export function CaptionsPane() {
 						/>
 					</div>
 				</div>
-				{settings.backgroundEnabled ? (
-					<div className={styles.sliderGrid}>
-						<SliderCell
-							label={t("captions.backgroundOpacity")}
-							value={Math.round(settings.backgroundOpacity * 100)}
-							min={0}
-							max={100}
-							suffix="%"
-							disabled={disabled}
-							onChange={(v) => setLive({ backgroundOpacity: v / 100 })}
-							onCommit={() => void commit()}
-						/>
-					</div>
-				) : null}
 
 				{/* ── Placement ──────────────────────────────────────────── */}
 				<div className={styles.sectionLabel}>{t("captions.position")}</div>
-				<Segmented<CaptionVerticalPosition>
-					value={settings.verticalPosition}
-					disabled={disabled}
-					options={[
-						{ value: "top", label: t("captions.positionTop") },
-						{ value: "middle", label: t("captions.positionMiddle") },
-						{ value: "bottom", label: t("captions.positionBottom") },
-					]}
-					onChange={(verticalPosition) => void set({ verticalPosition })}
-				/>
-				<Segmented<CaptionTextAlign>
-					value={settings.textAlign}
-					disabled={disabled}
-					options={[
-						{ value: "left", label: t("captions.alignLeft") },
-						{ value: "center", label: t("captions.alignCenter") },
-						{ value: "right", label: t("captions.alignRight") },
-					]}
-					onChange={(textAlign) => void set({ textAlign })}
-				/>
+				<div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
+					<Segmented<CaptionVerticalPosition>
+						value={settings.verticalPosition}
+						disabled={disabled}
+						options={[
+							{ value: "top", label: t("captions.positionTop") },
+							{ value: "middle", label: t("captions.positionMiddle") },
+							{ value: "bottom", label: t("captions.positionBottom") },
+						]}
+						onChange={(verticalPosition) => void set({ verticalPosition })}
+					/>
+					<Segmented<CaptionTextAlign>
+						value={settings.textAlign}
+						disabled={disabled}
+						options={[
+							{
+								value: "left",
+								label: <AlignLeft size={13} />,
+								title: t("captions.alignLeft"),
+							},
+							{
+								value: "center",
+								label: <AlignCenter size={13} />,
+								title: t("captions.alignCenter"),
+							},
+							{
+								value: "right",
+								label: <AlignRight size={13} />,
+								title: t("captions.alignRight"),
+							},
+						]}
+						onChange={(textAlign) => void set({ textAlign })}
+					/>
+				</div>
 				<div className={styles.sliderGrid}>
 					<SliderCell
 						label={t("captions.verticalOffset")}
@@ -608,45 +642,10 @@ export function CaptionsPane() {
 						onCommit={() => void commit()}
 					/>
 				</div>
-
-				{/* ── Line length ────────────────────────────────────────── */}
-				<div className={styles.sectionLabel}>{t("captions.lineLength")}</div>
-				<div className={styles.paneRow}>
-					<span className="label">{t("captions.minWords")}</span>
-					<select
-						value={settings.minWordsPerLine}
-						disabled={disabled}
-						onChange={(e) => void set({ minWordsPerLine: Number(e.target.value) })}
-						style={selectStyle}
-					>
-						{WORD_COUNTS.map((n) => (
-							<option key={n} value={n}>
-								{n}
-							</option>
-						))}
-					</select>
-				</div>
-				<div className={styles.paneRow}>
-					<span className="label">{t("captions.maxWords")}</span>
-					<select
-						value={settings.maxWordsPerLine}
-						disabled={disabled}
-						onChange={(e) => void set({ maxWordsPerLine: Number(e.target.value) })}
-						style={selectStyle}
-					>
-						{WORD_COUNTS.map((n) => (
-							<option key={n} value={n} disabled={n < settings.minWordsPerLine}>
-								{n}
-							</option>
-						))}
-					</select>
-				</div>
 			</div>
 		</div>
 	);
 }
-
-const WORD_COUNTS = Array.from({ length: 12 }, (_, i) => i + 1);
 
 const selectStyle: React.CSSProperties = {
 	height: 30,
@@ -675,7 +674,7 @@ function Segmented<T extends string>({
 	onChange,
 }: {
 	value: T;
-	options: ReadonlyArray<{ value: T; label: string }>;
+	options: ReadonlyArray<{ value: T; label: ReactNode; title?: string }>;
 	disabled?: boolean;
 	onChange: (next: T) => void;
 }) {
@@ -687,8 +686,16 @@ function Segmented<T extends string>({
 					key={option.value}
 					className={value === option.value ? styles.isActive : ""}
 					aria-pressed={value === option.value}
+					title={option.title}
+					aria-label={option.title}
 					disabled={disabled}
 					onClick={() => onChange(option.value)}
+					style={{
+						display: "inline-flex",
+						alignItems: "center",
+						justifyContent: "center",
+						whiteSpace: "nowrap",
+					}}
 				>
 					{option.label}
 				</button>
