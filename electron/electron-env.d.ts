@@ -223,6 +223,7 @@ interface Window {
 			filePath: string,
 		) => Promise<{
 			success: boolean;
+			canceled?: boolean;
 			path?: string;
 			message?: string;
 			error?: string;

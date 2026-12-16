@@ -243,6 +243,9 @@ pub enum SceneBackground {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ScenePortrait {
+    /// Only a camera recording on the main track inherits the webcam mirror.
+    #[serde(default)]
+    pub camera_only: bool,
     /// "none" | "cutout" | "blur" | "virtual".
     pub mode: String,
     #[serde(default)]
@@ -821,6 +824,7 @@ mod annotation_tests {
         let scene = Scene::from_json(json).expect("parse portrait scene");
         assert_eq!(scene.clips[0].matte_path, "/m.mp4");
         let p = scene.portrait.expect("portrait");
+        assert!(!p.camera_only);
         assert_eq!(p.mode_code(), 3);
         assert!(p.needs_matte());
         assert!(p.outline_enabled);

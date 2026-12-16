@@ -212,7 +212,12 @@
 		"cancelling": "キャンセル中…",
 		"exportCancelled": "エクスポートをキャンセルしました",
 		"resolutionOriginal": "オリジナル",
-		"elapsedTime": "書き出し時間 {{duration}}"
+		"elapsedTime": "書き出し時間 {{duration}}",
+		"exportSrt": "SRT 字幕も書き出す",
+		"exportSrtNoCaptions": "字幕なし",
+		"srtSaved": "字幕の保存先：",
+		"srtFailed": "動画は保存されましたが、SRT 字幕を保存できませんでした。",
+		"srtCanceled": "字幕の書き出しをキャンセルしました。"
 	},
 	"inspector": {
 		"resetFocusPoint": "フォーカスポイントをリセット",

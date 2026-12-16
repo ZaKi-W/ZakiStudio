@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
 	collectEffectiveClipDims,
 	collectUsedAssetDims,
@@ -12,7 +12,7 @@ import {
 } from "@/lib/ai-edition/schema";
 import { calculateSpeedAdjustedDurationSec } from "@/lib/ai-edition/timeline/speed";
 import { buildSceneDescription } from "@/native/sceneDescription";
-import { formatElapsedDuration, sanitizeExportFileName } from "./ExportDialog";
+import { formatElapsedDuration, sanitizeExportFileName, saveCompanionSrt } from "./ExportDialog";
 
 function asset(p: Partial<AxcutAsset> & Pick<AxcutAsset, "id">): AxcutAsset {
 	return {
@@ -318,5 +318,35 @@ describe("formatElapsedDuration", () => {
 	it("formats minute and hour durations cleanly", () => {
 		expect(formatElapsedDuration(72.3)).toBe("1m 12s");
 		expect(formatElapsedDuration(3665)).toBe("1h 1m 5s");
+	});
+});
+
+describe("saveCompanionSrt", () => {
+	it("retains the actual subtitle path when the user chooses a different name", async () => {
+		const write = vi.fn(async () => ({ success: true, path: "/other.srt" }));
+		expect(await saveCompanionSrt("/demo.mp4", "字幕", write)).toEqual({
+			status: "saved",
+			path: "/other.srt",
+		});
+		expect(write).toHaveBeenCalledWith(new TextEncoder().encode("字幕").buffer, "/demo.srt");
+	});
+
+	it("distinguishes a canceled subtitle save from a failed write or rejected IPC", async () => {
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+		try {
+			expect(
+				await saveCompanionSrt("/demo.mp4", "a", async () => ({ success: false, canceled: true })),
+			).toEqual({ status: "canceled" });
+			expect(await saveCompanionSrt("/demo.mp4", "a", async () => ({ success: false }))).toEqual({
+				status: "failed",
+			});
+			expect(
+				await saveCompanionSrt("/demo.mp4", "a", async () => {
+					throw new Error("IPC");
+				}),
+			).toEqual({ status: "failed" });
+		} finally {
+			warn.mockRestore();
+		}
 	});
 });

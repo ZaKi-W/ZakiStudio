@@ -110,12 +110,12 @@ constexpr sampler sampNV(filter::linear, address::clamp_to_edge);
 // Helpers : conversions couleur, primitives SDF.
 // =================================================================================
 
-// BT.709 limited -> RGB (§7 E1), matrice en dur, range mesuré en S1.
-inline float3 yuv709_limited(float y, float2 cbcr)
+// Range normalization depends on the decoded pixel format; matrix is BT.709.
+inline float3 yuv709(float y, float2 cbcr, float4 yuvRange)
 {
-    float Yf = (y * 255.0 - 16.0) / 219.0;
-    float Cb = (cbcr.x * 255.0 - 128.0) / 224.0;
-    float Cr = (cbcr.y * 255.0 - 128.0) / 224.0;
+    float Yf = y * yuvRange.x + yuvRange.y;
+    float Cb = cbcr.x * yuvRange.z + yuvRange.w;
+    float Cr = cbcr.y * yuvRange.z + yuvRange.w;
     float3 rgb;
     rgb.r = Yf + 1.5748 * Cr;
     rgb.g = Yf - 0.1873 * Cb - 0.4681 * Cr;
@@ -128,11 +128,11 @@ inline float3 yuv709_limited(float y, float2 cbcr)
 // n'avait pas (et qui ne compilaient pas).
 inline float3 sample_yuv(float2 uv,
                          texture2d<float, access::sample> texY,
-                         texture2d<float, access::sample> texUV)
+                         texture2d<float, access::sample> texUV, float4 yuvRange)
 {
     float y = texY.sample(samp, uv).r;
     float2 cbcr = texUV.sample(samp, uv).rg;
-    return yuv709_limited(y, cbcr);
+    return yuv709(y, cbcr, yuvRange);
 }
 
 // SDF segment à bouts ronds — la primitive des flèches d'annotation.
@@ -221,6 +221,7 @@ inline float3 quad_inverse_bilinear(float2 P, float2 c00, float2 c10, float2 c11
 
 fragment float4 ps_main(VSOut i [[stage_in]],
                         constant Layer &layer [[buffer(0)]],
+                        constant float4 &yuvRange [[buffer(1)]],
                         texture2d<float, access::sample> texY [[texture(0)]],
                         texture2d<float, access::sample> texUV [[texture(1)]],
                         texture2d<float, access::sample> texImg [[texture(2)]])
@@ -312,13 +313,9 @@ fragment float4 ps_main(VSOut i [[stage_in]],
         float2 p = float2(r.x, r.y) * plane_px - plane_px * 0.5;
         float d = sd_round_rect(p, plane_px * 0.5, max(layer.radius_px, 0.0));
         float tilt_a = 1.0 - smoothstep(0.0, 1.5, d);
-        // L'alpha est cette couverture, pas `color.a` : les draws du mode 8 laissent `color`
-        // à zéro, donc le port rendait de toute façon un plan totalement transparent.
-        // When `mb.z > 0.5`, sample the pre-composited RGBA texture (`texImg`, e.g. screen
-        // with zoom-bound mosaics baked in) instead of raw NV12 so mosaics warp in 3D too.
-        float3 rgb = (layer.mb.z > 0.5)
-            ? texImg.sample(samp, uv).rgb
-            : sample_yuv(uv, texY, texUV);
+        // The precomposed portrait is premultiplied RGBA. Keep its transparent background.
+        if (layer.mb.z > 0.5) return texImg.sample(samp, uv) * tilt_a;
+        float3 rgb = sample_yuv(uv, texY, texUV, yuvRange);
         return float4(rgb * tilt_a, tilt_a);
     }
 
@@ -489,7 +486,7 @@ fragment float4 ps_main(VSOut i [[stage_in]],
         int taps = int(layer.mb.x);
         if (taps <= 1 || dot(duv, duv) < 1e-9)
         {
-            rgb = sample_yuv(uv_now, texY, texUV);
+            rgb = sample_yuv(uv_now, texY, texUV, yuvRange);
         }
         else
         {
@@ -498,7 +495,7 @@ fragment float4 ps_main(VSOut i [[stage_in]],
             {
                 if (k >= taps) break;
                 float t = float(k) / float(taps - 1);
-                acc += sample_yuv(uv_prev + duv * t, texY, texUV);
+                acc += sample_yuv(uv_prev + duv * t, texY, texUV, yuvRange);
             }
             rgb = acc / float(taps);
         }
@@ -645,6 +642,7 @@ inline float portrait_raw_alpha(float2 uv,
 
 fragment float4 ps_portrait_blur_h(VSOut i [[stage_in]],
                                    constant Layer &layer [[buffer(0)]],
+                                   constant float4 &yuvRange [[buffer(1)]],
                                    texture2d<float, access::sample> texY [[texture(0)]],
                                    texture2d<float, access::sample> texUV [[texture(1)]])
 {
@@ -653,11 +651,11 @@ fragment float4 ps_portrait_blur_h(VSOut i [[stage_in]],
     float u_max = layer.fx.w;
     if (abs(step_uv.x) <= 1e-6 && abs(step_uv.y) <= 1e-6)
     {
-        return float4(sample_yuv(i.uv, texY, texUV), 1.0);
+        return float4(sample_yuv(i.uv, texY, texUV, yuvRange), 1.0);
     }
     auto sample_clamped = [&](float2 uv) -> float3 {
         float2 c = float2(clamp(uv.x, u_min, u_max), uv.y);
-        return sample_yuv(c, texY, texUV);
+        return sample_yuv(c, texY, texUV, yuvRange);
     };
     float3 sum = sample_clamped(i.uv) * 0.28;
     sum += sample_clamped(i.uv + step_uv) * 0.18;
@@ -671,6 +669,7 @@ fragment float4 ps_portrait_blur_h(VSOut i [[stage_in]],
 
 fragment float4 ps_portrait_composite(VSOut i [[stage_in]],
                                       constant Layer &layer [[buffer(0)]],
+                                      constant float4 &yuvRange [[buffer(1)]],
                                       texture2d<float, access::sample> texY [[texture(0)]],
                                       texture2d<float, access::sample> texUV [[texture(1)]],
                                       texture2d<float, access::sample> texImg [[texture(2)]],
@@ -715,7 +714,7 @@ fragment float4 ps_portrait_composite(VSOut i [[stage_in]],
         outline = clamp(mx - a, 0.0, 1.0);
     }
 
-    float3 sharp = sample_yuv(i.uv, texY, texUV);
+    float3 sharp = sample_yuv(i.uv, texY, texUV, yuvRange);
     float coverage = clamp(a + outline, 0.0, 1.0);
     float3 person = sharp * a + layer.color.rgb * outline;
 

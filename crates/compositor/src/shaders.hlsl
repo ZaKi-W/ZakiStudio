@@ -331,6 +331,8 @@ float4 ps_main(VSOut i) : SV_Target
         float2 p = float2(r.x, r.y) * plane_px - plane_px * 0.5;
         float d = sd_round_rect(p, plane_px * 0.5, max(radius_px, 0.0));
         float tilt_a = 1.0 - smoothstep(0.0, 1.5, d);
+        // The flat portrait already contains premultiplied alpha. Only mip 0 was drawn.
+        if (mb.z > 0.5) return texImg.SampleLevel(samp, saturate(r.xy), 0.0) * tilt_a;
         return float4(sample_yuv(uv) * tilt_a, tilt_a); // prémultiplié, comme les autres modes
     }
 

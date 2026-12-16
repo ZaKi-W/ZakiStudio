@@ -212,7 +212,12 @@
 		"cancelling": "Cancelling…",
 		"exportCancelled": "Export cancelled",
 		"resolutionOriginal": "Original",
-		"elapsedTime": "Completed in {{duration}}"
+		"elapsedTime": "Completed in {{duration}}",
+		"exportSrt": "Also export SRT subtitles",
+		"exportSrtNoCaptions": "No captions",
+		"srtSaved": "Subtitles saved:",
+		"srtFailed": "Video saved, but SRT subtitles could not be saved.",
+		"srtCanceled": "Subtitle export canceled."
 	},
 	"inspector": {
 		"resetFocusPoint": "Reset focus point",

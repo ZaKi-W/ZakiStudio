@@ -24,6 +24,7 @@ export {
 	getCaptionSettings,
 	patchCaptionSettings,
 } from "./settings";
+export { buildDocumentSrt, deriveSrtExportPath } from "./srt";
 export type {
 	CaptionTranslation,
 	CaptionTranslations,

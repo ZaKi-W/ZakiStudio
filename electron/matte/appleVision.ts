@@ -40,10 +40,10 @@ function helperCandidates(): string[] {
 
 	return [
 		envPath,
-		path.join(appRoot, "crates", "target", "release", VISION_MATTE_HELPER_NAME),
-		path.join(appRoot, "crates", "target", "debug", VISION_MATTE_HELPER_NAME),
 		path.join(appRoot, "electron", "native", "bin", archTag, VISION_MATTE_HELPER_NAME),
 		path.join(resourceRoot, "electron", "native", "bin", archTag, VISION_MATTE_HELPER_NAME),
+		path.join(appRoot, "crates", "target", "release", VISION_MATTE_HELPER_NAME),
+		path.join(appRoot, "crates", "target", "debug", VISION_MATTE_HELPER_NAME),
 	].filter((candidate): candidate is string => Boolean(candidate));
 }
 

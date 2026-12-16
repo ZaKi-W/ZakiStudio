@@ -212,7 +212,12 @@
 		"cancelling": "Cancelando…",
 		"exportCancelled": "Exportação cancelada",
 		"resolutionOriginal": "Original",
-		"elapsedTime": "Concluído em {{duration}}"
+		"elapsedTime": "Concluído em {{duration}}",
+		"exportSrt": "Exportar também legendas SRT",
+		"exportSrtNoCaptions": "Sem legendas",
+		"srtSaved": "Legendas salvas em:",
+		"srtFailed": "O vídeo foi salvo, mas não foi possível salvar as legendas SRT.",
+		"srtCanceled": "Exportação de legendas cancelada."
 	},
 	"inspector": {
 		"resetFocusPoint": "Redefinir ponto de foco",

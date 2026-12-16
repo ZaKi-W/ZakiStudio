@@ -212,7 +212,12 @@
 		"cancelling": "Đang hủy…",
 		"exportCancelled": "Đã hủy xuất",
 		"resolutionOriginal": "Gốc",
-		"elapsedTime": "Hoàn tất trong {{duration}}"
+		"elapsedTime": "Hoàn tất trong {{duration}}",
+		"exportSrt": "Xuất cả phụ đề SRT",
+		"exportSrtNoCaptions": "Không có phụ đề",
+		"srtSaved": "Đã lưu phụ đề tại:",
+		"srtFailed": "Đã lưu video nhưng không thể lưu phụ đề SRT.",
+		"srtCanceled": "Đã hủy xuất phụ đề."
 	},
 	"inspector": {
 		"resetFocusPoint": "Đặt lại điểm lấy nét",
