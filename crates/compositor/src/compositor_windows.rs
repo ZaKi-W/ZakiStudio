@@ -88,6 +88,7 @@ pub struct Compositor {
     /// plusieurs fois par frame et dont l'accumulation serait écrasée.
     ann_copy: ID3D11Texture2D,
     ann_copy_srv: ID3D11ShaderResourceView,
+    ann_copy_rtv: ID3D11RenderTargetView,
     // accumulateur pour le flou de mouvement (supersampling temporel)
     accum: ID3D11Texture2D,
     accum_rtv: ID3D11RenderTargetView,
@@ -503,6 +504,9 @@ impl Compositor {
         let mut ann_copy: Option<ID3D11Texture2D> = None;
         dev.CreateTexture2D(&ann_desc, None, Some(&mut ann_copy))?;
         let ann_copy = ann_copy.unwrap();
+        // Before annotations, mip 0 doubles as a transparent portrait layer for 3D tilt.
+        let mut ann_copy_rtv: Option<ID3D11RenderTargetView> = None;
+        dev.CreateRenderTargetView(&ann_copy, None, Some(&mut ann_copy_rtv))?;
         let mut ann_copy_srv: Option<ID3D11ShaderResourceView> = None;
         dev.CreateShaderResourceView(&ann_copy, None, Some(&mut ann_copy_srv))?;
 
@@ -556,6 +560,7 @@ impl Compositor {
             e_srv,
             ann_copy,
             ann_copy_srv: ann_copy_srv.unwrap(),
+            ann_copy_rtv: ann_copy_rtv.unwrap(),
             accum,
             accum_rtv: accum_rtv.unwrap(),
             accum_srv: accum_srv.unwrap(),
@@ -1295,57 +1300,55 @@ impl Compositor {
                 ),
             }
         }
-        if crate::regions::is_identity_rotation(zoom_rotation) {
-            if main_portrait_active {
-                let p = active_portrait.unwrap();
-                let (my, _muv) = matte_srv.as_ref().unwrap();
-                let (s_u0, s_u1) = if lp.webcam_mirror {
-                    (su0 + 2.0 * hu, su0)
-                } else {
-                    (su0, su0 + 2.0 * hu)
-                };
-                self.draw_portrait_layer(
-                    p,
-                    matte_ptr,
-                    my,
-                    &sy,
-                    &suv,
-                    [scw, sch],
-                    [stw as f32, sth as f32],
-                    s_dst,
-                    [s_u0, sv0, s_u1, sv0 + 2.0 * hv],
-                    s_px,
-                    s_radius,
-                    lp.bg_color,
-                );
+        let tilted = tilt.is_some();
+        if main_portrait_active {
+            let p = active_portrait.unwrap();
+            let (my, _muv) = matte_srv.as_ref().unwrap();
+            let (s_u0, s_u1) = if p.camera_only && lp.webcam_mirror {
+                (su0 + 2.0 * hu, su0)
             } else {
-                self.draw_video(
-                    &LayerCB {
-                        dst: s_dst,
-                        src: [su0, sv0, su0 + 2.0 * hu, sv0 + 2.0 * hv],
-                        quad_px: s_px,
-                        radius_px: s_radius,
-                        mode: 0.0,
-                        color: [0.0, 0.0, 0.0, 1.0],
-                        src_prev: [su0_p, sv0_p, su0_p + 2.0 * hu_p, sv0_p + 2.0 * hv_p],
-                        dst_prev: s_dst_prev,
-                        mb: [mb_taps, 1.0, 1.0, 0.0],
-                        ..Default::default()
-                    },
-                    &sy,
-                    &suv,
-                );
-            }
-        } else {
+                (su0, su0 + 2.0 * hu)
+            };
+            self.draw_portrait_layer(
+                p,
+                matte_ptr,
+                my,
+                &sy,
+                &suv,
+                [scw, sch],
+                [stw as f32, sth as f32],
+                if tilted { [0.0, 0.0, 1.0, 1.0] } else { s_dst },
+                [s_u0, sv0, s_u1, sv0 + 2.0 * hv],
+                s_px,
+                if tilted { 0.0 } else { s_radius },
+                lp.bg_color,
+                tilted,
+            );
+        } else if !tilted {
+            self.draw_video(
+                &LayerCB {
+                    dst: s_dst,
+                    src: [su0, sv0, su0 + 2.0 * hu, sv0 + 2.0 * hv],
+                    quad_px: s_px,
+                    radius_px: s_radius,
+                    mode: 0.0,
+                    color: [0.0, 0.0, 0.0, 1.0],
+                    src_prev: [su0_p, sv0_p, su0_p + 2.0 * hu_p, sv0_p + 2.0 * hv_p],
+                    dst_prev: s_dst_prev,
+                    mb: [mb_taps, 1.0, 1.0, 0.0],
+                    ..Default::default()
+                },
+                &sy,
+                &suv,
+            );
+        }
+        if let Some(quad) = tilt.as_ref() {
             // Tilt 3D (zoom "rotation" iso/left/right) : warp bilinéaire inverse (mode 8, voir
             // shaders.hlsl). Pas de motion blur dans ce chemin — le tilt est un effet bref, la
             // simplification ne se voit pas. Les coins arrondis, eux, se voyaient : sans eux le
             // plan a des arêtes de couteau qui tranchent le contenu en pleine phrase, et l'œil lit
             // une découpe (« un overflow hidden qui tronque l'enregistrement ») là où il devrait
             // lire une inclinaison. Ils sont donc rendus, dans le repère DU PLAN.
-            let quad = tilt.unwrap_or_else(|| {
-                crate::regions::rotated_quad_corners_px(s_px[0], s_px[1], zoom_rotation)
-            });
             let corners = quad.corners;
             // Taille du plan dans son propre repère, avant projection : c'est là que vit le rayon,
             // pour qu'il reste un rayon constant le long du bord et non un arrondi qui s'étire avec
@@ -1372,6 +1375,9 @@ impl Compositor {
             let [tr0, tr1] = local(corners[1]);
             let [br0, br1] = local(corners[2]);
             let [bl0, bl1] = local(corners[3]);
+            if main_portrait_active {
+                self.ctx.PSSetShaderResources(2, Some(&[Some(self.ann_copy_srv.clone())]));
+            }
             self.draw_video(
                 &LayerCB {
                     dst: bbox_dst,
@@ -1379,7 +1385,8 @@ impl Compositor {
                     quad_px: [bbox_w, bbox_h],
                     // Le rayon suit la réduction du plan : l'écran incliné est plus petit, ses
                     // coins le sont d'autant, exactement comme s'il s'éloignait.
-                    radius_px: s_radius * quad.scale,
+                    radius_px: if main_cutout { 0.0 } else { s_radius * quad.scale },
+                    mb: [0.0, 0.0, if main_portrait_active { 1.0 } else { 0.0 }, 0.0],
                     mode: 8.0,
                     fx: [tl0, tl1, tr0, tr1],
                     src_prev: [br0, br1, bl0, bl1],
@@ -1389,6 +1396,9 @@ impl Compositor {
                 &sy,
                 &suv,
             );
+            if main_portrait_active {
+                self.ctx.PSSetShaderResources(2, Some(&[None]));
+            }
         }
 
         // --- curseur custom : suit le mapping src/dst (zoom+layout), click bounce,
@@ -1624,6 +1634,7 @@ impl Compositor {
                     w_px,
                     w_radius,
                     lp.bg_color,
+                    false,
                 );
             } else {
                 if cfg.shadow && !webcam_is_block && shape_fade > 0.0 {
@@ -1944,6 +1955,7 @@ impl Compositor {
         quad_px: [f32; 2],
         radius_px: f32,
         bg_color: [f32; 4],
+        tilted: bool,
     ) {
         let mode_code = p.mode_code();
         let [u0, v0, u1, v1] = src;
@@ -2038,6 +2050,10 @@ impl Compositor {
             self.bind_compose_state();
         }
 
+        if tilted {
+            self.ctx.OMSetRenderTargets(Some(&[Some(self.ann_copy_rtv.clone())]), None);
+            self.ctx.ClearRenderTargetView(&self.ann_copy_rtv, &[0.0; 4]);
+        }
         self.ctx.PSSetShader(&self.ps_portrait_composite, None);
         self.upload_cb(&LayerCB {
             dst,
@@ -2062,7 +2078,11 @@ impl Compositor {
         );
         self.ctx.Draw(4, 0);
         self.ctx.PSSetShaderResources(0, Some(&[None, None, None, None]));
-        self.ctx.PSSetShader(&self.ps, None);
+        if tilted {
+            self.bind_compose_state();
+        } else {
+            self.ctx.PSSetShader(&self.ps, None);
+        }
     }
 
     pub unsafe fn compose_frame_mb(

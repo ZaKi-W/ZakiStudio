@@ -212,7 +212,12 @@
 		"cancelling": "취소 중…",
 		"exportCancelled": "내보내기가 취소되었습니다",
 		"resolutionOriginal": "원본",
-		"elapsedTime": "내보내기 소요 시간 {{duration}}"
+		"elapsedTime": "내보내기 소요 시간 {{duration}}",
+		"exportSrt": "SRT 자막도 내보내기",
+		"exportSrtNoCaptions": "자막 없음",
+		"srtSaved": "자막 저장 위치:",
+		"srtFailed": "동영상은 저장했지만 SRT 자막을 저장하지 못했습니다.",
+		"srtCanceled": "자막 내보내기를 취소했습니다."
 	},
 	"inspector": {
 		"resetFocusPoint": "포커스 지점 재설정",

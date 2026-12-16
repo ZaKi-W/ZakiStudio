@@ -219,9 +219,6 @@ export function NewEditorShell() {
 		[dirty],
 	);
 
-	const primaryAssetPath =
-		document?.assets.find((a) => a.id === document.project.primaryAssetId)?.originalPath ?? null;
-	void primaryAssetPath;
 	const clips: AxcutClip[] = document?.timeline.clips ?? [];
 	const visibleClips = useMemo(() => (document ? resolveVisibleClips(document) : []), [document]);
 	const hasProject = Boolean(document);
@@ -737,7 +734,7 @@ export function NewEditorShell() {
 	const handleConfirmUnsaved = useCallback(
 		(choice: UnsavedChoice) => {
 			if (!unsavedPrompt) return;
-			const { action, resolve } = unsavedPrompt;
+			const { resolve } = unsavedPrompt;
 			setUnsavedPrompt(null);
 			// ponytail: resolve the action when the user picks save / discard.
 			// The "continue with action" path is handled below in handleNewRecording /
@@ -759,11 +756,6 @@ export function NewEditorShell() {
 						}
 					}
 				}
-				if (action === "record") {
-					void window.electronAPI?.startNewRecording?.().catch((err) => {
-						console.warn("[editor] failed to start a new recording:", err);
-					});
-				}
 				resolve(choice);
 			})();
 		},
@@ -778,6 +770,26 @@ export function NewEditorShell() {
 			});
 		}
 	}, [promptUnsaved]);
+
+	const handleOpenRecordingHud = useCallback(async () => {
+		const choice = await promptUnsaved("record");
+		if (choice !== "cancel") {
+			void window.electronAPI?.switchToHud?.().catch((err) => {
+				console.warn("[editor] failed to switch to recording HUD:", err);
+			});
+		}
+	}, [promptUnsaved]);
+
+	const handleModeChange = useCallback(
+		(nextMode: EditorMode) => {
+			if (nextMode === "rec") {
+				void handleOpenRecordingHud();
+				return;
+			}
+			setMode(nextMode);
+		},
+		[handleOpenRecordingHud],
+	);
 
 	const handleExport = useCallback(() => {
 		if (!hasAsset) {
@@ -1187,7 +1199,7 @@ export function NewEditorShell() {
 			<NativePlaybackSync visibleClips={visibleClips} clips={clips} />
 			<EditorTopBar
 				mode={mode}
-				onModeChange={setMode}
+				onModeChange={handleModeChange}
 				projectTitle={project?.title ?? null}
 				dirty={dirty}
 				canUndo={canUndo}

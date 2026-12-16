@@ -1,17 +1,8 @@
-// Export dialog for the new editor. Wires together:
-// 1. pickExportSavePath (native save dialog)
-// 2. the native D3D exporter (exportMultiNative / exportGifNative)
-// 3. writeExportToPath (writes the resulting buffer to disk)
-//
-// Format/quality/GIF options live in the dialog's local state. The
-// legacy `ExportDialog` (in components/video-editor) is the rich version
-// used by the legacy VideoEditor; this one is a compact surface tuned for
-// the new shell's modal style.
-
 import { Download, FileVideo, FolderOpen, Loader2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { useScopedT } from "@/contexts/I18nContext";
+import { buildDocumentSrt, deriveSrtExportPath } from "@/lib/ai-edition/captions";
 import {
 	collectEffectiveClipDims,
 	type Dims,
@@ -19,10 +10,8 @@ import {
 	resolveAspectRatioValue,
 } from "@/lib/ai-edition/document/outputFormat";
 import { performanceBaseline } from "@/lib/ai-edition/perf/performanceBaseline";
-import { portraitSource } from "@/lib/ai-edition/portrait/source";
 import type { AxcutDocument } from "@/lib/ai-edition/schema";
 import { getEditorSettings } from "@/lib/ai-edition/store/editorSettings";
-import { resolveClipSourceEndSec } from "@/lib/ai-edition/timeline/clipDuration";
 import { calculateSpeedAdjustedDurationSec } from "@/lib/ai-edition/timeline/speed";
 import {
 	calculatePresetMp4ExportSettings,
@@ -44,8 +33,7 @@ import {
 	exportMultiNative,
 	useIsCpuCompositor,
 } from "@/native";
-import type { CompositorClipInput } from "@/native/contracts";
-import { buildSceneDescription, resolveVisibleClips } from "@/native/sceneDescription";
+import { buildSceneDescription } from "@/native/sceneDescription";
 import { ModalShell } from "./Modals";
 import styles from "./NewEditorShell.module.css";
 
@@ -99,43 +87,23 @@ function formatHms(totalSeconds: number): string {
 	return [h, m, sec].map((v) => v.toString().padStart(2, "0")).join(":");
 }
 
-/** Maps the document's timeline to the native multiclip export contract: ordered,
- *  trim-narrowed clips (`resolveVisibleClips` — shared with `buildSceneDescription` and
- *  `NativeCompositorOverlay`, so export/preview/scene all see the exact same clip stream),
- *  each with its asset's screen file + camera file (falls back to the screen when a clip has
- *  no camera — the no-webcam layout is a later step) and its source trim. */
-function buildNativeClipList(document: AxcutDocument): CompositorClipInput[] {
-	const assetById = new Map(document.assets.map((a) => [a.id, a]));
-	const cameraOnly = getEditorSettings(document).recordingMode === "camera-only";
-	return resolveVisibleClips(document).flatMap((clip) => {
-		const asset = assetById.get(clip.assetId);
-		if (!asset?.originalPath) {
-			return [];
-		}
-		const cam = asset.cameraTrack;
-		const mattePath = portraitSource(asset, cameraOnly)?.mattePath;
-		// sourceEndSec is optional in the schema (unknown until probed) — fall back through
-		// the single canonical precedence used by every consumer (clip.probe → asset.duration
-		// → timeline-length guess). See `resolveClipSourceEndSec` for the full order.
-		const sourceEndSec = resolveClipSourceEndSec(clip, asset);
-		// ponytail: matches the rule in `buildSceneDescription` — screen recordings
-		// from this app always carry a decodable audio track (the webcam path
-		// never does), so the only clips that reach this branch already have audio.
-		// If a per-asset audio-probe flag lands on the schema later, swap to
-		// `Boolean(asset.audio)` here too and keep these two derivation paths in
-		// lock-step with `buildSceneDescription` in src/native/sceneDescription.ts.
-		return [
-			{
-				screenPath: asset.originalPath,
-				webcamPath: cam?.sourcePath ?? asset.originalPath,
-				...(mattePath ? { mattePath } : {}),
-				sourceStartSec: clip.sourceStartSec,
-				sourceEndSec,
-				webcamOffsetSec: cam ? (cam.startMs + cam.offsetMs) / 1000 : 0,
-				hasAudio: true,
-			},
-		];
-	});
+type SubtitleResult = { status: "saved"; path: string } | { status: "failed" | "canceled" };
+
+export async function saveCompanionSrt(
+	videoPath: string,
+	srt: string,
+	write: Window["electronAPI"]["writeExportToPath"],
+): Promise<SubtitleResult> {
+	try {
+		const path = deriveSrtExportPath(videoPath);
+		const result = await write(new TextEncoder().encode(srt).buffer, path);
+		if (result.success) return { status: "saved", path: result.path ?? path };
+		if (result.canceled) return { status: "canceled" };
+		console.warn("[export] failed to save subtitles:", result.error ?? result.message);
+	} catch (error) {
+		console.warn("[export] failed to save subtitles:", error);
+	}
+	return { status: "failed" };
 }
 
 const RESOLUTION_OPTIONS: Array<{
@@ -189,10 +157,12 @@ export function ExportDialog({ open, onClose, document }: ExportDialogProps) {
 	);
 	const [gifSize, setGifSize] = useState<GifSizePreset>(initialPreferences.exportGifSize);
 	const [gifLoop, setGifLoop] = useState<boolean>(initialPreferences.exportGifLoop);
+	const [exportSrt, setExportSrt] = useState<boolean>(initialPreferences.exportSrt);
 	const [phase, setPhase] = useState<Phase>("idle");
 	const [progress, setProgress] = useState<ExportProgress | null>(null);
 	const [error, setError] = useState<string | null>(null);
 	const [savedPath, setSavedPath] = useState<string | null>(null);
+	const [subtitleResult, setSubtitleResult] = useState<SubtitleResult | null>(null);
 	const [elapsedSec, setElapsedSec] = useState<number | null>(null);
 	const [cancelling, setCancelling] = useState(false);
 
@@ -291,12 +261,19 @@ export function ExportDialog({ open, onClose, document }: ExportDialogProps) {
 		[smallestSource, EXPORT_ASPECT],
 	);
 	const resolvedGifDims = gifOutputDims(gifSize, gifSourceDims);
-	const estimatedDurationSec = useMemo(() => {
-		if (!document) return 0;
-		const clips = buildNativeClipList(document);
-		const scene = buildSceneDescription(document);
-		return calculateSpeedAdjustedDurationSec(clips, scene.speedRegions);
-	}, [document]);
+	const scene = useMemo(
+		() => (open && document ? buildSceneDescription(document) : null),
+		[open, document],
+	);
+	const estimatedDurationSec = useMemo(
+		() => (scene ? calculateSpeedAdjustedDurationSec(scene.clips, scene.speedRegions) : 0),
+		[scene],
+	);
+	const srt = useMemo(
+		() => (open && format === "mp4" && document ? buildDocumentSrt(document).srt : ""),
+		[open, format, document],
+	);
+	const hasSubtitles = srt.length > 0;
 	const estimatedMaxOutputSizeMb =
 		estimatedDurationSec > 0
 			? Math.ceil(((selectedMp4Settings.bitrate + 192_000) * estimatedDurationSec) / 8_000_000)
@@ -308,6 +285,7 @@ export function ExportDialog({ open, onClose, document }: ExportDialogProps) {
 			setProgress(null);
 			setError(null);
 			setSavedPath(null);
+			setSubtitleResult(null);
 			setCancelling(false);
 		}
 	}, [open]);
@@ -330,7 +308,7 @@ export function ExportDialog({ open, onClose, document }: ExportDialogProps) {
 	};
 
 	const handleStart = async () => {
-		if (!document) return;
+		if (!document || !scene) return;
 		const asset = primaryAsset;
 		if (!asset) {
 			setError(t("exportDialog.addVideoBeforeExporting"));
@@ -344,6 +322,7 @@ export function ExportDialog({ open, onClose, document }: ExportDialogProps) {
 		setError(null);
 		setProgress(null);
 		setSavedPath(null);
+		setSubtitleResult(null);
 		setElapsedSec(null);
 		setCancelling(false);
 
@@ -361,24 +340,14 @@ export function ExportDialog({ open, onClose, document }: ExportDialogProps) {
 			return;
 		}
 
-		// Both formats go through the native D3D exporter — same clips, same scene,
-		// same frame walk in the compositor crate; only the container differs. There
-		// is no CPU/web fallback: that path silently regressed to an ultra-slow CPU
-		// render once, which is exactly the failure mode a flag-gated fallback
-		// invites. Background/layout/webcam/cursor/effects come from the same scene
-		// as the live preview, so an export can no longer disagree with what the
-		// user previewed.
 		{
 			setPhase("rendering");
-			// Render the real timeline when there are clips; else fall back to the fixture.
-			const clips = buildNativeClipList(document);
-			const scene = buildSceneDescription(document);
+			const { clips } = scene;
 			// GIF runs at its own frame rate, so the progress total has to use it.
 			const outFps = format === "gif" ? gifFrameRate : fps;
 			// Total frames the encoder will produce, adjusted for speed regions so the
 			// progress percentage and ETA stay accurate when clips are sped up or slowed down.
-			const totalDurationSec = calculateSpeedAdjustedDurationSec(clips, scene.speedRegions);
-			const totalFrames = Math.max(1, Math.round(totalDurationSec * outFps));
+			const totalFrames = Math.max(1, Math.round(estimatedDurationSec * outFps));
 			const startedAt = Date.now();
 			const unsubscribeProgress = window.electronAPI?.onNativeExportProgress?.((frames) => {
 				const elapsedS = (Date.now() - startedAt) / 1000;
@@ -425,14 +394,25 @@ export function ExportDialog({ open, onClose, document }: ExportDialogProps) {
 				finishFailure = null;
 				finishCancellation = null;
 				setSavedPath(pickedPath);
+				let subtitles: SubtitleResult | null = null;
+				if (exportSrt && srt) {
+					setPhase("writing");
+					subtitles = await saveCompanionSrt(pickedPath, srt, (data, path) =>
+						window.electronAPI.writeExportToPath(data, path),
+					);
+					setSubtitleResult(subtitles);
+				}
 				const wallSec =
 					Number.isFinite(stats.wallS) && stats.wallS >= 0
 						? stats.wallS
 						: (Date.now() - startedAt) / 1000;
 				setElapsedSec(wallSec);
 				setPhase("done");
-				toast.success(t("exportDialog.exportedVideo"), {
-					description: `${pickedPath} · ${formatHms(stats.videoDurationS)} ${t("exportDialog.exportedVideoOf")} ${formatHms(stats.wallS)}`,
+				const srtSummary = subtitles?.status === "saved" ? " + .srt" : "";
+				const failed = subtitles?.status === "failed";
+				const notify = failed ? toast.warning : toast.success;
+				notify(t(failed ? "exportDialog.srtFailed" : "exportDialog.exportedVideo"), {
+					description: `${pickedPath}${srtSummary} · ${formatHms(stats.videoDurationS)} ${t("exportDialog.exportedVideoOf")} ${formatHms(wallSec)}`,
 					action: {
 						label: t("exportDialog.showInFolder"),
 						onClick: () => {
@@ -721,6 +701,27 @@ export function ExportDialog({ open, onClose, document }: ExportDialogProps) {
 								</div>
 							</details>
 						</div>
+						<div className={styles.paneRow} style={{ margin: "10px 0 0" }}>
+							<span className="label">
+								{t("exportDialog.exportSrt")}
+								{!hasSubtitles ? (
+									<span style={{ marginLeft: 6, fontSize: 11, color: "var(--muted)" }}>
+										({t("exportDialog.exportSrtNoCaptions")})
+									</span>
+								) : null}
+							</span>
+							<button
+								type="button"
+								className={`${styles.toggle} ${exportSrt && hasSubtitles ? styles.isOn : ""}`}
+								aria-label={t("exportDialog.exportSrt")}
+								aria-pressed={exportSrt && hasSubtitles}
+								disabled={isBusy || !hasSubtitles}
+								onClick={() => {
+									setExportSrt(!exportSrt);
+									saveUserPreferences({ exportSrt: !exportSrt });
+								}}
+							/>
+						</div>
 						<div
 							style={{
 								marginTop: 10,
@@ -730,6 +731,7 @@ export function ExportDialog({ open, onClose, document }: ExportDialogProps) {
 						>
 							{selectedMp4Settings.width} × {selectedMp4Settings.height}
 							{estimatedMaxOutputSizeMb !== null ? ` · ≈ ${estimatedMaxOutputSizeMb} MB` : ""}
+							{exportSrt && hasSubtitles ? " · + SRT" : ""}
 						</div>
 					</section>
 				) : (
@@ -830,6 +832,7 @@ export function ExportDialog({ open, onClose, document }: ExportDialogProps) {
 					error={error}
 					pct={pct}
 					savedPath={savedPath}
+					subtitleResult={subtitleResult}
 					elapsedSec={elapsedSec}
 				/>
 
@@ -948,6 +951,7 @@ function ProgressBlock({
 	error,
 	pct,
 	savedPath,
+	subtitleResult,
 	elapsedSec,
 }: {
 	phase: Phase;
@@ -955,6 +959,7 @@ function ProgressBlock({
 	error: string | null;
 	pct: number;
 	savedPath: string | null;
+	subtitleResult: SubtitleResult | null;
 	elapsedSec: number | null;
 }) {
 	const t = useScopedT("editor");
@@ -996,6 +1001,28 @@ function ProgressBlock({
 						{t("exportDialog.savedTo")}{" "}
 						<span style={{ fontFamily: "var(--font-mono)" }}>{savedPath}</span>
 					</div>
+					{subtitleResult?.status === "saved" ? (
+						<div
+							style={{
+								minWidth: 0,
+								overflow: "hidden",
+								textOverflow: "ellipsis",
+								font: "500 11px/1.3 var(--font-mono)",
+								color: "var(--muted)",
+							}}
+						>
+							{t("exportDialog.srtSaved")} {subtitleResult.path}
+						</div>
+					) : null}
+					{subtitleResult && subtitleResult.status !== "saved" ? (
+						<div role="status">
+							{t(
+								subtitleResult.status === "failed"
+									? "exportDialog.srtFailed"
+									: "exportDialog.srtCanceled",
+							)}
+						</div>
+					) : null}
 					{elapsedSec !== null ? (
 						<div
 							style={{

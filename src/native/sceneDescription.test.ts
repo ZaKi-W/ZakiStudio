@@ -1728,6 +1728,52 @@ describe("buildSceneDescription.portrait", () => {
 		expect(scene.portrait?.outlineEnabled).toBe(false);
 	});
 
+	it("uses the main matte without decoding or applying the offset of a hidden camera", () => {
+		const asset = makeAsset({
+			id: "a1",
+			originalPath: "/main.mp4",
+			mainMatte: {
+				sourcePath: "/main.mp4",
+				mattePath: "/main-mask.mp4",
+				matteKey: "k",
+				matteEngine: "apple-vision",
+				matteGeneratedAt: "2026-12-15T00:00:00.000Z",
+			},
+			cameraTrack: {
+				sourcePath: "/hidden.mp4",
+				startMs: 1000,
+				offsetMs: 20,
+				visible: false,
+				mattePath: "/camera-mask.mp4",
+			},
+		});
+		const scene = buildSceneDescription(
+			makeDoc({
+				assets: [asset],
+				timeline: {
+					clips: [
+						makeClip({
+							id: "c1",
+							assetId: "a1",
+							sourceStartSec: 0,
+							sourceEndSec: 5,
+							timelineStartSec: 0,
+							timelineEndSec: 5,
+						}),
+					],
+					trimRanges: [],
+				},
+				legacyEditor: { portraitMode: "cutout", webcamMirrored: true },
+			}),
+		);
+		expect(scene.clips[0]).toMatchObject({
+			webcamPath: "",
+			webcamOffsetSec: 0,
+			mattePath: "/main-mask.mp4",
+		});
+		expect(scene.portrait?.cameraOnly).toBeUndefined();
+	});
+
 	it("serializes asset.mainMatte.mattePath in camera-only recording mode", () => {
 		const asset = makeAsset({
 			id: "a1",
@@ -1758,6 +1804,7 @@ describe("buildSceneDescription.portrait", () => {
 		});
 
 		const scene = buildSceneDescription(doc);
+		expect(scene.portrait?.cameraOnly).toBe(true);
 		expect(scene.clips[0].mattePath).toBe("/cache/main-matte.mp4");
 		expect(scene.portrait?.mode).toBe("cutout");
 	});

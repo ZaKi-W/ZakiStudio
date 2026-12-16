@@ -46,6 +46,50 @@ use std::cell::RefCell;
 // CVMetalTextureCache — le pont CVPixelBuffer → MTLTexture
 // ---------------------------------------------------------------------------
 
+/// Keep the range with the planes: the screen and webcam can use different
+/// bit depths and ranges even when composited in the same render pass.
+struct VideoPlanes {
+    y: metal::Texture,
+    uv: metal::Texture,
+    range: [f32; 4],
+}
+
+impl VideoPlanes {
+    fn bind(&self, enc: &metal::RenderCommandEncoderRef) {
+        enc.set_fragment_texture(0, Some(&self.y));
+        enc.set_fragment_texture(1, Some(&self.uv));
+        enc.set_fragment_bytes(1, 16, self.range.as_ptr().cast());
+    }
+}
+
+/// Y gain/bias and CbCr gain/bias for normalized Metal samples. CoreVideo
+/// stores 10-bit codes in the most significant bits of a 16-bit word.
+fn yuv_range(ten_bit: bool, full: bool) -> [f32; 4] {
+    let scale = if ten_bit { 65535.0 / 64.0 } else { 255.0 };
+    let (black, white, center, chroma_span) = match (ten_bit, full) {
+        (true, true) => (0.0, 1023.0, 512.0, 1023.0),
+        (true, false) => (64.0, 940.0, 512.0, 896.0),
+        (false, true) => (0.0, 255.0, 128.0, 255.0),
+        (false, false) => (16.0, 235.0, 128.0, 224.0),
+    };
+    [scale / (white - black), -black / (white - black), scale / chroma_span, -center / chroma_span]
+}
+
+#[test]
+fn yuv_ranges_map_black_white_and_neutral_chroma() {
+    for (ten_bit, full, black, white, neutral, scale) in [
+        (true, true, 0.0, 1023.0, 512.0, 64.0 / 65535.0),
+        (true, false, 64.0, 940.0, 512.0, 64.0 / 65535.0),
+        (false, true, 0.0, 255.0, 128.0, 1.0 / 255.0),
+        (false, false, 16.0, 235.0, 128.0, 1.0 / 255.0),
+    ] {
+        let [y, bias, uv, offset] = yuv_range(ten_bit, full);
+        assert!((black * scale * y + bias).abs() < 1e-6);
+        assert!((white * scale * y + bias - 1.0).abs() < 1e-6);
+        assert!((neutral * scale * uv + offset).abs() < 1e-6);
+    }
+}
+
 /// Newtype safe Rust pour `CVMetalTextureCacheRef` (`*mut __CVMetalTextureCache`).
 pub(crate) struct CVMetalTextureCache(std::ptr::NonNull<std::ffi::c_void>);
 
@@ -87,6 +131,7 @@ extern "C" {
     fn CVPixelBufferGetHeightOfPlane(p: *mut std::ffi::c_void, plane_index: usize) -> usize;
     fn CVPixelBufferGetWidth(p: *mut std::ffi::c_void) -> usize;
     fn CVPixelBufferGetHeight(p: *mut std::ffi::c_void) -> usize;
+    fn CVPixelBufferGetPixelFormatType(p: *mut std::ffi::c_void) -> u32;
 }
 
 /// `retain` ObjC sur un `id`. `CVMetalTextureGetTexture` rend une référence
@@ -261,6 +306,8 @@ pub struct Compositor {
     /// le RT reviendrait à AJOUTER du blanc à ce qui est déjà dessous : sur un fond clair,
     /// le curseur disparaît. Même raisonnement que côté D3D11.
     accum: metal::Texture,
+    // A tilted portrait must sample accum (blur / virtual background) while writing RGBA.
+    tilted_portrait: std::cell::OnceCell<metal::Texture>,
     /// Pyramide dual-Kawase du flou de fond : demi, quart, huitième de la taille de rendu.
     /// Dérivée de la taille de rendu et non d'une constante — sinon le rayon effectif du
     /// flou changerait avec la résolution de sortie.
@@ -569,6 +616,7 @@ impl Compositor {
             pipeline_fs_tex,
             pipeline_add,
             accum,
+            tilted_portrait: std::cell::OnceCell::new(),
             blur_half,
             blur_quarter,
             blur_eighth,
@@ -679,23 +727,37 @@ impl Compositor {
         }
     }
 
-    /// Crée les `MTLTexture` Y (`R8Unorm`) et UV (`RG8Unorm`) de la frame. Zéro copie :
-    /// les textures Metal partagent l'IOSurface du `CVPixelBuffer`. API symétrique de
-    /// `compositor_windows::nv12_srvs`.
-    pub unsafe fn nv12_srvs(
+    /// Crée les `MTLTexture` Y et UV de la frame. Zéro copie : les textures Metal
+    /// partagent l'IOSurface du `CVPixelBuffer`. Gère à la fois le NV12 8-bit
+    /// (`R8Unorm` / `RG8Unorm`) et le P010 10-bit bi-planaire (`R16Unorm` /
+    /// `RG16Unorm`, typique des vidéos HEVC Main 10 / `yuv420p10le` / iPhone).
+    /// API symétrique de `compositor_windows::nv12_srvs`.
+    unsafe fn nv12_srvs(
         &self,
         frame: *const AVFrame,
-    ) -> Result<(metal::Texture, metal::Texture)> {
+    ) -> Result<VideoPlanes> {
         let pb = Self::pixel_buffer_of(frame).ok_or_else(|| {
             anyhow!(
                 "nv12_srvs: pas de CVPixelBufferRef (format={}, ni sentinel D3D11 ni VIDEOTOOLBOX)",
                 if frame.is_null() { -1 } else { (*frame).format }
             )
         })?;
+        let pix_fmt = CVPixelBufferGetPixelFormatType(pb);
+        let (is_10bit_biplanar, full_range) = match &pix_fmt.to_be_bytes() {
+            b"xf20" | b"xf22" | b"xf44" => (true, true),
+            b"x420" | b"x422" | b"x444" => (true, false),
+            b"420f" => (false, true),
+            _ => (false, false),
+        };
+        let (y_fmt, uv_fmt) = if is_10bit_biplanar {
+            (metal::MTLPixelFormat::R16Unorm, metal::MTLPixelFormat::RG16Unorm)
+        } else {
+            (metal::MTLPixelFormat::R8Unorm, metal::MTLPixelFormat::RG8Unorm)
+        };
         let cache = &self.metal_texture_cache;
-        let y = cache.make_texture_from_pixel_buffer(pb, 0, metal::MTLPixelFormat::R8Unorm)?;
-        let uv = cache.make_texture_from_pixel_buffer(pb, 1, metal::MTLPixelFormat::RG8Unorm)?;
-        Ok((y, uv))
+        let y = cache.make_texture_from_pixel_buffer(pb, 0, y_fmt)?;
+        let uv = cache.make_texture_from_pixel_buffer(pb, 1, uv_fmt)?;
+        Ok(VideoPlanes { y, uv, range: yuv_range(is_10bit_biplanar, full_range) })
     }
 
     /// Vide le `CVMetalTextureCache` — API symétrique de
@@ -721,15 +783,17 @@ impl Compositor {
         &self,
         enc: &metal::RenderCommandEncoderRef,
         cb: &LayerCB,
-        tex: Option<(&metal::Texture, &metal::Texture)>,
+        tex: Option<&VideoPlanes>,
     ) {
         let bytes = std::mem::size_of::<LayerCB>() as u64;
         let ptr = cb as *const LayerCB as *const std::ffi::c_void;
         enc.set_vertex_bytes(0, bytes, ptr);
         enc.set_fragment_bytes(0, bytes, ptr);
-        if let Some((y, uv)) = tex {
-            enc.set_fragment_texture(0, Some(y));
-            enc.set_fragment_texture(1, Some(uv));
+        if let Some(planes) = tex {
+            planes.bind(enc);
+        } else {
+            // ps_main also handles non-video layers, which ignore this uniform.
+            enc.set_fragment_bytes(1, 16, cb.color.as_ptr().cast());
         }
         enc.draw_primitives(metal::MTLPrimitiveType::TriangleStrip, 0, 4);
     }
@@ -744,10 +808,9 @@ impl Compositor {
         &self,
         enc: &metal::RenderCommandEncoderRef,
         cb: &LayerCB,
-        y: &metal::Texture,
-        uv: &metal::Texture,
+        planes: &VideoPlanes,
     ) {
-        self.draw_layer(enc, cb, Some((y, uv)));
+        self.draw_layer(enc, cb, Some(planes));
     }
 
     /// Ombre portée (mode 2) — port mot pour mot de `compositor_windows::draw_shadow` :
@@ -966,8 +1029,7 @@ impl Compositor {
         center_px: [f32; 2],
         cut: [f32; 4],
         radius: f32,
-        y: &metal::Texture,
-        uv: &metal::Texture,
+        planes: &VideoPlanes,
         rgba_override: Option<&metal::Texture>,
     ) {
         let (rw, rh) = (self.render_w as f32, self.render_h as f32);
@@ -1009,8 +1071,7 @@ impl Compositor {
                 mb: [1.0, 0.0, if rgba_override.is_some() { 1.0 } else { 0.0 }, 0.0],
                 ..Default::default()
             },
-            y,
-            uv,
+            planes,
         );
     }
 
@@ -1586,7 +1647,7 @@ impl Compositor {
         }
         *self.last_static_key.borrow_mut() = static_key;
 
-        let (sy, suv) = self.nv12_srvs(screen)?;
+        let screen_planes = self.nv12_srvs(screen)?;
         let webcam_tex = if use_webcam {
             self.nv12_srvs(webcam).ok()
         } else {
@@ -1612,8 +1673,7 @@ impl Compositor {
         // Les deux plans écran restent liés par défaut : les quads de couleur ne les
         // échantillonnent pas, mais Metal veut des slots renseignés pour les draws qui, eux,
         // le font.
-        enc.set_fragment_texture(0, Some(&sy));
-        enc.set_fragment_texture(1, Some(&suv));
+        screen_planes.bind(enc);
 
         // --- fond --- (parité `compositor_windows.rs`, section « fond »)
         match scene_ref.as_ref().map(|s| s.background.clone()) {
@@ -1677,8 +1737,7 @@ impl Compositor {
             self.blur_bg(cmd_buf)?;
         }
         let enc = self.begin_pass(cmd_buf, &self.rt, None, &self.pipeline_main)?;
-        enc.set_fragment_texture(0, Some(&sy));
-        enc.set_fragment_texture(1, Some(&suv));
+        screen_planes.bind(enc);
 
         // --- écran : ombre puis vidéo ---
         let s_px = [g.s_dst[2] * rw, g.s_dst[3] * rh];
@@ -1721,25 +1780,37 @@ impl Compositor {
                         && g.source_t < a.end_sec as f32
                 })
             });
+        let flat_target = tilt.as_ref().filter(|_| main_portrait_active).map(|_| {
+            self.tilted_portrait.get_or_init(|| {
+                make_texture(
+                    &self.gpu.device,
+                    metal::MTLPixelFormat::RGBA8Unorm,
+                    self.render_w,
+                    self.render_h,
+                    metal::MTLStorageMode::Private,
+                    metal::MTLTextureUsage::RenderTarget | metal::MTLTextureUsage::ShaderRead,
+                )
+            })
+        });
         match tilt.as_ref() {
-            None if main_portrait_active => {
+            _ if main_portrait_active => {
                 enc.end_encoding();
                 let p = active_portrait.unwrap();
-                let (my, _muv) = matte_tex.as_ref().unwrap();
-                let (s_u0, s_u1) = if lp.webcam_mirror { (su1, su0) } else { (su0, su1) };
+                let matte = matte_tex.as_ref().unwrap();
+                let (s_u0, s_u1) = if p.camera_only && lp.webcam_mirror { (su1, su0) } else { (su0, su1) };
                 self.draw_portrait_layer(
                     cmd_buf,
+                    flat_target,
                     p,
                     matte_ptr,
-                    my,
-                    &sy,
-                    &suv,
+                    &matte.y,
+                    &screen_planes,
                     [scw, sch],
                     [stw as f32, sth as f32],
-                    g.s_dst,
+                    if tilt.is_some() { [0.0, 0.0, 1.0, 1.0] } else { g.s_dst },
                     [s_u0, sv0, s_u1, sv1],
                     s_px,
-                    g.s_radius,
+                    if tilt.is_some() { 0.0 } else { g.s_radius },
                     lp.bg_color,
                     rh,
                 )?;
@@ -1759,8 +1830,7 @@ impl Compositor {
                         mb: [g.mb_taps, 1.0, 1.0, 0.0],
                         ..Default::default()
                     },
-                    &sy,
-                    &suv,
+                    &screen_planes,
                 );
                 enc.end_encoding();
             }
@@ -1789,34 +1859,9 @@ impl Compositor {
                         mb: [1.0, 1.0, 1.0, 0.0],
                         ..Default::default()
                     },
-                    &sy,
-                    &suv,
+                    &screen_planes,
                 );
                 pre.end_encoding();
-                self.draw_annotations(
-                    cmd_buf,
-                    &self.accum,
-                    scene_ref.as_ref(),
-                    g.source_t,
-                    [0.0, 0.0, 1.0, 1.0],
-                    [0.0, 0.0, 1.0, 1.0],
-                    g.cut,
-                    Some(true),
-                )?;
-                let tilted_enc =
-                    self.begin_pass(cmd_buf, &self.rt, None, &self.pipeline_main)?;
-                self.draw_tilted_screen(
-                    tilted_enc,
-                    quad,
-                    s_px,
-                    quad_center_px,
-                    g.cut,
-                    g.s_radius,
-                    &sy,
-                    &suv,
-                    Some(&self.accum),
-                );
-                tilted_enc.end_encoding();
             }
             Some(quad) => {
                 self.draw_tilted_screen(
@@ -1826,12 +1871,38 @@ impl Compositor {
                     quad_center_px,
                     g.cut,
                     g.s_radius,
-                    &sy,
-                    &suv,
+                    &screen_planes,
                     None,
                 );
                 enc.end_encoding();
             }
+        }
+
+        if let Some(quad) = tilt.as_ref().filter(|_| main_portrait_active || has_tilted_follow_zoom_annotations) {
+            let target = flat_target.unwrap_or(&self.accum);
+            self.draw_annotations(
+                cmd_buf,
+                target,
+                scene_ref.as_ref(),
+                g.source_t,
+                [0.0, 0.0, 1.0, 1.0],
+                [0.0, 0.0, 1.0, 1.0],
+                g.cut,
+                Some(true),
+            )?;
+            let tilted_enc =
+                self.begin_pass(cmd_buf, &self.rt, None, &self.pipeline_main)?;
+            self.draw_tilted_screen(
+                tilted_enc,
+                quad,
+                s_px,
+                quad_center_px,
+                g.cut,
+                if main_cutout { 0.0 } else { g.s_radius },
+                &screen_planes,
+                Some(target),
+            );
+            tilted_enc.end_encoding();
         }
 
         // --- curseur --- (parité `compositor_windows.rs`, section « curseur custom »)
@@ -1880,7 +1951,7 @@ impl Compositor {
         }
 
         // --- caméra : ombre PiP puis vidéo (uniquement si présente) ---
-        if let (true, Some((wy, wuv))) = (lp.has_webcam, webcam_tex.as_ref()) {
+        if let (true, Some(webcam_planes)) = (lp.has_webcam, webcam_tex.as_ref()) {
             let (cu0, cv0, cu1, cv1) = crate::frame_geometry::cover_crop_uv(
                 [wcw, wch],
                 [wtw as f32, wth as f32],
@@ -1892,7 +1963,7 @@ impl Compositor {
                 Some("dual-frame") | Some("vertical-stack")
             );
 
-            if let (Some(p), Some((my, _muv))) = (active_portrait, matte_tex.as_ref()) {
+            if let (Some(p), Some(matte)) = (active_portrait, matte_tex.as_ref()) {
                 let mode_code = p.mode_code();
                 if mode_code != 1 && cfg.shadow && !webcam_is_block && g.shape_fade > 0.0 {
                     let s_enc = self.begin_pass(cmd_buf, &self.rt, None, &self.pipeline_main)?;
@@ -1909,11 +1980,11 @@ impl Compositor {
                 }
                 self.draw_portrait_layer(
                     cmd_buf,
+                    None,
                     p,
                     matte_ptr,
-                    my,
-                    wy,
-                    wuv,
+                    &matte.y,
+                    webcam_planes,
                     [wcw, wch],
                     [wtw as f32, wth as f32],
                     g.w_dst,
@@ -1950,8 +2021,7 @@ impl Compositor {
                         mb: [g.mb_taps, 1.0, 1.0, 0.0],
                         ..Default::default()
                     },
-                    wy,
-                    wuv,
+                    webcam_planes,
                 );
                 enc.end_encoding();
             }
@@ -1979,11 +2049,11 @@ impl Compositor {
     unsafe fn draw_portrait_layer(
         &self,
         cmd_buf: &metal::CommandBufferRef,
+        flat_target: Option<&metal::Texture>,
         p: &crate::scene::ScenePortrait,
         matte_ptr: *const AVFrame,
         my: &metal::Texture,
-        cam_y: &metal::Texture,
-        cam_uv: &metal::Texture,
+        camera: &VideoPlanes,
         cam_content_px: [f32; 2],
         cam_tex_px: [f32; 2],
         dst: [f32; 4],
@@ -2037,8 +2107,7 @@ impl Compositor {
             let ptr = &blur_cb as *const LayerCB as *const std::ffi::c_void;
             b_enc.set_vertex_bytes(0, bytes, ptr);
             b_enc.set_fragment_bytes(0, bytes, ptr);
-            b_enc.set_fragment_texture(0, Some(cam_y));
-            b_enc.set_fragment_texture(1, Some(cam_uv));
+            camera.bind(b_enc);
             b_enc.draw_primitives(metal::MTLPrimitiveType::TriangleStrip, 0, 4);
             b_enc.end_encoding();
         } else if mode_code == 3 {
@@ -2048,8 +2117,7 @@ impl Compositor {
                 Some(metal::MTLClearColor::new(0.0, 0.0, 0.0, 1.0)),
                 &self.pipeline_main,
             )?;
-            v_enc.set_fragment_texture(0, Some(cam_y));
-            v_enc.set_fragment_texture(1, Some(cam_uv));
+            camera.bind(v_enc);
             let w_aspect = quad_px[0] / quad_px[1].max(0.0001);
             match p.virtual_background.as_ref() {
                 Some(SceneBackground::Color { color }) => {
@@ -2109,7 +2177,12 @@ impl Compositor {
             v_enc.end_encoding();
         }
 
-        let p_enc = self.begin_pass(cmd_buf, &self.rt, None, &self.pipeline_portrait_composite)?;
+        let p_enc = self.begin_pass(
+            cmd_buf,
+            flat_target.unwrap_or(&self.rt),
+            flat_target.map(|_| metal::MTLClearColor::new(0.0, 0.0, 0.0, 0.0)),
+            &self.pipeline_portrait_composite,
+        )?;
         let comp_cb = LayerCB {
             dst,
             src: [u0, v0, u1, v1],
@@ -2126,8 +2199,7 @@ impl Compositor {
         let ptr = &comp_cb as *const LayerCB as *const std::ffi::c_void;
         p_enc.set_vertex_bytes(0, bytes, ptr);
         p_enc.set_fragment_bytes(0, bytes, ptr);
-        p_enc.set_fragment_texture(0, Some(cam_y));
-        p_enc.set_fragment_texture(1, Some(cam_uv));
+        camera.bind(p_enc);
         p_enc.set_fragment_texture(2, Some(&self.accum));
         p_enc.set_fragment_texture(3, Some(my));
         p_enc.draw_primitives(metal::MTLPrimitiveType::TriangleStrip, 0, 4);

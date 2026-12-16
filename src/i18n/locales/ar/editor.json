@@ -212,7 +212,12 @@
 		"cancelling": "جارٍ الإلغاء…",
 		"exportCancelled": "تم إلغاء التصدير",
 		"resolutionOriginal": "الأصلي",
-		"elapsedTime": "اكتمل خلال {{duration}}"
+		"elapsedTime": "اكتمل خلال {{duration}}",
+		"exportSrt": "تصدير الترجمة أيضًا بصيغة SRT",
+		"exportSrtNoCaptions": "لا توجد ترجمة",
+		"srtSaved": "تم حفظ الترجمة في:",
+		"srtFailed": "تم حفظ الفيديو، لكن تعذّر حفظ ترجمة SRT.",
+		"srtCanceled": "أُلغي تصدير الترجمة."
 	},
 	"inspector": {
 		"resetFocusPoint": "إعادة تعيين نقطة التركيز",

@@ -144,11 +144,14 @@ export function PortraitPane() {
 		const position = locateVirtualPosition(document.timeline.clips, currentTimeSec);
 		if (!position) return null;
 		const asset = document.assets.find((item) => item.id === position.clip.assetId);
-		return asset ? portraitSource(asset, cameraOnly) : null;
+		if (!asset) return null;
+		// When there is no separate visible webcam track (e.g. camera-only recordings or
+		// imported talking-head videos), target the main video track for portrait matting.
+		const useMain = cameraOnly || !asset.cameraTrack?.visible;
+		return portraitSource(asset, useMain);
 	}, [document, currentTimeSec, cameraOnly]);
 
-	const normalizedMode = mode;
-	const outlineDisabled = normalizedMode === "none";
+	const outlineDisabled = mode === "none";
 	const matteReady = Boolean(active?.mattePath);
 	const generationBlocked = capabilities !== null && !capabilities.available;
 	const percent = progress?.percent ?? 0;
@@ -219,7 +222,7 @@ export function PortraitPane() {
 					</div>
 					<div className={styles.modeGrid} role="tablist">
 						{MODE_OPTIONS.map(({ value, icon: Icon }) => {
-							const activeMode = normalizedMode === value;
+							const activeMode = mode === value;
 							return (
 								<button
 									type="button"
@@ -245,7 +248,7 @@ export function PortraitPane() {
 				</div>
 
 				{/* ── Blur Strength (when blur mode is active) ── */}
-				{normalizedMode === "blur" ? (
+				{mode === "blur" ? (
 					<div className={styles.card}>
 						<div className={styles.sliderBlock}>
 							<div className={styles.sliderHead}>
@@ -269,7 +272,7 @@ export function PortraitPane() {
 				) : null}
 
 				{/* ── Virtual Background (when virtual mode is active) ── */}
-				{normalizedMode === "virtual" ? (
+				{mode === "virtual" ? (
 					<div className={styles.card}>
 						<div className={styles.cardHeader}>
 							<span className={styles.cardTitleRow}>

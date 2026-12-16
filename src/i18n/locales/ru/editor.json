@@ -212,7 +212,12 @@
 		"cancelling": "Отмена…",
 		"exportCancelled": "Экспорт отменён",
 		"resolutionOriginal": "Оригинал",
-		"elapsedTime": "Завершено за {{duration}}"
+		"elapsedTime": "Завершено за {{duration}}",
+		"exportSrt": "Также экспортировать субтитры SRT",
+		"exportSrtNoCaptions": "Нет субтитров",
+		"srtSaved": "Субтитры сохранены в:",
+		"srtFailed": "Видео сохранено, но сохранить субтитры SRT не удалось.",
+		"srtCanceled": "Экспорт субтитров отменён."
 	},
 	"inspector": {
 		"resetFocusPoint": "Сбросить точку фокуса",

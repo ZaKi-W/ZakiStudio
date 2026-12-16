@@ -38,6 +38,8 @@ export interface UserPreferences {
 	exportGifSize: GifSizePreset;
 	/** Remembered GIF export loop toggle */
 	exportGifLoop: boolean;
+	/** Remembered companion .srt subtitle export toggle for MP4 */
+	exportSrt: boolean;
 	/** Folder used for the most recent successful export, if any */
 	exportFolder: string | null;
 	/** Folder of the most recently opened project, if any */
@@ -64,6 +66,7 @@ export const DEFAULT_PREFS: UserPreferences = {
 	exportGifFrameRate: 15,
 	exportGifSize: "medium",
 	exportGifLoop: true,
+	exportSrt: false,
 	exportFolder: null,
 	projectFolder: null,
 	trayLayout: "horizontal",
@@ -149,6 +152,7 @@ export function loadUserPreferences(): UserPreferences {
 				: DEFAULT_PREFS.exportGifSize,
 		exportGifLoop:
 			typeof raw.exportGifLoop === "boolean" ? raw.exportGifLoop : DEFAULT_PREFS.exportGifLoop,
+		exportSrt: typeof raw.exportSrt === "boolean" ? raw.exportSrt : DEFAULT_PREFS.exportSrt,
 		exportFolder:
 			typeof raw.exportFolder === "string" && raw.exportFolder.length > 0
 				? raw.exportFolder

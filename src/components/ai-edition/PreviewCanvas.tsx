@@ -492,7 +492,7 @@ export function PreviewCanvas(props: PreviewCanvasProps) {
 	const [isPlaying, setIsPlaying] = useState(false);
 	const [screenVideoEl, setScreenVideoEl] = useState<HTMLVideoElement | null>(null);
 	const mainAsset =
-		activeClip && settings.recordingMode === "camera-only"
+		activeClip && (settings.recordingMode === "camera-only" || !activeClipHasCamera)
 			? assetById.get(activeClip.assetId)
 			: null;
 	const mainPortrait = usePortraitPreview(

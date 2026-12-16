@@ -360,6 +360,7 @@ export interface SceneCursor {
 
 /** Portrait (人像抠图) settings serialized for the native compositor. */
 export interface ScenePortrait {
+	cameraOnly?: boolean;
 	mode: PortraitBackgroundMode;
 	blurStrength: number;
 	outlineEnabled: boolean;
@@ -469,8 +470,9 @@ export function buildSceneDescription(
 	const clips: CompositorClipInput[] = visibleClips.flatMap((clip) => {
 		const asset = assetById.get(clip.assetId);
 		if (!asset?.originalPath) return [];
-		const cam = asset.cameraTrack;
-		const mattePath = portraitSource(asset, cameraOnly)?.mattePath;
+		const cam =
+			asset.cameraTrack?.visible && asset.cameraTrack.sourcePath ? asset.cameraTrack : null;
+		const mattePath = portraitSource(asset, cameraOnly || !cam)?.mattePath;
 		// ponytail: screen recordings from this app always carry a decodable audio
 		// track (confirmed via ffprobe on real recordings); webcam files never do
 		// and clips only ever reference their SCREEN path for the main video. The
@@ -484,7 +486,7 @@ export function buildSceneDescription(
 		return [
 			{
 				screenPath: asset.originalPath,
-				webcamPath: cam && cam.visible && cam.sourcePath ? cam.sourcePath : "",
+				webcamPath: cam?.sourcePath ?? "",
 				...(mattePath ? { mattePath } : {}),
 				sourceStartSec: clip.sourceStartSec,
 				sourceEndSec: resolveClipSourceEndSec(clip, asset),
@@ -774,6 +776,7 @@ export function buildSceneDescription(
 			const mode = normalizePortraitMode(settings.portraitMode);
 			return {
 				mode,
+				...(cameraOnly ? { cameraOnly: true } : {}),
 				blurStrength: normalizePortraitBlurStrength(settings.portraitBlurStrength),
 				outlineEnabled: portraitOutlineIsActive(mode, settings.portraitOutlineEnabled === true),
 				outlineColor: normalizePortraitOutlineColor(settings.portraitOutlineColor),

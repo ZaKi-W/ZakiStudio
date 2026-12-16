@@ -212,7 +212,12 @@
 		"cancelling": "正在取消…",
 		"exportCancelled": "已取消匯出",
 		"resolutionOriginal": "原畫",
-		"elapsedTime": "匯出耗時 {{duration}}"
+		"elapsedTime": "匯出耗時 {{duration}}",
+		"exportSrt": "同時匯出 SRT 字幕檔案",
+		"exportSrtNoCaptions": "暫無字幕",
+		"srtSaved": "字幕已儲存：",
+		"srtFailed": "影片已儲存，但 SRT 字幕儲存失敗。",
+		"srtCanceled": "已取消匯出字幕。"
 	},
 	"inspector": {
 		"resetFocusPoint": "重設焦點",

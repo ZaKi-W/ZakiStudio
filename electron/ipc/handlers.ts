@@ -68,6 +68,7 @@ import { reindexRecordingOnDisk } from "../recording/webm-seek-index";
 import { resolveScreenCaptureAccess, type ScreenCaptureAccessStatus } from "../screenCaptureAccess";
 import { registerNativeBridgeHandlers } from "./nativeBridge";
 import { RecordingStreamRegistry, registerRecordingStreamHandlers } from "./recordingStream";
+import { writeSubtitles } from "./writeSubtitles";
 
 const PROJECT_FILE_EXTENSION = "openscreen";
 export const SHORTCUTS_FILE = path.join(app.getPath("userData"), "shortcuts.json");
@@ -3063,12 +3064,28 @@ export function registerIpcHandlers(
 				return { success: false, message: "Invalid path" };
 			}
 			const lower = filePath.toLowerCase();
-			if (!lower.endsWith(".mp4") && !lower.endsWith(".gif")) {
+			if (!lower.endsWith(".mp4") && !lower.endsWith(".gif") && !lower.endsWith(".srt")) {
 				return { success: false, message: "Invalid file type" };
 			}
 
 			const normalizedPath = path.normalize(filePath);
 			await fs.mkdir(path.dirname(normalizedPath), { recursive: true });
+			if (lower.endsWith(".srt")) {
+				const saved = await writeSubtitles(normalizedPath, Buffer.from(videoData), async () => {
+					const options: Electron.SaveDialogOptions = {
+						defaultPath: normalizedPath,
+						filters: [{ name: "SubRip (.srt)", extensions: ["srt"] }],
+						properties: ["createDirectory", "showOverwriteConfirmation"],
+					};
+					const parent = getMainWindow();
+					const result =
+						parent && !parent.isDestroyed()
+							? await dialog.showSaveDialog(parent, options)
+							: await dialog.showSaveDialog(options);
+					return result.canceled ? undefined : result.filePath;
+				});
+				return saved ? { success: true, path: saved } : { success: false, canceled: true };
+			}
 			await fs.writeFile(normalizedPath, Buffer.from(videoData));
 
 			return {

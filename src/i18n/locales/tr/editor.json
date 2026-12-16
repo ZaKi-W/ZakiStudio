@@ -212,7 +212,12 @@
 		"cancelling": "İptal ediliyor…",
 		"exportCancelled": "Dışa aktarma iptal edildi",
 		"resolutionOriginal": "Orijinal",
-		"elapsedTime": "{{duration}} içinde tamamlandı"
+		"elapsedTime": "{{duration}} içinde tamamlandı",
+		"exportSrt": "SRT altyazılarını da dışa aktar",
+		"exportSrtNoCaptions": "Altyazı yok",
+		"srtSaved": "Altyazılar kaydedildi:",
+		"srtFailed": "Video kaydedildi ancak SRT altyazıları kaydedilemedi.",
+		"srtCanceled": "Altyazı dışa aktarma işlemi iptal edildi."
 	},
 	"inspector": {
 		"resetFocusPoint": "Odak noktasını sıfırla",

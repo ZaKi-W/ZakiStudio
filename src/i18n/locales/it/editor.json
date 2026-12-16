@@ -212,7 +212,12 @@
 		"cancelling": "Annullamento…",
 		"exportCancelled": "Esportazione annullata",
 		"resolutionOriginal": "Originale",
-		"elapsedTime": "Completato in {{duration}}"
+		"elapsedTime": "Completato in {{duration}}",
+		"exportSrt": "Esporta anche i sottotitoli SRT",
+		"exportSrtNoCaptions": "Nessun sottotitolo",
+		"srtSaved": "Sottotitoli salvati in:",
+		"srtFailed": "Video salvato, ma non è stato possibile salvare i sottotitoli SRT.",
+		"srtCanceled": "Esportazione dei sottotitoli annullata."
 	},
 	"inspector": {
 		"resetFocusPoint": "Reimposta punto di messa a fuoco",
