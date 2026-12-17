@@ -93,7 +93,7 @@ function renderTimeline(
 		clearSelection: vi.fn(),
 		selectRegion: vi.fn(),
 		selectRegions: vi.fn(),
-		removeRegions: vi.fn(async () => {
+		deleteSelection: vi.fn(async () => {
 			/* batch delete only awaits it */
 		}),
 		selectClip: vi.fn(),
@@ -685,7 +685,7 @@ describe("V4Timeline stacked & collapsible effect lanes", () => {
 
 		expect(screen.getByTestId("timeline-selection-bar")).toBeInTheDocument();
 		fireEvent.click(screen.getByTestId("timeline-delete-selected"));
-		expect(tl.removeRegions).toHaveBeenCalledWith(handles);
+		expect(tl.deleteSelection).toHaveBeenCalledOnce();
 
 		fireEvent.click(screen.getByTestId("timeline-clear-selected"));
 		expect(tl.clearSelection).toHaveBeenCalled();

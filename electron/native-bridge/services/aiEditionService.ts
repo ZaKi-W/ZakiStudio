@@ -15,6 +15,8 @@ import type {
 	AiEditionLlmDisconnectResult,
 	AiEditionLlmSnapshot,
 	AiEditionProjectSummary,
+	SmartMarkerRequest,
+	SmartMarkerResult,
 } from "../../../src/native/contracts";
 import type { CaptionTranslateSegment } from "../../ai-edition/caption-translate";
 import type { ChatEventSink } from "../../ai-edition/chat-service";
@@ -161,12 +163,13 @@ export class AiEditionService {
 	async llmGetSnapshot(probeCodexPath?: string): Promise<AiEditionLlmSnapshot> {
 		const llmConfig = await this.getLlmConfig();
 		const config = llmConfig.getConfig();
+		const providerConfigs = llmConfig.getProviderConfigs();
 		const credentialSummary: AiEditionLlmSnapshot["credentialSummary"] = [];
 		const connectedProviders: string[] = [];
 		for (const def of PROVIDER_DEFINITIONS) {
 			if (def.authKind === "local-cli" && def.id === "codex-cli") {
 				const { probeCodexStatus } = await import("../../ai-edition/codex-app-server");
-				const customPath = config?.provider === "codex-cli" ? config.executablePath : undefined;
+				const customPath = providerConfigs["codex-cli"]?.executablePath;
 				const status = await probeCodexStatus(probeCodexPath ?? customPath, {
 					bypassCache: probeCodexPath !== undefined,
 				});
@@ -193,6 +196,7 @@ export class AiEditionService {
 		}
 		return {
 			config,
+			providerConfigs,
 			connectedProviders,
 			availableProviders: PROVIDER_DEFINITIONS.map((d) => ({
 				id: d.id,
@@ -420,6 +424,24 @@ export class AiEditionService {
 			reasoningEffort: def?.supportsReasoningEffort ? "low" : undefined,
 		});
 		return { ...result, model: translateModel };
+	}
+
+	async analyzeSmartMarkers({ inputs }: SmartMarkerRequest): Promise<SmartMarkerResult> {
+		const llmConfig = await this.getLlmConfig();
+		const config = llmConfig.getConfig();
+		if (!config) throw new Error("SMART_MARKERS_NO_PROVIDER");
+		const def = PROVIDER_DEFINITIONS.find((d) => d.id === config.provider);
+		const credential = def ? llmConfig.getCredential(def.id, def.envKeys) : null;
+		const { analyzeSmartMarkers } = await import("../../ai-edition/timeline-smart-markers");
+		return analyzeSmartMarkers({
+			inputs,
+			provider: config.provider,
+			model: config.model,
+			apiKey: credential?.value ?? "",
+			baseUrl: config.baseUrl,
+			executablePath: config.executablePath,
+			reasoningEffort: config.reasoningEffort,
+		});
 	}
 
 	/**

@@ -101,6 +101,11 @@
 		"deleteSelected": "刪除",
 		"clearSelection": "取消選取",
 		"snapOn": "磁吸已開啟 (N) — 拖動時按住 Option/Alt 可暫時關閉",
-		"snapOff": "磁吸已關閉 (N) — 點擊開啟"
+		"snapOff": "磁吸已關閉 (N) — 點擊開啟",
+		"transcribeClip": "轉寫字幕",
+		"retranscribeClip": "重新轉寫字幕",
+		"transcribingClip": "轉寫中…",
+		"dropInsertHere": "插入此處",
+		"dropAtEnd": "加入尾端"
 	}
 }

@@ -1,4 +1,32 @@
 {
+	"smartMarkers": {
+		"analyze": "스마트 강조 표시",
+		"waiting": "자막 생성 완료 대기 중",
+		"loading": "강조 표시 중…",
+		"silence": "무음",
+		"duplicate": "재녹음",
+		"cutSilence": "모든 무음 자르기",
+		"cutDuplicate": "모든 재녹음 자르기",
+		"savings": "{{count}}개 구간을 잘라 {{seconds}}초 단축",
+		"refresh": "다시 분석",
+		"clear": "모든 강조 표시 지우기",
+		"stale": "자막이 변경되었습니다. 다시 분석해 주세요.",
+		"longSilence": "긴 무음",
+		"retake": "재녹음",
+		"cutDuration": "{{seconds}}초 자르기",
+		"close": "닫기",
+		"padding": "AI 여백 · 앞 {{before}}초 · 뒤 {{after}}초",
+		"retained": "유지할 뒷부분 · {{text}}",
+		"cut": "구간 자르기",
+		"dismiss": "표시 해제",
+		"preview": "앞뒤 미리 듣기",
+		"applied": "잘랐습니다. ⌘/Ctrl+Z로 실행 취소하세요.",
+		"empty": "자를 긴 무음이나 재녹음 구간이 없습니다.",
+		"error": "분석에 실패했습니다. AI 제공업체 설정과 네트워크 연결을 확인하세요.",
+		"settings": "설정 열기",
+		"changed": "분석 중 타임라인 또는 자막이 변경되었습니다. 다시 시도하세요.",
+		"preparing": "자막 준비 중…"
+	},
 	"newRecording": {
 		"title": "녹화로 돌아가기",
 		"description": "현재 세션이 저장되었습니다.",
@@ -95,7 +123,19 @@
 		},
 		"recordScreen": "녹화",
 		"undo": "실행 취소",
-		"redo": "다시 실행"
+		"redo": "다시 실행",
+		"aiModel": "AI 모델",
+		"aiModelUnconfigured": "AI 모델 미설정",
+		"aiModelEmptyHint": "AI 공급자를 설정하면 스마트 마킹, 자막 교정·번역 및 AI 편집을 사용할 수 있습니다.",
+		"manageAiProviders": "AI 공급자 및 키 관리…",
+		"modelSwitched": "AI 모델을 {{provider}} · {{model}}(으)로 전환했습니다",
+		"modelSwitchFailed": "AI 모델 전환 실패",
+		"primaryModelLabel": "메인 모델",
+		"primaryModelHint": "마킹 · 채팅",
+		"fastModelLabel": "빠른 모델",
+		"fastModelHint": "교정 · 번역",
+		"followPrimaryModel": "메인 모델 따르기",
+		"followPrimaryShort": "메인 따르기"
 	},
 	"aspectRatio": {
 		"label": "화면 비율",
@@ -167,7 +207,10 @@
 		"detectedLanguage": "감지된 언어: {{language}}",
 		"noAudioTrack": "오디오 트랙 없음",
 		"noAudioTrackHint": "이 미디어에는 오디오 트랙이 없어 받아쓸 내용이 없습니다.",
-		"noSpeechDetected": "음성이 감지되지 않음"
+		"noSpeechDetected": "음성이 감지되지 않음",
+		"addedBatch": "미디어 {{count}}개를 가져왔습니다",
+		"transcribe": "자막 추출",
+		"transcribingShort": "추출 중…"
 	},
 	"exportDialog": {
 		"title": "내보내기",

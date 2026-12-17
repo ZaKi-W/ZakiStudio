@@ -1,4 +1,32 @@
 {
+	"smartMarkers": {
+		"analyze": "Marcação com IA",
+		"waiting": "Aguardando as legendas",
+		"loading": "Marcando…",
+		"silence": "Silêncios",
+		"duplicate": "Repetições",
+		"cutSilence": "Cortar todos os silêncios",
+		"cutDuplicate": "Cortar todas as repetições",
+		"savings": "Cortes ({{count}}) · economize {{seconds}} s",
+		"refresh": "Marcar novamente",
+		"clear": "Limpar todas as marcações",
+		"stale": "As legendas mudaram. Faça a marcação novamente.",
+		"longSilence": "Silêncio longo",
+		"retake": "Repetição",
+		"cutDuration": "Cortar {{seconds}} s",
+		"close": "Fechar",
+		"padding": "Margens da IA · {{before}} s antes · {{after}} s depois",
+		"retained": "Gravação posterior mantida · {{text}}",
+		"cut": "Cortar",
+		"dismiss": "Ignorar",
+		"preview": "Ouvir em contexto",
+		"applied": "Corte aplicado. Use ⌘/Ctrl+Z para desfazer.",
+		"empty": "Não há silêncios longos ou repetições para cortar.",
+		"error": "Falha na análise. Verifique as configurações do provedor de IA e a conexão de rede.",
+		"settings": "Abrir configurações",
+		"changed": "A linha do tempo ou as legendas mudaram durante a análise. Tente novamente.",
+		"preparing": "Preparando legendas…"
+	},
 	"newRecording": {
 		"title": "Voltar ao Gravador",
 		"description": "Sua sessão atual foi salva.",
@@ -95,7 +123,19 @@
 		},
 		"recordScreen": "Gravar",
 		"undo": "Desfazer",
-		"redo": "Refazer"
+		"redo": "Refazer",
+		"aiModel": "Modelo de IA",
+		"aiModelUnconfigured": "Sem modelo de IA",
+		"aiModelEmptyHint": "Configure um provedor de IA para usar marcação inteligente, revisão de legendas e edição por IA.",
+		"manageAiProviders": "Gerenciar provedores e chaves de IA…",
+		"modelSwitched": "Modelo de IA alterado para {{provider}} · {{model}}",
+		"modelSwitchFailed": "Falha ao alterar modelo de IA",
+		"primaryModelLabel": "Principal",
+		"primaryModelHint": "Marcação · Chat",
+		"fastModelLabel": "Rápido",
+		"fastModelHint": "Revisão · Tradução",
+		"followPrimaryModel": "Seguir modelo principal",
+		"followPrimaryShort": "Seguir principal"
 	},
 	"aspectRatio": {
 		"label": "Proporção",
@@ -167,7 +207,10 @@
 		"detectedLanguage": "Idioma detectado: {{language}}",
 		"noAudioTrack": "Sem faixa de áudio",
 		"noAudioTrackHint": "Esta mídia não tem faixa de áudio — não há nada para transcrever.",
-		"noSpeechDetected": "Nenhuma fala detectada"
+		"noSpeechDetected": "Nenhuma fala detectada",
+		"addedBatch": "{{count}} arquivos de mídia importados",
+		"transcribe": "Transcrever",
+		"transcribingShort": "Transcrevendo…"
 	},
 	"exportDialog": {
 		"title": "Exportar",

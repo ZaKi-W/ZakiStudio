@@ -82,6 +82,7 @@ function makeDocument(): AxcutDocument {
 		transcript: null,
 		transcripts: [],
 		timeline: {
+			smartMarkers: [],
 			clips: [CLIP_WITH_CAMERA, CLIP_WITHOUT_CAMERA],
 			gaps: [],
 			trimRanges: [],

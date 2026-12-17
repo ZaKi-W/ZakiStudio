@@ -3103,7 +3103,7 @@ export function registerIpcHandlers(
 		}
 	});
 
-	ipcMain.handle("open-video-file-picker", async () => {
+	ipcMain.handle("open-video-file-picker", async (_, options?: { multi?: boolean }) => {
 		try {
 			const dialogOptions = buildDialogOptions(
 				{
@@ -3116,7 +3116,7 @@ export function registerIpcHandlers(
 						},
 						{ name: mainT("dialogs", "fileDialogs.allFiles"), extensions: ["*"] },
 					],
-					properties: ["openFile"],
+					properties: options?.multi ? ["openFile", "multiSelections"] : ["openFile"],
 				},
 				getMainWindow(),
 			);
@@ -3126,10 +3126,17 @@ export function registerIpcHandlers(
 				return { success: false, canceled: true };
 			}
 
-			const normalizedPath = await approveReadableVideoPath(result.filePaths[0]);
-			if (!normalizedPath) {
+			const approvedPaths: string[] = [];
+			const rejectedNames: string[] = [];
+			for (const filePath of result.filePaths) {
+				const normalizedPath = await approveReadableVideoPath(filePath);
+				if (normalizedPath) approvedPaths.push(normalizedPath);
+				else rejectedNames.push(path.basename(filePath));
+			}
+			if (approvedPaths.length === 0) {
 				return {
 					success: false,
+					rejectedNames,
 					message: "Selected file is not a supported readable video file",
 				};
 			}
@@ -3137,7 +3144,9 @@ export function registerIpcHandlers(
 			currentProjectPath = null;
 			return {
 				success: true,
-				path: normalizedPath,
+				path: approvedPaths[0],
+				rejectedNames,
+				files: approvedPaths.map((p) => ({ path: p })),
 			};
 		} catch (error) {
 			console.error("Failed to open file picker:", error);

@@ -44,6 +44,7 @@ const sampleDoc = vi.hoisted(
 		transcript: null,
 		transcripts: [],
 		timeline: {
+			smartMarkers: [],
 			clips: [],
 			gaps: [],
 			trimRanges: [],

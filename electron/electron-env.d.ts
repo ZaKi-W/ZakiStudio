@@ -228,9 +228,11 @@ interface Window {
 			message?: string;
 			error?: string;
 		}>;
-		openVideoFilePicker: () => Promise<{
+		openVideoFilePicker: (options?: { multi?: boolean }) => Promise<{
 			success: boolean;
 			path?: string;
+			rejectedNames?: string[];
+			files?: Array<{ path: string; name?: string }>;
 			// Browser-mode shim only: a blob: URL has no meaningful basename, so
 			// the shim carries the picked File's real name here for the label.
 			name?: string;

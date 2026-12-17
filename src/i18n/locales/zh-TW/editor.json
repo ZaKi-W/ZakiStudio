@@ -1,4 +1,32 @@
 {
+	"smartMarkers": {
+		"analyze": "智慧標色",
+		"waiting": "等待字幕產生完成",
+		"loading": "正在智慧標色…",
+		"silence": "靜音",
+		"duplicate": "重錄",
+		"cutSilence": "剪掉所有靜音",
+		"cutDuplicate": "剪掉所有重錄",
+		"savings": "剪掉 {{count}} 段，省下 {{seconds}} 秒",
+		"refresh": "重新標色",
+		"clear": "清除所有標色",
+		"stale": "字幕已更新，建議重新標色",
+		"longSilence": "長時間靜音",
+		"retake": "重複錄製",
+		"cutDuration": "剪 {{seconds}} 秒",
+		"close": "關閉",
+		"padding": "AI 留白：前 {{before}} 秒 · 後 {{after}} 秒",
+		"retained": "保留後面的重錄內容：{{text}}",
+		"cut": "剪掉這段",
+		"dismiss": "取消標色",
+		"preview": "試聽前後",
+		"applied": "已剪掉，按 ⌘/Ctrl+Z 復原",
+		"empty": "未偵測到需要處理的長時間靜音或重錄片段",
+		"error": "智慧標色失敗，請檢查設定中的 AI 服務供應商和網路連線。",
+		"settings": "開啟設定",
+		"changed": "分析期間時間軸或字幕已變更，請再試一次。",
+		"preparing": "正在準備字幕…"
+	},
 	"newRecording": {
 		"title": "返回錄影",
 		"description": "目前工作階段已儲存。",
@@ -95,7 +123,19 @@
 		},
 		"recordScreen": "錄影",
 		"undo": "復原",
-		"redo": "重做"
+		"redo": "重做",
+		"aiModel": "目前 AI 模型",
+		"aiModelUnconfigured": "未設定 AI 模型",
+		"aiModelEmptyHint": "設定 AI 服務商後即可使用智慧染色、字幕校準翻譯與 AI 剪輯。",
+		"manageAiProviders": "管理全部 AI 服務商與金鑰…",
+		"modelSwitched": "已切換 AI 模型：{{provider}} · {{model}}",
+		"modelSwitchFailed": "切換 AI 模型失敗",
+		"primaryModelLabel": "主力模型",
+		"primaryModelHint": "染色 · 對話",
+		"fastModelLabel": "快速模型",
+		"fastModelHint": "校準 · 翻譯",
+		"followPrimaryModel": "跟隨主力模型",
+		"followPrimaryShort": "跟隨主力"
 	},
 	"aspectRatio": {
 		"label": "長寬比",
@@ -167,7 +207,10 @@
 		"detectedLanguage": "偵測到的語言：{{language}}",
 		"noAudioTrack": "無音訊軌道",
 		"noAudioTrackHint": "此媒體沒有音訊軌道，沒有可轉錄的內容。",
-		"noSpeechDetected": "未偵測到語音"
+		"noSpeechDetected": "未偵測到語音",
+		"addedBatch": "已匯入 {{count}} 個媒體素材",
+		"transcribe": "轉寫",
+		"transcribingShort": "轉寫中…"
 	},
 	"exportDialog": {
 		"title": "匯出",

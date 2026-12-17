@@ -1,4 +1,32 @@
 {
+	"smartMarkers": {
+		"analyze": "Akıllı işaretleme",
+		"waiting": "Altyazılar bekleniyor",
+		"loading": "İşaretleniyor…",
+		"silence": "Sessizlik",
+		"duplicate": "Tekrar",
+		"cutSilence": "Tüm sessizlikleri kes",
+		"cutDuplicate": "Tüm tekrarları kes",
+		"savings": "{{count}} bölümü keserek {{seconds}} sn kazan",
+		"refresh": "Yeniden işaretle",
+		"clear": "Tüm işaretleri temizle",
+		"stale": "Altyazılar değişti. Yeniden işaretleyin.",
+		"longSilence": "Uzun sessizlik",
+		"retake": "Tekrar",
+		"cutDuration": "{{seconds}} sn kes",
+		"close": "Kapat",
+		"padding": "YZ payı · önce {{before}} sn · sonra {{after}} sn",
+		"retained": "Korunan sonraki kayıt · {{text}}",
+		"cut": "Burayı kes",
+		"dismiss": "İşareti kaldır",
+		"preview": "Öncesi ve sonrasını dinle",
+		"applied": "Kesildi. Geri almak için ⌘/Ctrl+Z tuşlarına basın.",
+		"empty": "Kesilecek uzun sessizlik veya tekrar yok.",
+		"error": "Analiz başarısız. YZ sağlayıcı ayarlarını ve ağ bağlantısını kontrol edin.",
+		"settings": "Ayarları aç",
+		"changed": "Analiz sırasında zaman çizelgesi veya altyazılar değişti. Tekrar deneyin.",
+		"preparing": "Altyazılar hazırlanıyor…"
+	},
 	"errors": {
 		"noVideoLoaded": "Video yüklenmedi",
 		"videoNotReady": "Video hazır değil",
@@ -95,7 +123,19 @@
 		},
 		"recordScreen": "Kaydet",
 		"undo": "Geri al",
-		"redo": "Yinele"
+		"redo": "Yinele",
+		"aiModel": "Yapay Zeka Modeli",
+		"aiModelUnconfigured": "YZ modeli yok",
+		"aiModelEmptyHint": "Akıllı işaretleme, altyazı düzeltme ve YZ kurgu için bir YZ sağlayıcısı yapılandırın.",
+		"manageAiProviders": "YZ sağlayıcılarını ve anahtarları yönet…",
+		"modelSwitched": "YZ modeli {{provider}} · {{model}} olarak değiştirildi",
+		"modelSwitchFailed": "YZ modeli değiştirilemedi",
+		"primaryModelLabel": "Ana Model",
+		"primaryModelHint": "İşaretleme · Sohbet",
+		"fastModelLabel": "Hızlı Model",
+		"fastModelHint": "Düzeltme · Çeviri",
+		"followPrimaryModel": "Ana modeli takip et",
+		"followPrimaryShort": "Ana model"
 	},
 	"aspectRatio": {
 		"label": "En-boy oranı",
@@ -167,7 +207,10 @@
 		"detectedLanguage": "Algılanan dil: {{language}}",
 		"noAudioTrack": "Ses parçası yok",
 		"noAudioTrackHint": "Bu medyada ses parçası yok — metne dökülecek bir şey bulunmuyor.",
-		"noSpeechDetected": "Konuşma algılanmadı"
+		"noSpeechDetected": "Konuşma algılanmadı",
+		"addedBatch": "{{count}} medya dosyası içe aktarıldı",
+		"transcribe": "Metne dök",
+		"transcribingShort": "Dökülüyor…"
 	},
 	"exportDialog": {
 		"title": "Dışa Aktar",

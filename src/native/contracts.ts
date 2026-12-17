@@ -1,4 +1,6 @@
 import type { MatteEngineId } from "../lib/ai-edition/portrait/config";
+import type { SmartMarker } from "../lib/ai-edition/schema";
+import type { SmartMarkerInput } from "../lib/ai-edition/timeline/smart-markers";
 
 export const NATIVE_BRIDGE_CHANNEL = "native-bridge:invoke";
 export const NATIVE_BRIDGE_VERSION = 1;
@@ -319,6 +321,7 @@ export interface AiEditionLlmConfig {
 export type AiEditionLlmCredentialKind = "api-key" | "codex" | "github-device" | "github-pat";
 
 export interface AiEditionLlmSnapshot {
+	providerConfigs?: Record<string, AiEditionLlmConfig>;
 	config: AiEditionLlmConfig | null;
 	connectedProviders: string[];
 	availableProviders: Array<{ id: string; label: string; authKind: string }>;
@@ -427,6 +430,14 @@ export interface AiEditionCaptionTranslateResult {
 	/** Model that produced the translation, for provenance in the UI. */
 	model?: string;
 	error?: string;
+}
+
+export interface SmartMarkerRequest {
+	inputs: SmartMarkerInput[];
+}
+
+export interface SmartMarkerResult {
+	markers: SmartMarker[];
 }
 
 export interface AiEditionCaptionProofreadResult {
@@ -742,6 +753,12 @@ export type NativeBridgeRequest =
 				targetLanguage: string;
 				sourceLanguage?: string;
 			};
+			requestId?: string;
+	  }
+	| {
+			domain: "aiEdition";
+			action: "timeline.analyzeSmartMarkers";
+			payload: SmartMarkerRequest;
 			requestId?: string;
 	  }
 	| {

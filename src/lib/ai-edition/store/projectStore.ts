@@ -224,10 +224,13 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
 	},
 
 	async saveDocument(document) {
+		const optimistic = get().document === document;
 		const result = await nativeBridgeClient.aiEdition.save(document);
 		if (!result.success || !result.document) {
 			throw new Error(result.error ?? "Failed to save project");
 		}
+		// A late save acknowledgement must not overwrite an intervening edit or undo.
+		if (optimistic && get().document !== document) return;
 		const parsed = parseDocument(result.document);
 		set({
 			document: parsed,

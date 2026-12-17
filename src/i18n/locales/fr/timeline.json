@@ -101,6 +101,11 @@
 		"deleteSelected": "Supprimer",
 		"clearSelection": "Effacer la sélection",
 		"snapOn": "Magnétisme activé (N) — maintenez Alt pour désactiver temporairement",
-		"snapOff": "Magnétisme désactivé (N) — cliquer pour activer"
+		"snapOff": "Magnétisme désactivé (N) — cliquer pour activer",
+		"transcribeClip": "Transcrire le clip",
+		"retranscribeClip": "Retranscrire le clip",
+		"transcribingClip": "Transcription…",
+		"dropInsertHere": "Insérer ici",
+		"dropAtEnd": "Ajouter à la fin"
 	}
 }

@@ -695,6 +695,11 @@ export function registerNativeBridgeHandlers(context: NativeBridgeContext) {
 									sourceLanguage: request.payload.sourceLanguage,
 								}),
 							);
+						case "timeline.analyzeSmartMarkers":
+							return createSuccessResponse(
+								requestId,
+								await aiEditionService.analyzeSmartMarkers(request.payload),
+							);
 						case "captions.proofread":
 							return createSuccessResponse(
 								requestId,

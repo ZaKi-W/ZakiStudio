@@ -145,6 +145,26 @@ const reportedTimes = (onTimeChange: ReturnType<typeof vi.fn>) =>
 	onTimeChange.mock.calls.map((call) => call[0] as number);
 
 describe("VirtualPreview playback across a clip boundary", () => {
+	it("plays a marker preview through its end in timeline coordinates", () => {
+		const props = {
+			videoSources: [{ id: "a1", src: "file:///tmp/a1.mp4", label: "a1" }],
+			clips: [clip("c", "a1", 2, 10, 0)],
+		};
+		const { container, rerender } = render(<VirtualPreview {...props} />);
+		const element = container.querySelector("video") as HTMLVideoElement;
+		const video = driveVideo(element);
+		rerender(
+			<VirtualPreview {...props} seekTarget={{ timeSec: 1, previewEndSec: 3, requestId: 1 }} />,
+		);
+		expect(element.play).toHaveBeenCalledOnce();
+		expect(video.currentTime).toBe(3);
+		fireEvent.play(element);
+		tick();
+		video.seekTo(5.03);
+		tick();
+		expect(element.paused).toBe(true);
+		expect(video.currentTime).toBe(5);
+	});
 	it("buffers the sole active video without creating a second decoder", () => {
 		const { element } = mount([clip("clip_1", "a1", 0, 10, 0)]);
 		expect(element).toHaveAttribute("preload", "auto");

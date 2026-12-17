@@ -1,6 +1,5 @@
-import { ArrowDown, Film, Plus, RotateCw, Search, X } from "lucide-react";
+import { ArrowDown, Captions, Film, Loader2, Plus, RotateCw, Search, X } from "lucide-react";
 import { useMemo, useState } from "react";
-import { toast } from "sonner";
 import { useScopedT } from "@/contexts/I18nContext";
 import type { AxcutAsset } from "@/lib/ai-edition/schema";
 import { useProjectStore } from "@/lib/ai-edition/store/projectStore";
@@ -20,6 +19,7 @@ import {
 	TranscriptionStatusDot,
 	useTranscriptionLabel,
 } from "../TranscriptionStatus";
+import { useMediaImport } from "../useMediaImport";
 import styles from "./EditorShellV4.module.css";
 
 const ASSET_MIME = "application/x-axcut-asset";
@@ -36,17 +36,12 @@ function basename(path: string): string {
 
 export function MediaStage() {
 	const t = useScopedT("editor");
-	const projectId = useProjectStore((s) => s.projectId);
+	const { projectId, busy, handleImport } = useMediaImport();
 	const document = useProjectStore((s) => s.document);
-	const addAsset = useProjectStore((s) => s.addAsset);
-	// Transcripts are produced in the background as soon as a media lands here
-	// (see transcriptionStore) — this stage only reports where each one is at,
-	// and lets the user force a re-run in another language.
 	const transcriptions = useAssetTranscriptions();
 	const requestTranscription = useTranscriptionStore((s) => s.request);
 	const transcriptionLabel = useTranscriptionLabel();
 	const [query, setQuery] = useState("");
-	const [busy, setBusy] = useState(false);
 	const [selectedId, setSelectedId] = useState<string | null>(null);
 	const [detailOpen, setDetailOpen] = useState(false);
 	const [lang, setLang] = useState("auto");
@@ -69,27 +64,6 @@ export function MediaStage() {
 		: { assetId: "", status: "idle" };
 	const selectedBusy =
 		selectedTranscription.status === "running" || selectedTranscription.status === "queued";
-
-	const handleImport = async () => {
-		if (!projectId) {
-			toast.error(t("mediaStage.openProjectFirst"));
-			return;
-		}
-		const picker = await window.electronAPI?.openVideoFilePicker();
-		if (!picker?.success || !picker.path) return;
-		setBusy(true);
-		try {
-			const label = picker.name || basename(picker.path);
-			await addAsset(picker.path, label);
-			toast.success(t("mediaStage.added", { label }));
-		} catch (err) {
-			toast.error(t("mediaStage.couldNotAddAsset"), {
-				description: err instanceof Error ? err.message : String(err),
-			});
-		} finally {
-			setBusy(false);
-		}
-	};
 
 	const openDetail = (asset: AxcutAsset) => {
 		setSelectedId(asset.id);
@@ -118,9 +92,13 @@ export function MediaStage() {
 									assetId: asset.id,
 									status: "idle" as AssetTranscriptionStatus,
 								};
+								const isTranscribing =
+									transcription.status === "running" || transcription.status === "queued";
+								const hasTranscript = transcription.status === "ready";
 								return (
-									<button
-										type="button"
+									<div
+										role="button"
+										tabIndex={0}
 										key={asset.id}
 										draggable
 										className={`${styles.mediaCard}${
@@ -133,6 +111,13 @@ export function MediaStage() {
 										}}
 										onClick={() => {
 											if (TRANSCRIPTION_FEATURE_ENABLED) openDetail(asset);
+										}}
+										onKeyDown={(e) => {
+											if (e.target !== e.currentTarget) return;
+											if (e.key === "Enter" || e.key === " ") {
+												e.preventDefault();
+												if (TRANSCRIPTION_FEATURE_ENABLED) openDetail(asset);
+											}
 										}}
 									>
 										<div
@@ -166,10 +151,38 @@ export function MediaStage() {
 												</div>
 											</div>
 											{TRANSCRIPTION_FEATURE_ENABLED ? (
-												<TranscriptionStatusDot view={transcription} />
+												hasTranscript ? (
+													<TranscriptionStatusDot view={transcription} />
+												) : (
+													<button
+														type="button"
+														className={styles.mediaTranscribeBtn}
+														disabled={isTranscribing}
+														title={
+															isTranscribing
+																? transcriptionLabel(transcription)
+																: t("mediaStage.transcribe")
+														}
+														onClick={(e) => {
+															e.stopPropagation();
+															void requestTranscription(asset.id);
+														}}
+													>
+														{isTranscribing ? (
+															<Loader2 size={12} className="animate-spin" />
+														) : (
+															<Captions size={12} />
+														)}
+														<span>
+															{isTranscribing
+																? t("mediaStage.transcribingShort")
+																: t("mediaStage.transcribe")}
+														</span>
+													</button>
+												)
 											) : null}
 										</div>
-									</button>
+									</div>
 								);
 							})}
 						</div>

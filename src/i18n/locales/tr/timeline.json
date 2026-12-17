@@ -101,6 +101,11 @@
 		"deleteSelected": "Sil",
 		"clearSelection": "Seçimi temizle",
 		"snapOn": "Manyetik yapışma açık (N) — geçici kapatmak için Alt tuşunu basılı tutun",
-		"snapOff": "Manyetik yapışma kapalı (N) — açmak için tıklayın"
+		"snapOff": "Manyetik yapışma kapalı (N) — açmak için tıklayın",
+		"transcribeClip": "Klibi metne dök",
+		"retranscribeClip": "Klibi yeniden metne dök",
+		"transcribingClip": "Dökülüyor…",
+		"dropInsertHere": "Buraya ekle",
+		"dropAtEnd": "Sona ekle"
 	}
 }

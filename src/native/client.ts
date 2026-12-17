@@ -29,6 +29,8 @@ import {
 	type ProjectContext,
 	type ProjectFileResult,
 	type ProjectPathResult,
+	type SmartMarkerRequest,
+	type SmartMarkerResult,
 	type SystemCapabilities,
 } from "./contracts";
 
@@ -354,6 +356,12 @@ export const nativeBridgeClient = {
 				domain: "aiEdition",
 				action: "captions.translate",
 				payload: input,
+			}),
+		analyzeSmartMarkers: (payload: SmartMarkerRequest) =>
+			requireNativeBridgeData<SmartMarkerResult>({
+				domain: "aiEdition",
+				action: "timeline.analyzeSmartMarkers",
+				payload,
 			}),
 		/** Proofread transcript segments through the configured AI provider.
 		 *  Returns a sparse segmentId -> corrected text map. */

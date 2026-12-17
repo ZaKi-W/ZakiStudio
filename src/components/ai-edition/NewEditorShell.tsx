@@ -13,6 +13,7 @@ import {
 	replaceTimeline as replaceTimelineOp,
 } from "@/lib/ai-edition/document/timeline";
 import { type AxcutClip, documentSchema } from "@/lib/ai-edition/schema";
+import { useLlmStore } from "@/lib/ai-edition/store/llmStore";
 import { usePreviewPerformancePolicy } from "@/lib/ai-edition/store/previewPerformance";
 import { useProjectStore } from "@/lib/ai-edition/store/projectStore";
 import {
@@ -47,6 +48,7 @@ import {
 	type UnsavedChoice,
 } from "./Modals";
 import { Preview } from "./Preview";
+import { ProviderSettings } from "./ProviderSettings";
 import type { TrimTarget } from "./RightPanes";
 import { AppSettingsDialog } from "./v4/AppSettingsDialog";
 import v4 from "./v4/EditorShellV4.module.css";
@@ -58,6 +60,7 @@ import { RecStage } from "./v4/RecStage";
 import { V4Timeline } from "./v4/V4Timeline";
 
 interface SeekTarget {
+	previewEndSec?: number;
 	timeSec: number;
 	isSource?: boolean;
 	requestId: number;
@@ -157,6 +160,7 @@ export function NewEditorShell() {
 	// mounted per trigger site.
 	const [editClipTarget, setEditClipTarget] = useState<AxcutClip | null>(null);
 	const [exportOpen, setExportOpen] = useState(false);
+	const [providerSettingsOpen, setProviderSettingsOpen] = useState(false);
 	const [settingsOpen, setSettingsOpen] = useState(false);
 	const [unsavedPrompt, setUnsavedPrompt] = useState<{
 		action: "close" | "new" | "open" | "record";
@@ -283,7 +287,10 @@ export function NewEditorShell() {
 				const screenPath = result.session.screenVideoPath;
 				const label = screenPath.split(/[\\/]/).pop() || "Recording";
 				await createProject(`Recording ${new Date().toLocaleString()}`);
-				await addAsset(screenPath, label);
+				const addedAsset = await addAsset(screenPath, label);
+				if (addedAsset && TRANSCRIPTION_FEATURE_ENABLED) {
+					useTranscriptionStore.getState().enqueueAuto(addedAsset.id);
+				}
 				// A camera-only (口播) take has to carry its mode into the document:
 				// the v4 shell reads it back out of the passthrough `legacyEditor`
 				// envelope to pick the 口播 framing defaults and to hide the
@@ -443,9 +450,9 @@ export function NewEditorShell() {
 	);
 
 	const handleSeek = useCallback(
-		(timeSec: number) => {
+		(timeSec: number, previewEndSec?: number) => {
 			setCurrentTime(timeSec);
-			setSeekTarget({ timeSec, isSource: false, requestId: ++seekSeqRef.current });
+			setSeekTarget({ timeSec, previewEndSec, isSource: false, requestId: ++seekSeqRef.current });
 		},
 		[setCurrentTime],
 	);
@@ -453,14 +460,14 @@ export function NewEditorShell() {
 	// Clicking or scrubbing the timeline always pauses playback first so the
 	// playhead stays anchored at the chosen timestamp instead of continuing on.
 	const handleTimelineSeek = useCallback(
-		(timeSec: number) => {
+		(timeSec: number, previewEndSec?: number) => {
 			if (videoElement && !videoElement.paused) {
 				videoElement.pause();
 			}
 			if (useProjectStore.getState().playing) {
 				setPlaying(false);
 			}
-			handleSeek(timeSec);
+			handleSeek(timeSec, previewEndSec);
 		},
 		[videoElement, setPlaying, handleSeek],
 	);
@@ -473,8 +480,8 @@ export function NewEditorShell() {
 	);
 
 	const handleDropAsset = useCallback(
-		(assetId: string) => {
-			void tl.insertClipAt(assetId, clips.length);
+		(assetId: string, insertIndex?: number) => {
+			void tl.insertClipAt(assetId, insertIndex ?? clips.length);
 		},
 		[tl, clips.length],
 	);
@@ -977,29 +984,11 @@ export function NewEditorShell() {
 				return;
 			}
 
-			const deleteSelection = () => {
-				// F2.7 — a shift-click multi-selection deletes as one batch (one
-				// undo snapshot); a single selection keeps the original path.
-				if (tl.multiSelection.length > 1) {
-					void tl.removeRegions(tl.multiSelection);
-					return;
-				}
-				if (tl.selection) {
-					void tl.removeRegion(tl.selection.kind, tl.selection.id);
-					return;
-				}
-				if (tl.clipSelection) {
-					void tl.removeClip(tl.clipSelection);
-				}
-			};
-
 			// F2.9 — configurable actions read the user's saved bindings instead
 			// of hardcoded keys, so rebinding in the shortcuts dialog actually
 			// changes runtime behavior.
 			if (matchesShortcut(e, shortcuts.copySelected, isMac)) {
-				// A pill and a clip can no longer both be selected (see selectRegion /
-				// selectClip), so this reads the one the user actually picked instead
-				// of preferring clips whatever was clicked last.
+				// In a mixed marquee, copy the focused effect.
 				if (tl.selection) {
 					e.preventDefault();
 					void handleCopyRegion();
@@ -1046,12 +1035,12 @@ export function NewEditorShell() {
 			}
 			if (matchesShortcut(e, shortcuts.deleteSelected, isMac)) {
 				e.preventDefault();
-				deleteSelection();
+				void tl.deleteSelection();
 				return;
 			}
 			if (e.key === "Delete" || e.key === "Backspace") {
 				e.preventDefault();
-				deleteSelection();
+				void tl.deleteSelection();
 				return;
 			}
 			// Fixed (non-configurable) shortcuts advertised in the shortcuts dialog.
@@ -1218,6 +1207,7 @@ export function NewEditorShell() {
 					},
 					export: handleExport,
 					openSettings: handleOpenSettings,
+					openProviderSettings: () => setProviderSettingsOpen(true),
 					renameProject: handleRenameProject,
 					toggleChat: () => setChatOpen((v) => !v),
 				}}
@@ -1351,6 +1341,7 @@ export function NewEditorShell() {
 						/>
 					) : null}
 					<V4Timeline
+						onOpenSettings={() => setProviderSettingsOpen(true)}
 						tl={tl}
 						setCurrentTime={handleTimelineSeek}
 						variant={mode === "media" ? "media" : "edit"}
@@ -1412,6 +1403,18 @@ export function NewEditorShell() {
 				onChoose={handleConfirmUnsaved}
 			/>
 			<ExportDialog open={exportOpen} onClose={() => setExportOpen(false)} document={document} />
+			{providerSettingsOpen && (
+				<ProviderSettings
+					open
+					onClose={() => {
+						setProviderSettingsOpen(false);
+						void useLlmStore.getState().refresh();
+					}}
+					onActiveProviderChanged={() => {
+						void useLlmStore.getState().refresh();
+					}}
+				/>
+			)}
 			<AppSettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} />
 		</div>
 	);

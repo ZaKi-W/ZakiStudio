@@ -101,6 +101,11 @@
 		"deleteSelected": "Elimina",
 		"clearSelection": "Annulla selezione",
 		"snapOn": "Aggancio magnetico attivo (N) — tieni premuto Alt per ignorarlo",
-		"snapOff": "Aggancio magnetico disattivato (N) — fai clic per attivare"
+		"snapOff": "Aggancio magnetico disattivato (N) — fai clic per attivare",
+		"transcribeClip": "Trascrivi clip",
+		"retranscribeClip": "Trascrivi di nuovo clip",
+		"transcribingClip": "Trascrizione…",
+		"dropInsertHere": "Inserisci qui",
+		"dropAtEnd": "Aggiungi alla fine"
 	}
 }

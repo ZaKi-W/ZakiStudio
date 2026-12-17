@@ -1,4 +1,32 @@
 {
+	"smartMarkers": {
+		"analyze": "Smart highlights",
+		"waiting": "Waiting for captions to finish",
+		"loading": "Highlighting…",
+		"silence": "Silence",
+		"duplicate": "Retakes",
+		"cutSilence": "Cut all silences",
+		"cutDuplicate": "Cut all retakes",
+		"savings": "Cut {{count}} to save {{seconds}}s",
+		"refresh": "Refresh highlights",
+		"clear": "Clear all highlights",
+		"stale": "Captions changed. Refresh highlights for updated suggestions.",
+		"longSilence": "Long silence",
+		"retake": "Retake",
+		"cutDuration": "Cut {{seconds}}s",
+		"close": "Close",
+		"padding": "AI padding · {{before}}s before · {{after}}s after",
+		"retained": "Later take kept · {{text}}",
+		"cut": "Cut this",
+		"dismiss": "Dismiss",
+		"preview": "Preview in context",
+		"applied": "Cut applied. Press ⌘/Ctrl+Z to undo.",
+		"empty": "No long silences or retakes to cut.",
+		"error": "Analysis failed. Check your AI provider in Settings and your network connection.",
+		"settings": "Open settings",
+		"changed": "Timeline or captions changed during analysis. Try again.",
+		"preparing": "Preparing captions…"
+	},
 	"newRecording": {
 		"title": "Return to Recorder",
 		"description": "Your current session has been saved.",
@@ -95,7 +123,19 @@
 		},
 		"recordScreen": "Record",
 		"undo": "Undo",
-		"redo": "Redo"
+		"redo": "Redo",
+		"aiModel": "AI Model",
+		"aiModelUnconfigured": "No AI model",
+		"aiModelEmptyHint": "Configure an AI provider to enable smart coloring, captions proofreading, translation, and AI editing.",
+		"manageAiProviders": "Manage AI providers & keys…",
+		"modelSwitched": "Switched AI model to {{provider}} · {{model}}",
+		"modelSwitchFailed": "Failed to switch AI model",
+		"primaryModelLabel": "Primary",
+		"primaryModelHint": "Coloring · Chat",
+		"fastModelLabel": "Fast",
+		"fastModelHint": "Proofread · Translate",
+		"followPrimaryModel": "Follow primary model",
+		"followPrimaryShort": "Follow primary"
 	},
 	"aspectRatio": {
 		"label": "Aspect ratio",
@@ -167,7 +207,10 @@
 		"detectedLanguage": "Detected language: {{language}}",
 		"noAudioTrack": "No audio track",
 		"noAudioTrackHint": "This media has no audio track — there is nothing to transcribe.",
-		"noSpeechDetected": "No speech detected"
+		"noSpeechDetected": "No speech detected",
+		"addedBatch": "Imported {{count}} media files",
+		"transcribe": "Transcribe",
+		"transcribingShort": "Transcribing…"
 	},
 	"exportDialog": {
 		"title": "Export",

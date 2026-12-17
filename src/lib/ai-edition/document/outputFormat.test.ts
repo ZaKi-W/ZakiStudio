@@ -58,6 +58,7 @@ function doc(assets: AxcutAsset[], clips: AxcutClip[]): AxcutDocument {
 		transcript: null,
 		transcripts: [],
 		timeline: {
+			smartMarkers: [],
 			clips,
 			gaps: [],
 			trimRanges: [],

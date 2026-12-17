@@ -1,26 +1,7 @@
-// Single source of truth for "where is each asset's transcript?".
-//
-// Transcription is local (whisper.cpp, no network), so there is no reason to
-// make the user go and ask for it: every asset that lands in the document —
-// imported from the Media tab, or auto-added from a screen recording — is
-// queued here and transcribed in the background. The transcript itself still
-// lives on the document (`document.transcripts[]`); this store only owns the
-// JOB: queued / running / failed, plus the phase for the spinner. Nothing
-// derives "is there a transcript?" from here — that answer comes from the
-// document, and the two are folded together by `deriveAssetStatus`.
-//
-// Loop safety, which is the whole difficulty of an auto pass whose result
-// mutates the document it reacts to:
-//
-//   - `sync` only ever enqueues an asset that has NO transcript, NO job entry
-//     (queued / running / failed alike) and NO persisted failure. A finished
-//     run leaves a transcript on the document, a failed one leaves a `failed`
-//     entry here, so neither can be picked up twice.
-//   - the job entry is deleted only AFTER the save has resolved, i.e. after
-//     the document already carries the transcript.
-//   - the pump is a single sequential loop (whisper-server is one process and
-//     audio extraction is memory-hungry), guarded by a module-level promise,
-//     and it drops any job a run left behind rather than spinning on it.
+// Imported assets are transcribed on request. New recordings can opt into
+// background transcription via enqueueAuto. The document owns transcripts,
+// and this store tracks pending, running and failed jobs across project changes.
+// The pump processes one job at a time to bound audio extraction memory use.
 
 import { useEffect, useMemo } from "react";
 import { toast } from "sonner";
@@ -67,6 +48,8 @@ interface TranscriptionState {
 
 	/** Reconcile the queue with a document. Idempotent; safe to call on every document change. */
 	sync: (document: AxcutDocument | null) => void;
+	/** Queue a quiet background transcription for a newly recorded asset landing in the editor. */
+	enqueueAuto: (assetId: string) => void;
 	/** Transcribe (or re-transcribe) one asset now. Resolves once the run settles. */
 	request: (assetId: string, language?: string) => Promise<void>;
 	/**
@@ -129,19 +112,28 @@ export const useTranscriptionStore = create<TranscriptionState>((set, get) => ({
 			if (!assetIds.has(assetId)) delete patch()[assetId];
 		}
 
-		if (hasLocalSttEngine()) {
-			for (const asset of document.assets) {
-				if (jobs[asset.id]) continue;
-				if (findAssetTranscript(document, asset.id)) continue;
-				if (asset.transcriptionFailure) continue;
-				patch()[asset.id] = { status: "queued", language: "auto", manual: false };
-			}
-		}
-
+		// Imported media library assets stay idle until the user clicks Transcribe
+		// on the media card or right-clicks a clip on the timeline; screen
+		// recordings landing in the editor opt in explicitly via `enqueueAuto`.
 		if (next) {
 			set({ jobs: next });
-			void pump();
 		}
+	},
+
+	enqueueAuto(assetId) {
+		if (!hasLocalSttEngine()) return;
+		const document = useProjectStore.getState().document;
+		if (!document) return;
+		if (document.project.id !== get().projectId) get().sync(document);
+		const asset = document.assets.find((a) => a.id === assetId);
+		if (!asset || asset.transcriptionFailure) return;
+		if (findAssetTranscript(document, assetId)) return;
+		const existing = get().jobs[assetId];
+		if (existing && existing.status !== "failed") return;
+		set((state) => ({
+			jobs: { ...state.jobs, [assetId]: { status: "queued", language: "auto", manual: false } },
+		}));
+		void pump();
 	},
 
 	request(assetId, language = "auto") {

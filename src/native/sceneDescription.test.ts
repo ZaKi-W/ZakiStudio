@@ -81,6 +81,7 @@ function makeDoc(
 		transcript: null,
 		transcripts: [],
 		timeline: {
+			smartMarkers: [],
 			clips,
 			gaps: [],
 			trimRanges: [],

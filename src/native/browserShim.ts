@@ -71,13 +71,20 @@ let shimRecordingPrefs: ShimRecordingPrefs = {
 // already special-case blob:/http(s):/data: asset paths and pass them
 // through untouched, so this just has to produce one.
 type PickVideoResult =
-	| { success: true; canceled: false; path: string; name: string }
+	| {
+			success: true;
+			canceled: false;
+			path: string;
+			files: Array<{ path: string; name: string }>;
+			name: string;
+	  }
 	| { success: false; canceled: true };
 
-function pickVideoFileViaInput(): Promise<PickVideoResult> {
+function pickVideoFileViaInput(options?: { multi?: boolean }): Promise<PickVideoResult> {
 	return new Promise((resolve) => {
 		const input = document.createElement("input");
 		input.type = "file";
+		input.multiple = Boolean(options?.multi);
 		input.accept =
 			"video/mp4,video/quicktime,video/webm,video/x-matroska,video/x-msvideo,video/x-ms-wmv,video/*";
 		input.style.position = "fixed";
@@ -90,12 +97,22 @@ function pickVideoFileViaInput(): Promise<PickVideoResult> {
 			resolve(result);
 		};
 		input.addEventListener("change", () => {
-			const file = input.files?.[0];
-			if (!file) {
+			const pickedFiles = Array.from(input.files ?? []);
+			if (pickedFiles.length === 0) {
 				finish({ success: false, canceled: true });
 				return;
 			}
-			finish({ success: true, canceled: false, path: URL.createObjectURL(file), name: file.name });
+			const files = pickedFiles.map((file) => ({
+				path: URL.createObjectURL(file),
+				name: file.name,
+			}));
+			finish({
+				success: true,
+				canceled: false,
+				path: files[0].path,
+				files,
+				name: files[0].name,
+			});
 		});
 		// Chrome fires this when the picker is dismissed without a selection.
 		input.addEventListener("cancel", () => finish({ success: false, canceled: true }));
@@ -614,6 +631,7 @@ function createShimBridgeClient() {
 					segments: {},
 					error: "Caption translation needs the desktop app's AI provider.",
 				}),
+			analyzeSmartMarkers: () => Promise.reject(new Error("SMART_MARKERS_NO_PROVIDER")),
 			proofreadCaptions: () =>
 				Promise.resolve({
 					success: false,

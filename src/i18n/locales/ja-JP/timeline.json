@@ -101,6 +101,11 @@
 		"deleteSelected": "削除",
 		"clearSelection": "選択を解除",
 		"snapOn": "スナップ ON (N) — Option/Alt を押しながらドラッグで一時無効",
-		"snapOff": "スナップ OFF (N) — クリックして有効化"
+		"snapOff": "スナップ OFF (N) — クリックして有効化",
+		"transcribeClip": "クリップを文字起こし",
+		"retranscribeClip": "クリップを再文字起こし",
+		"transcribingClip": "文字起こし中…",
+		"dropInsertHere": "ここに挿入",
+		"dropAtEnd": "末尾に追加"
 	}
 }

@@ -270,6 +270,32 @@ export const trimRangeSchema = endGteStart(
 	"startSec",
 );
 
+// Additive v7 field: old projects load with no markers.
+export const smartMarkerKindSchema = z.enum(["silence", "duplicate"]);
+export const smartMarkerStatusSchema = z.enum(["active", "dismissed", "applied"]);
+export const smartMarkerSchema = endGteStart(
+	z.object({
+		id: z.string().min(1),
+		assetId: z.string().min(1),
+		clipId: z.string().min(1).optional(),
+		kind: smartMarkerKindSchema,
+		// All positions are asset source seconds, including the padded cut.
+		startSec: z.number().nonnegative(),
+		endSec: z.number().nonnegative(),
+		cutStartSec: z.number().nonnegative(),
+		cutEndSec: z.number().nonnegative(),
+		padStartSec: z.number().nonnegative().default(0),
+		padEndSec: z.number().nonnegative().default(0),
+		reason: z.string().default(""),
+		matchedText: z.string().optional(),
+		status: smartMarkerStatusSchema.default("active"),
+		transcriptFingerprint: z.string().optional(),
+	}),
+	"endSec",
+	"startSec",
+);
+export type SmartMarker = z.infer<typeof smartMarkerSchema>;
+
 export const timelineSchema = z.preprocess(
 	// Back-compat: the field was renamed skipRanges → trimRanges. Old persisted
 	// documents (disk + browser-shim localStorage) still carry `skipRanges`;
@@ -287,6 +313,7 @@ export const timelineSchema = z.preprocess(
 		clips: z.array(clipSchema).default([]),
 		gaps: z.array(gapSchema).default([]),
 		trimRanges: z.array(trimRangeSchema).default([]),
+		smartMarkers: z.array(smartMarkerSchema).default([]),
 		muteRanges: z.array(rangeSchema).default([]),
 		speedRanges: z.array(rangeSchema).default([]),
 		captionRanges: z.array(rangeSchema).default([]),
@@ -537,6 +564,7 @@ const documentSchemaShape = z.object({
 		clips: [],
 		gaps: [],
 		trimRanges: [],
+		smartMarkers: [],
 		muteRanges: [],
 		speedRanges: [],
 		captionRanges: [],
@@ -913,6 +941,7 @@ export function createEmptyDocument(
 			clips: [],
 			gaps: [],
 			trimRanges: [],
+			smartMarkers: [],
 			muteRanges: [],
 			speedRanges: [],
 			captionRanges: [],

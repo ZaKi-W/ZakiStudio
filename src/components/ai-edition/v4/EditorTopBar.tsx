@@ -11,6 +11,7 @@ import {
 import { useState } from "react";
 import { useScopedT } from "@/contexts/I18nContext";
 import styles from "./EditorShellV4.module.css";
+import { GlobalModelSwitcher } from "./GlobalModelSwitcher";
 
 export type EditorMode = "media" | "edit" | "rec";
 
@@ -22,6 +23,7 @@ export interface TopBarActions {
 	redo: () => void;
 	export: () => void;
 	openSettings: () => void;
+	openProviderSettings?: () => void;
 	renameProject: (title: string) => void;
 	toggleChat: () => void;
 }
@@ -183,6 +185,10 @@ export function EditorTopBar({
 					</button>
 				))}
 			</div>
+
+			<GlobalModelSwitcher
+				onOpenProviderSettings={actions.openProviderSettings ?? actions.openSettings}
+			/>
 
 			<button
 				type="button"

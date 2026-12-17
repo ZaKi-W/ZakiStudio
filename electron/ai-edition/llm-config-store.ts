@@ -58,6 +58,7 @@ export class LlmConfigStore {
 	private readonly configPath: string;
 	private readonly credentialsPath: string;
 	private config: LlmConfig | null = null;
+	private providerConfigs: Record<string, LlmConfig> = {};
 	private credentials: LlmCredentials = {};
 
 	constructor(userDataPath: string) {
@@ -69,9 +70,16 @@ export class LlmConfigStore {
 	private loadSync(): void {
 		try {
 			const raw = readFileSync(this.configPath, "utf8");
-			this.config = JSON.parse(raw);
+			// Older files contain only the active provider at the top level.
+			const { providerConfigs = {}, ...config } = JSON.parse(raw) as LlmConfig & {
+				providerConfigs?: Record<string, LlmConfig>;
+			};
+			this.providerConfigs = providerConfigs;
+			this.config = config;
+			if (config.provider) this.providerConfigs[config.provider] = config;
 		} catch {
 			this.config = null;
+			this.providerConfigs = {};
 		}
 		try {
 			const encrypted = readFileSync(this.credentialsPath);
@@ -92,9 +100,20 @@ export class LlmConfigStore {
 		return this.config;
 	}
 
+	getProviderConfigs(): Readonly<Record<string, LlmConfig>> {
+		return this.providerConfigs;
+	}
+
 	async setConfig(config: LlmConfig): Promise<void> {
+		const providerConfigs = { ...this.providerConfigs };
+		if (config.provider) providerConfigs[config.provider] = config;
+		await fs.writeFile(
+			this.configPath,
+			JSON.stringify({ ...config, providerConfigs }, null, 2),
+			"utf8",
+		);
 		this.config = config;
-		await fs.writeFile(this.configPath, JSON.stringify(config, null, 2), "utf8");
+		this.providerConfigs = providerConfigs;
 	}
 
 	/**

@@ -4,6 +4,7 @@
 // or a new document with updated clips.
 
 import type { AxcutClip, AxcutDocument, AxcutTranscript, AxcutTrimRange } from "../schema";
+import { clipMarker, restoreUntrimmedMarkers } from "../timeline/smart-markers";
 import {
 	anchoredToRawSpanSec,
 	anchorRegionsWithDerivedMs,
@@ -932,6 +933,13 @@ export function splitClip(
 		timeline: {
 			...withSplitModifiers.timeline,
 			clips: nextClips,
+			smartMarkers: document.timeline.smartMarkers.flatMap((m) => {
+				if (!trimAppliesToClip(m, clip)) return [m];
+				const left = clipMarker(m, leftClip);
+				const right = clipMarker({ ...m, clipId: rightClip.id }, rightClip);
+				if (left && right) return [left, { ...right, id: createId("marker") }];
+				return left ? [left] : right ? [right] : [];
+			}),
 			trimRanges: document.timeline.trimRanges.flatMap((trim) => {
 				const pieces = splitAnchorPieces(trim.clipId, trim.startSec, trim.endSec);
 				if (!pieces) return [trim];
@@ -978,7 +986,16 @@ export function setClipSourceRange(
 	const newClips = resequenceClips(arr);
 	const next: AxcutDocument = {
 		...document,
-		timeline: { ...document.timeline, clips: newClips },
+		timeline: {
+			...document.timeline,
+			clips: newClips,
+			smartMarkers: document.timeline.smartMarkers.flatMap((m) => {
+				const c = newClips.find((c) => c.id === clipId);
+				if (!c || !trimAppliesToClip(m, c)) return [m];
+				const bounded = clipMarker(m, c);
+				return bounded ? [bounded] : [];
+			}),
+		},
 	};
 	return rederiveRegionMs(next, newClips);
 }
@@ -1007,12 +1024,10 @@ export function removeRegion(document: AxcutDocument, kind: RegionKind, id: stri
 		case "trim":
 			return {
 				...document,
-				timeline: {
-					...document.timeline,
-					trimRanges: dropTrimPillsByIds(document.timeline.trimRanges, document.timeline.clips, [
-						id,
-					]),
-				},
+				timeline: restoreUntrimmedMarkers(
+					document.timeline,
+					dropTrimPillsByIds(document.timeline.trimRanges, document.timeline.clips, [id]),
+				),
 			};
 		case "speed": {
 			const legacy = (document.legacyEditor as Record<string, unknown>) ?? {};
@@ -1066,9 +1081,11 @@ export function removeRegion(document: AxcutDocument, kind: RegionKind, id: stri
  * store's delete-clip action and the LLM's `removeClip` tool. An unknown `clipId` is a
  * no-op. Pure.
  */
-export function removeClip(document: AxcutDocument, clipId: string): AxcutDocument {
+export function removeClips(document: AxcutDocument, clipIds: Iterable<string>): AxcutDocument {
+	const doomed = new Set(clipIds);
+	if (doomed.size === 0) return document;
 	const oldClips = document.timeline.clips;
-	const arr = oldClips.filter((c) => c.id !== clipId);
+	const arr = oldClips.filter((c) => !doomed.has(c.id));
 	if (arr.length === oldClips.length) return document;
 	const newClips = resequenceClips(arr);
 	const next: AxcutDocument = {
@@ -1076,15 +1093,22 @@ export function removeClip(document: AxcutDocument, clipId: string): AxcutDocume
 		timeline: {
 			...document.timeline,
 			clips: newClips,
-			trimRanges: document.timeline.trimRanges.filter((t) => t.clipId !== clipId),
+			smartMarkers: document.timeline.smartMarkers.filter(
+				(m) => !m.clipId || !doomed.has(m.clipId),
+			),
+			trimRanges: document.timeline.trimRanges.filter((t) => !t.clipId || !doomed.has(t.clipId)),
 		},
 	};
 	const withoutRemovedRegions = mapAllRegionCollections(next, (regions) =>
-		regions.filter((region) => region.clipId !== clipId),
+		regions.filter((region) => !region.clipId || !doomed.has(region.clipId)),
 	);
 	return newClips.length > 0
 		? rederiveRegionMs(withoutRemovedRegions, newClips)
 		: withoutRemovedRegions;
+}
+
+export function removeClip(document: AxcutDocument, clipId: string): AxcutDocument {
+	return removeClips(document, [clipId]);
 }
 
 export function restoreFullTimeline(document: AxcutDocument): AxcutDocument {
@@ -1104,4 +1128,160 @@ export function restoreFullTimeline(document: AxcutDocument): AxcutDocument {
 			preserveTrims: false,
 		},
 	);
+}
+
+/**
+ * Ripple-delete the selected smart markers by physically slicing their source
+ * cut spans out of the affected clips, resequencing the remaining clips so the
+ * timeline duration shrinks immediately, and re-anchoring all modifiers, trims,
+ * and remaining smart markers onto the surviving clip pieces.
+ */
+export function rippleDeleteSmartMarkers(
+	document: AxcutDocument,
+	markerIds: Iterable<string>,
+): AxcutDocument {
+	const ids = new Set(markerIds);
+	if (ids.size === 0) return document;
+
+	const cutsByClipId = new Map<string, Interval[]>();
+	const appliedMarkerIds = new Set<string>();
+
+	for (const marker of document.timeline.smartMarkers) {
+		if (marker.status !== "active" || !ids.has(marker.id)) continue;
+		const clip = marker.clipId
+			? document.timeline.clips.find((c) => c.id === marker.clipId)
+			: document.timeline.clips.find((c) => clipMarker(marker, c));
+		if (!clip) continue;
+		const bounded = clipMarker(marker, clip);
+		if (!bounded) continue;
+		if (bounded.cutEndSec - bounded.cutStartSec <= REGION_WINDOW_EPSILON_SEC) continue;
+		const list = cutsByClipId.get(clip.id) ?? [];
+		list.push({ startSec: bounded.cutStartSec, endSec: bounded.cutEndSec });
+		cutsByClipId.set(clip.id, list);
+		appliedMarkerIds.add(marker.id);
+	}
+
+	if (appliedMarkerIds.size === 0) return document;
+
+	const wordById = new Map((document.transcript?.words ?? []).map((word) => [word.id, word]));
+	const wordRefsFor = (clip: AxcutClip, startSec: number, endSec: number) =>
+		clip.wordRefs.filter((wordId) => {
+			const word = wordById.get(wordId);
+			return !word || (word.endSec > startSec && word.startSec < endSec);
+		});
+
+	const replacementsByOldClipId = new Map<string, AxcutClip[]>();
+	const rawNextClips: AxcutClip[] = [];
+
+	for (const clip of document.timeline.clips) {
+		const cuts = cutsByClipId.get(clip.id);
+		if (!cuts?.length) {
+			rawNextClips.push(clip);
+			continue;
+		}
+		const sourceEndSec =
+			clip.sourceEndSec ?? clip.sourceStartSec + (clip.timelineEndSec - clip.timelineStartSec);
+		let kept: Interval[] = [{ startSec: clip.sourceStartSec, endSec: sourceEndSec }];
+		for (const cut of cuts.sort(byStart)) {
+			kept = subtractInterval(kept, cut);
+		}
+		kept = kept.filter((iv) => iv.endSec - iv.startSec > REGION_WINDOW_EPSILON_SEC);
+
+		const created: AxcutClip[] = kept.map((iv, index) => {
+			const dur = iv.endSec - iv.startSec;
+			return {
+				...clip,
+				id: index === 0 ? clip.id : createId("clip"),
+				sourceStartSec: iv.startSec,
+				sourceEndSec: iv.endSec,
+				timelineStartSec: 0,
+				timelineEndSec: dur,
+				wordRefs: wordRefsFor(clip, iv.startSec, iv.endSec),
+			};
+		});
+		replacementsByOldClipId.set(clip.id, created);
+		rawNextClips.push(...created);
+	}
+
+	const nextClips = resequenceClips(rawNextClips);
+	const sequencedById = new Map(nextClips.map((c) => [c.id, c]));
+	const replacementsSequenced = new Map<string, AxcutClip[]>();
+	for (const [oldId, created] of replacementsByOldClipId) {
+		replacementsSequenced.set(
+			oldId,
+			created.map((c) => sequencedById.get(c.id) ?? c),
+		);
+	}
+
+	const remapAnchorPieces = (
+		anchorClipId: string | undefined,
+		startSec: number,
+		endSec: number,
+	): Array<{ clipId: string; startSec: number; endSec: number }> | null => {
+		if (!anchorClipId) return null;
+		const pieces = replacementsSequenced.get(anchorClipId);
+		if (!pieces) return null;
+		const out: Array<{ clipId: string; startSec: number; endSec: number }> = [];
+		for (const piece of pieces) {
+			const pieceEnd = piece.sourceEndSec ?? piece.sourceStartSec;
+			const overlapStart = Math.max(startSec, piece.sourceStartSec);
+			const overlapEnd = Math.min(endSec, pieceEnd);
+			if (overlapEnd - overlapStart > REGION_WINDOW_EPSILON_SEC) {
+				out.push({ clipId: piece.id, startSec: overlapStart, endSec: overlapEnd });
+			}
+		}
+		return out;
+	};
+
+	const withRemappedModifiers = mapAllRegionCollections(document, (regions, prefix) =>
+		regions.flatMap((region) => {
+			if (!isAnchored(region)) return [region];
+			const pieces = remapAnchorPieces(region.clipId, region.sourceStartSec, region.sourceEndSec);
+			if (!pieces) return [region];
+			return pieces.map((piece, index) => ({
+				...region,
+				id: index === 0 ? region.id : createId(prefix),
+				clipId: piece.clipId,
+				sourceStartSec: piece.startSec,
+				sourceEndSec: piece.endSec,
+			}));
+		}),
+	);
+
+	const nextTrimRanges = document.timeline.trimRanges.flatMap((trim) => {
+		const pieces = remapAnchorPieces(trim.clipId, trim.startSec, trim.endSec);
+		if (!pieces) return [trim];
+		return pieces.map((piece, index) => ({
+			...trim,
+			id: index === 0 ? trim.id : createId("trim"),
+			clipId: piece.clipId,
+			startSec: piece.startSec,
+			endSec: piece.endSec,
+		}));
+	});
+
+	const nextSmartMarkers = document.timeline.smartMarkers.flatMap((marker) => {
+		if (appliedMarkerIds.has(marker.id)) return [];
+		const replacements = marker.clipId ? replacementsSequenced.get(marker.clipId) : undefined;
+		if (!replacements) return [marker];
+		const mapped: typeof document.timeline.smartMarkers = [];
+		for (const piece of replacements) {
+			const bounded = clipMarker({ ...marker, clipId: piece.id }, piece);
+			if (bounded) {
+				mapped.push(mapped.length === 0 ? bounded : { ...bounded, id: createId("marker") });
+			}
+		}
+		return mapped;
+	});
+
+	const nextDoc: AxcutDocument = {
+		...withRemappedModifiers,
+		timeline: {
+			...withRemappedModifiers.timeline,
+			clips: nextClips,
+			trimRanges: nextTrimRanges,
+			smartMarkers: nextSmartMarkers,
+		},
+	};
+	return nextClips.length > 0 ? rederiveRegionMs(nextDoc, nextClips) : nextDoc;
 }

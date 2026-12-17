@@ -40,6 +40,7 @@ function makeDoc(): AxcutDocument {
 		transcript: null,
 		transcripts: [],
 		timeline: {
+			smartMarkers: [],
 			clips: [],
 			gaps: [],
 			trimRanges: [],
