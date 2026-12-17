@@ -1,4 +1,32 @@
 {
+	"smartMarkers": {
+		"analyze": "Đánh dấu bằng AI",
+		"waiting": "Đang chờ tạo xong phụ đề",
+		"loading": "Đang đánh dấu…",
+		"silence": "Khoảng lặng",
+		"duplicate": "Đoạn lặp",
+		"cutSilence": "Cắt mọi khoảng lặng",
+		"cutDuplicate": "Cắt mọi đoạn lặp",
+		"savings": "Cắt {{count}} đoạn để tiết kiệm {{seconds}} giây",
+		"refresh": "Đánh dấu lại",
+		"clear": "Xóa mọi dấu",
+		"stale": "Phụ đề đã thay đổi. Hãy đánh dấu lại.",
+		"longSilence": "Khoảng lặng dài",
+		"retake": "Đoạn thu lại",
+		"cutDuration": "Cắt {{seconds}} giây",
+		"close": "Đóng",
+		"padding": "AI giữ lại · trước {{before}} giây · sau {{after}} giây",
+		"retained": "Giữ bản thu sau · {{text}}",
+		"cut": "Cắt đoạn này",
+		"dismiss": "Bỏ đánh dấu",
+		"preview": "Nghe cả trước và sau",
+		"applied": "Đã cắt. Nhấn ⌘/Ctrl+Z để hoàn tác.",
+		"empty": "Không có khoảng lặng dài hoặc đoạn lặp cần cắt.",
+		"error": "Phân tích thất bại. Kiểm tra cài đặt nhà cung cấp AI và kết nối mạng.",
+		"settings": "Mở cài đặt",
+		"changed": "Dòng thời gian hoặc phụ đề đã thay đổi trong khi phân tích. Hãy thử lại.",
+		"preparing": "Đang chuẩn bị phụ đề…"
+	},
 	"newRecording": {
 		"title": "Quay lại Trình ghi",
 		"description": "Phiên hiện tại của bạn đã được lưu.",
@@ -95,7 +123,19 @@
 		},
 		"recordScreen": "Ghi hình",
 		"undo": "Hoàn tác",
-		"redo": "Làm lại"
+		"redo": "Làm lại",
+		"aiModel": "Mô hình AI",
+		"aiModelUnconfigured": "Chưa cấu hình AI",
+		"aiModelEmptyHint": "Cấu hình nhà cung cấp AI để dùng tô màu thông minh, hiệu đính phụ đề và chỉnh sửa AI.",
+		"manageAiProviders": "Quản lý nhà cung cấp & khóa AI…",
+		"modelSwitched": "Đã chuyển mô hình AI sang {{provider}} · {{model}}",
+		"modelSwitchFailed": "Chuyển mô hình AI thất bại",
+		"primaryModelLabel": "Mô hình chính",
+		"primaryModelHint": "Tô màu · Chat",
+		"fastModelLabel": "Mô hình nhanh",
+		"fastModelHint": "Hiệu đính · Dịch",
+		"followPrimaryModel": "Theo mô hình chính",
+		"followPrimaryShort": "Theo chính"
 	},
 	"aspectRatio": {
 		"label": "Tỷ lệ khung hình",
@@ -167,7 +207,10 @@
 		"detectedLanguage": "Ngôn ngữ phát hiện: {{language}}",
 		"noAudioTrack": "Không có bản âm thanh",
 		"noAudioTrackHint": "Media này không có bản âm thanh — không có gì để phiên âm.",
-		"noSpeechDetected": "Không phát hiện giọng nói"
+		"noSpeechDetected": "Không phát hiện giọng nói",
+		"addedBatch": "Đã nhập {{count}} tệp phương tiện",
+		"transcribe": "Chuyển lời",
+		"transcribingShort": "Đang chuyển lời…"
 	},
 	"exportDialog": {
 		"title": "Xuất",

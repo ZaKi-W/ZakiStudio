@@ -31,6 +31,7 @@ const document: AxcutDocument = {
 	},
 	assets: [],
 	timeline: {
+		smartMarkers: [],
 		clips: [],
 		gaps: [],
 		trimRanges: [],

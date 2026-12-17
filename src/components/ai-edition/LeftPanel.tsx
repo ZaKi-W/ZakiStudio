@@ -26,6 +26,7 @@ import { createPortal } from "react-dom";
 import { toast } from "sonner";
 import { useScopedT } from "@/contexts/I18nContext";
 import { type AxcutAsset, ensureDocument } from "@/lib/ai-edition/schema";
+import { useLlmStore } from "@/lib/ai-edition/store/llmStore";
 import { useProjectStore } from "@/lib/ai-edition/store/projectStore";
 import {
 	useAssetTranscriptions,
@@ -56,6 +57,7 @@ import { ChatHistoryModal, SourceTranscriptModal } from "./Modals";
 import styles from "./NewEditorShell.module.css";
 import { ProviderSettings } from "./ProviderSettings";
 import { TranscriptionStatusDot } from "./TranscriptionStatus";
+import { useMediaImport } from "./useMediaImport";
 
 export type LeftTab = "chat" | "media";
 
@@ -164,40 +166,15 @@ function MediaList({
 
 export function MediaPane() {
 	const t = useScopedT("editor");
-	const projectId = useProjectStore((s) => s.projectId);
+	const { projectId, busy, handleImport } = useMediaImport();
 	const document = useProjectStore((s) => s.document);
-	const addAsset = useProjectStore((s) => s.addAsset);
-	// Transcripts land on their own (transcriptionStore's background pass); the
-	// pane reports where each one is at and offers a per-asset re-run.
 	const transcriptions = useAssetTranscriptions();
 	const requestTranscription = useTranscriptionStore((s) => s.request);
 	const [query, setQuery] = useState("");
-	const [busy, setBusy] = useState(false);
 	const [srcTranscriptAsset, setSrcTranscriptAsset] = useState<AxcutAsset | null>(null);
 	const selectedTranscription = srcTranscriptAsset
 		? transcriptions[srcTranscriptAsset.id]
 		: undefined;
-
-	const handleImport = async () => {
-		if (!projectId) {
-			toast.error(t("mediaStage.openProjectFirst"));
-			return;
-		}
-		const picker = await window.electronAPI?.openVideoFilePicker();
-		if (!picker?.success || !picker.path) return;
-		setBusy(true);
-		try {
-			const label = picker.name || basename(picker.path);
-			await addAsset(picker.path, label);
-			toast.success(t("mediaStage.added", { label }));
-		} catch (err) {
-			toast.error(t("mediaStage.couldNotAddAsset"), {
-				description: err instanceof Error ? err.message : String(err),
-			});
-		} finally {
-			setBusy(false);
-		}
-	};
 
 	const filtered = (document?.assets ?? []).filter((a) => {
 		if (!query) return true;
@@ -808,15 +785,14 @@ function ChatStripPanel() {
 		maxHeight: number;
 	} | null>(null);
 
-	const refreshLlm = useCallback(async () => {
-		try {
-			const snap = await nativeBridgeClient.aiEdition.llmGetSnapshot();
-			setLlmConfig(snap.config);
-			setConnectedProviders(snap.connectedProviders);
-		} catch {
-			// ponytail: silent
-		}
-	}, []);
+	const globalLlmSnapshot = useLlmStore((s) => s.snapshot);
+	useEffect(() => {
+		if (!globalLlmSnapshot) return;
+		setLlmConfig(globalLlmSnapshot.config);
+		setConnectedProviders(globalLlmSnapshot.connectedProviders);
+	}, [globalLlmSnapshot]);
+
+	const refreshLlm = useLlmStore((s) => s.refresh);
 
 	const refreshSessions = useCallback(async (pid: string, preferFirst = false) => {
 		try {

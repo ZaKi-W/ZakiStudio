@@ -255,6 +255,7 @@ describe("transcriptRelevantAssetIds", () => {
 				cameraTrack: null,
 			})),
 			timeline: {
+				smartMarkers: [],
 				clips: clipAssetIds.map((assetId, i) => ({
 					id: `clip_${i}`,
 					assetId,

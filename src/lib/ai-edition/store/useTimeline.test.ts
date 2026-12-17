@@ -87,6 +87,7 @@ const sampleDoc: AxcutDocument = {
 	transcript: null,
 	transcripts: [],
 	timeline: {
+		smartMarkers: [],
 		clips: [
 			{
 				id: "clip_a",
@@ -218,6 +219,46 @@ describe("useTimeline.moveClip / duplicateClip (delegates to document/timeline.t
 		vi.clearAllMocks();
 	});
 
+	it("adds to a marquee and deletes clips and effects with one save and one undo", async () => {
+		const { result } = renderTimeline();
+		await act(async () => {
+			await result.current.addZoom(1, 12);
+		});
+		const before = useProjectStore.getState().document;
+		const id = result.current.zoomRegions[0].id;
+		bridgeMocks.save.mockClear();
+		act(() => result.current.selectClip("clip_a"));
+		act(() => result.current.selectRegions([{ kind: "zoom", id }], { additive: true }));
+		expect(result.current.clipMultiSelection).toEqual(["clip_a"]);
+		await act(async () => {
+			await result.current.deleteSelection();
+		});
+		expect(bridgeMocks.save).toHaveBeenCalledOnce();
+		expect(result.current.clips.map((c) => c.id)).toEqual(["clip_b"]);
+		expect(result.current.zoomRegions).toEqual([]);
+		expect(result.current.clipSelection).toBeNull();
+		expect(result.current.selection).toBeNull();
+		act(() => {
+			expect(undo()).toBe(true);
+		});
+		expect(useProjectStore.getState().document).toEqual(before);
+		expect(undo()).toBe(false);
+	});
+
+	it("selects only the inserted clip and then only the newly created effect", async () => {
+		const { result } = renderTimeline();
+		act(() => result.current.selectClips(["clip_a", "clip_b"]));
+		await act(async () => {
+			await result.current.insertClipAt("asset_1", 1);
+		});
+		expect(result.current.clipMultiSelection).toEqual([result.current.clips[1].id]);
+		await act(async () => {
+			await result.current.addMosaic(1, 1);
+		});
+		expect(result.current.selection?.kind).toBe("mosaic");
+		expect(result.current.clipMultiSelection).toEqual([]);
+	});
+
 	it("moveClip reorders clips and persists the resequenced timeline", async () => {
 		const { result } = renderTimeline();
 		await act(async () => {
@@ -240,6 +281,7 @@ describe("useTimeline.moveClip / duplicateClip (delegates to document/timeline.t
 	it("duplicateClip inserts a copy right after the original and selects it", async () => {
 		const { result } = renderTimeline();
 		await act(async () => {
+			result.current.selectClip("clip_a");
 			await result.current.duplicateClip("clip_a");
 		});
 		const clips = useProjectStore.getState().document?.timeline.clips;
@@ -250,6 +292,7 @@ describe("useTimeline.moveClip / duplicateClip (delegates to document/timeline.t
 		expect(copyId).toBeTruthy();
 		expect(copyId).not.toBe("clip_a");
 		expect(result.current.clipSelection).toBe(copyId);
+		expect(result.current.clipMultiSelection).toEqual([copyId]);
 	});
 
 	it("duplicateClip no-ops for an unknown clip id", async () => {

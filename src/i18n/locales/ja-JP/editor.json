@@ -1,4 +1,32 @@
 {
+	"smartMarkers": {
+		"analyze": "スマート色分け",
+		"waiting": "字幕の生成を待っています",
+		"loading": "色分け中…",
+		"silence": "無音",
+		"duplicate": "撮り直し",
+		"cutSilence": "無音をすべてカット",
+		"cutDuplicate": "撮り直しをすべてカット",
+		"savings": "{{count}} か所をカットして {{seconds}} 秒短縮",
+		"refresh": "再度色分け",
+		"clear": "色分けをすべて解除",
+		"stale": "字幕が更新されました。再度色分けしてください。",
+		"longSilence": "長い無音",
+		"retake": "撮り直し",
+		"cutDuration": "{{seconds}} 秒カット",
+		"close": "閉じる",
+		"padding": "AI が残す間：前 {{before}} 秒 · 後 {{after}} 秒",
+		"retained": "残すテイク：{{text}}",
+		"cut": "ここをカット",
+		"dismiss": "色分け解除",
+		"preview": "前後を試聴",
+		"applied": "カットしました。⌘/Ctrl+Z で元に戻せます。",
+		"empty": "カット対象の長い無音や撮り直しはありません。",
+		"error": "分析できませんでした。AI プロバイダーの設定とネットワーク接続を確認してください。",
+		"settings": "設定を開く",
+		"changed": "分析中にタイムラインまたは字幕が変更されました。再試行してください。",
+		"preparing": "字幕を準備中…"
+	},
 	"newRecording": {
 		"title": "レコーダーに戻る",
 		"description": "現在の作業内容が保存されました。",
@@ -95,7 +123,19 @@
 		},
 		"recordScreen": "録画",
 		"undo": "元に戻す",
-		"redo": "やり直す"
+		"redo": "やり直す",
+		"aiModel": "AI モデル",
+		"aiModelUnconfigured": "AI モデル未設定",
+		"aiModelEmptyHint": "AI プロバイダーを設定すると、スマート染色・字幕校正・翻訳・AI 編集が使えます。",
+		"manageAiProviders": "AI プロバイダーとキーを管理…",
+		"modelSwitched": "AI モデルを {{provider}} · {{model}} に切り替えました",
+		"modelSwitchFailed": "AI モデルの切り替えに失敗しました",
+		"primaryModelLabel": "メインモデル",
+		"primaryModelHint": "染色・チャット",
+		"fastModelLabel": "高速モデル",
+		"fastModelHint": "校正・翻訳",
+		"followPrimaryModel": "メインモデルと同じ",
+		"followPrimaryShort": "メイン準拠"
 	},
 	"aspectRatio": {
 		"label": "アスペクト比",
@@ -167,7 +207,10 @@
 		"detectedLanguage": "検出された言語: {{language}}",
 		"noAudioTrack": "音声トラックがありません",
 		"noAudioTrackHint": "このメディアには音声トラックがないため、文字起こしできません。",
-		"noSpeechDetected": "音声が検出されませんでした"
+		"noSpeechDetected": "音声が検出されませんでした",
+		"addedBatch": "{{count}} 件のメディアをインポートしました",
+		"transcribe": "文字起こし",
+		"transcribingShort": "文字起こし中…"
 	},
 	"exportDialog": {
 		"title": "エクスポート",

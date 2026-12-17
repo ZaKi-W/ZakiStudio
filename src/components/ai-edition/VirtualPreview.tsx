@@ -55,7 +55,12 @@ interface VirtualPreviewProps {
 	zoomRegions?: AxcutZoomRegion[];
 	speedRegions?: SpeedRegion[];
 	trimRanges?: AxcutTrimRange[];
-	seekTarget?: { timeSec: number; isSource?: boolean; requestId: number } | null;
+	seekTarget?: {
+		timeSec: number;
+		previewEndSec?: number;
+		isSource?: boolean;
+		requestId: number;
+	} | null;
 	onTimeChange?: (timeSec: number) => void;
 	onLoadedMetadata?: (
 		durationSec: number,
@@ -229,6 +234,7 @@ export function VirtualPreview({
 	const seekToVirtualTimeRef = useRef<
 		((nextVirtualTimeSec: number, preservePlayback?: boolean, forceResume?: boolean) => void) | null
 	>(null);
+	const previewEndRef = useRef<number | undefined>(undefined);
 	const lastUiUpdateMsRef = useRef(0);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: re-create the rAF when the active source swaps.
 	useEffect(() => {
@@ -402,6 +408,13 @@ export function VirtualPreview({
 				return;
 			}
 			activeClipIdRef.current = position.clip.id;
+			const end = previewEndRef.current;
+			if (end !== undefined && position.virtualTimeSec >= end) {
+				previewEndRef.current = undefined;
+				v.pause();
+				seekToVirtualTimeRef.current?.(end);
+				return;
+			}
 			const reachedClipEnd = v.currentTime >= (position.clip.sourceEndSec ?? Infinity) - 0.04;
 			if (reachedClipEnd) {
 				// BUG corrigé : `clipsRef.current[position.clipIndex + 1]` supposait que le
@@ -649,6 +662,7 @@ export function VirtualPreview({
 	seekToSourceTimeRef.current = seekToSourceTime;
 	useEffect(() => {
 		if (!seekTarget) return;
+		previewEndRef.current = seekTarget.previewEndSec;
 		// A newer user request supersedes the old measurement, just as it supersedes
 		// the video seek. Asset switches include waiting for the new source metadata.
 		performanceBaseline.record("interaction.seekRequests", 1);
@@ -680,7 +694,9 @@ export function VirtualPreview({
 		if (seekTarget.isSource) {
 			seekToSourceTimeRef.current(seekTarget.timeSec);
 		} else {
-			seekToVirtualTimeRef.current?.(seekTarget.timeSec);
+			// For a preview crossing assets, resume only once the target video is ready.
+			const preview = seekTarget.previewEndSec !== undefined;
+			seekToVirtualTimeRef.current?.(seekTarget.timeSec, preview, preview);
 		}
 	}, [seekTarget]);
 

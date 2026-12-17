@@ -52,6 +52,7 @@ const sampleDoc = {
 	transcript: null,
 	transcripts: [],
 	timeline: {
+		smartMarkers: [],
 		clips: [],
 		gaps: [],
 		trimRanges: [],

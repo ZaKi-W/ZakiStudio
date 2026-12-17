@@ -101,6 +101,11 @@
 		"deleteSelected": "Xóa",
 		"clearSelection": "Bỏ chọn",
 		"snapOn": "Hút nam châm đang bật (N) — giữ Alt khi kéo để tạm tắt",
-		"snapOff": "Hút nam châm đang tắt (N) — nhấp để bật"
+		"snapOff": "Hút nam châm đang tắt (N) — nhấp để bật",
+		"transcribeClip": "Chuyển lời đoạn clip",
+		"retranscribeClip": "Chuyển lời lại đoạn clip",
+		"transcribingClip": "Đang chuyển lời…",
+		"dropInsertHere": "Chèn vào đây",
+		"dropAtEnd": "Thêm vào cuối"
 	}
 }

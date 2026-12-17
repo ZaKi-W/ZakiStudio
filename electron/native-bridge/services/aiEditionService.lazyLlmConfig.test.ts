@@ -30,6 +30,7 @@ it("probes the draft CLI path without saving or changing the active provider", a
 function storeStub(): LlmConfigStore {
 	return {
 		getConfig: () => null,
+		getProviderConfigs: () => ({}),
 		getCredential: () => null,
 	} as unknown as LlmConfigStore;
 }

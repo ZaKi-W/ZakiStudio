@@ -1,4 +1,32 @@
 {
+	"smartMarkers": {
+		"analyze": "Repérage IA",
+		"waiting": "En attente des sous-titres",
+		"loading": "Repérage en cours…",
+		"silence": "Silences",
+		"duplicate": "Reprises",
+		"cutSilence": "Couper tous les silences",
+		"cutDuplicate": "Couper toutes les reprises",
+		"savings": "Passages à couper ({{count}}) · gain de {{seconds}} s",
+		"refresh": "Relancer le repérage",
+		"clear": "Effacer tous les repères",
+		"stale": "Sous-titres modifiés. Relancez le repérage.",
+		"longSilence": "Long silence",
+		"retake": "Reprise",
+		"cutDuration": "Couper {{seconds}} s",
+		"close": "Fermer",
+		"padding": "Marges IA · {{before}} s avant · {{after}} s après",
+		"retained": "Prise suivante conservée · {{text}}",
+		"cut": "Couper",
+		"dismiss": "Ignorer",
+		"preview": "Écouter en contexte",
+		"applied": "Coupe effectuée. ⌘/Ctrl+Z pour annuler.",
+		"empty": "Aucun long silence ni reprise à couper.",
+		"error": "Échec de l’analyse. Vérifiez les paramètres du fournisseur IA et la connexion réseau.",
+		"settings": "Ouvrir les paramètres",
+		"changed": "Le montage ou les sous-titres ont changé pendant l’analyse. Réessayez.",
+		"preparing": "Préparation des sous-titres…"
+	},
 	"newRecording": {
 		"title": "Retour à l'enregistreur",
 		"description": "Votre session actuelle a été enregistrée.",
@@ -95,7 +123,19 @@
 		},
 		"recordScreen": "Enregistrer",
 		"undo": "Annuler",
-		"redo": "Rétablir"
+		"redo": "Rétablir",
+		"aiModel": "Modèle IA",
+		"aiModelUnconfigured": "Aucun modèle IA",
+		"aiModelEmptyHint": "Configurez un fournisseur IA pour activer le marquage intelligent, la correction des sous-titres et le montage IA.",
+		"manageAiProviders": "Gérer les fournisseurs IA et clés…",
+		"modelSwitched": "Modèle IA basculé sur {{provider}} · {{model}}",
+		"modelSwitchFailed": "Échec du changement de modèle IA",
+		"primaryModelLabel": "Principal",
+		"primaryModelHint": "Marquage · Chat",
+		"fastModelLabel": "Rapide",
+		"fastModelHint": "Correction · Traduction",
+		"followPrimaryModel": "Suivre le modèle principal",
+		"followPrimaryShort": "Suivre principal"
 	},
 	"aspectRatio": {
 		"label": "Format",
@@ -167,7 +207,10 @@
 		"detectedLanguage": "Langue détectée : {{language}}",
 		"noAudioTrack": "Aucune piste audio",
 		"noAudioTrackHint": "Ce média n'a pas de piste audio — il n'y a rien à transcrire.",
-		"noSpeechDetected": "Aucune parole détectée"
+		"noSpeechDetected": "Aucune parole détectée",
+		"addedBatch": "{{count}} fichiers média importés",
+		"transcribe": "Transcrire",
+		"transcribingShort": "Transcription…"
 	},
 	"exportDialog": {
 		"title": "Exporter",

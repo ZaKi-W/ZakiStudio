@@ -1,4 +1,32 @@
 {
+	"smartMarkers": {
+		"analyze": "تمييز ذكي",
+		"waiting": "بانتظار اكتمال الترجمة",
+		"loading": "جارٍ التمييز…",
+		"silence": "صمت",
+		"duplicate": "تكرار",
+		"cutSilence": "قص كل فترات الصمت",
+		"cutDuplicate": "قص كل التكرارات",
+		"savings": "قص المقاطع ({{count}}) لتوفير {{seconds}} ث",
+		"refresh": "تحديث التمييز",
+		"clear": "مسح كل التمييز",
+		"stale": "تغيّرت الترجمة. يُنصح بتحديث التمييز.",
+		"longSilence": "صمت طويل",
+		"retake": "إعادة تسجيل",
+		"cutDuration": "قص {{seconds}} ث",
+		"close": "إغلاق",
+		"padding": "هامش الذكاء الاصطناعي · قبل {{before}} ث · بعد {{after}} ث",
+		"retained": "التسجيل اللاحق المحفوظ · {{text}}",
+		"cut": "قص المقطع",
+		"dismiss": "إلغاء التمييز",
+		"preview": "الاستماع لما قبله وبعده",
+		"applied": "تم القص. اضغط ⌘/Ctrl+Z للتراجع.",
+		"empty": "لم يتم العثور على فترات صمت طويلة أو تكرارات لقصها.",
+		"error": "تعذّر التحليل. تحقّق من إعدادات مزوّد الذكاء الاصطناعي واتصال الشبكة.",
+		"settings": "فتح الإعدادات",
+		"changed": "تغيّر المخطط الزمني أو الترجمة أثناء التحليل. أعد المحاولة.",
+		"preparing": "جارٍ تحضير الترجمة…"
+	},
 	"newRecording": {
 		"title": "العودة إلى المسجل",
 		"description": "تم حفظ جلستك الحالية.",
@@ -95,7 +123,19 @@
 		},
 		"recordScreen": "تسجيل",
 		"undo": "تراجع",
-		"redo": "إعادة"
+		"redo": "إعادة",
+		"aiModel": "نموذج الذكاء الاصطناعي",
+		"aiModelUnconfigured": "لا يوجد نموذج ذكاء اصطناعي",
+		"aiModelEmptyHint": "قم بإعداد مزود ذكاء اصطناعي لتفعيل التلوين الذكي وتدقيق الترجمة والمونتاج بالذكاء الاصطناعي.",
+		"manageAiProviders": "إدارة مزودي الذكاء الاصطناعي والمفاتيح…",
+		"modelSwitched": "تم التبديل إلى {{provider}} · {{model}}",
+		"modelSwitchFailed": "فشل تبديل نموذج الذكاء الاصطناعي",
+		"primaryModelLabel": "الأساسي",
+		"primaryModelHint": "التلوين · الدردشة",
+		"fastModelLabel": "السريع",
+		"fastModelHint": "التدقيق · الترجمة",
+		"followPrimaryModel": "اتباع النموذج الأساسي",
+		"followPrimaryShort": "يتبع الأساسي"
 	},
 	"aspectRatio": {
 		"label": "نسبة العرض إلى الارتفاع",
@@ -167,7 +207,10 @@
 		"detectedLanguage": "اللغة المكتشفة: {{language}}",
 		"noAudioTrack": "لا يوجد مسار صوتي",
 		"noAudioTrackHint": "لا يحتوي هذا الملف على مسار صوتي — لا يوجد ما يمكن نسخه.",
-		"noSpeechDetected": "لم يتم اكتشاف كلام"
+		"noSpeechDetected": "لم يتم اكتشاف كلام",
+		"addedBatch": "تم استيراد {{count}} ملفات وسائط",
+		"transcribe": "تفريغ نصي",
+		"transcribingShort": "جارٍ التفريغ…"
 	},
 	"exportDialog": {
 		"title": "تصدير",

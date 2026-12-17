@@ -101,6 +101,11 @@
 		"deleteSelected": "Delete",
 		"clearSelection": "Clear selection",
 		"snapOn": "Magnetic snapping on (N) — hold Alt while dragging to bypass",
-		"snapOff": "Magnetic snapping off (N) — click to enable"
+		"snapOff": "Magnetic snapping off (N) — click to enable",
+		"transcribeClip": "Transcribe clip",
+		"retranscribeClip": "Re-transcribe clip",
+		"transcribingClip": "Transcribing…",
+		"dropInsertHere": "Insert here",
+		"dropAtEnd": "Add to end"
 	}
 }

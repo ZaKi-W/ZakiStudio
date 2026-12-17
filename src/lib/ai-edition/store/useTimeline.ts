@@ -1,3 +1,4 @@
+import { restoreUntrimmedMarkers } from "../timeline/smart-markers";
 // Hook: region mutations for the new editor shell. Wraps the project store
 // with typed add/remove/select operations for zoom, trim, annotation, and
 // speed regions. Each add creates a 2-second region at the current playhead
@@ -15,6 +16,7 @@ import {
 	type RegionKind,
 	rederiveRegionMs,
 	removeClip as removeClipInDocument,
+	removeClips as removeClipsInDocument,
 	removeRegion as removeRegionInDocument,
 	resequenceClips,
 	setClipSourceRange,
@@ -101,6 +103,58 @@ function playheadSec(): number {
 	return useProjectStore.getState().currentTimeSec;
 }
 
+function removeSelectedRegions(document: AxcutDocument, handles: RegionHandle[]): AxcutDocument {
+	if (!handles.length) return document;
+	const zoomIds = new Set(handles.filter((h) => h.kind === "zoom").map((h) => h.id));
+	const trimIds = new Set(handles.filter((h) => h.kind === "trim").map((h) => h.id));
+	const annotationIds = new Set(handles.filter((h) => h.kind === "annotation").map((h) => h.id));
+	const speedIds = new Set(handles.filter((h) => h.kind === "speed").map((h) => h.id));
+	const cameraFullscreenIds = new Set(
+		handles.filter((h) => h.kind === "cameraFullscreen").map((h) => h.id),
+	);
+	const tilt3DIds = new Set(handles.filter((h) => h.kind === "tilt3d").map((h) => h.id));
+	const mosaicIds = new Set(handles.filter((h) => h.kind === "mosaic").map((h) => h.id));
+	const legacy = (document.legacyEditor as Record<string, unknown>) ?? {};
+	const prevSpeed = dropPillsByIds(
+		(legacy.speedRegions as Array<{ id: string; startMs: number; endMs: number }>) ?? [],
+		speedIds,
+	);
+	const prevCameraFullscreen = dropPillsByIds(
+		(legacy.cameraFullscreenRegions as Array<{ id: string; startMs: number; endMs: number }>) ?? [],
+		cameraFullscreenIds,
+	);
+	const prevTilt3D = dropPillsByIds(
+		(legacy.tilt3DRegions as Array<{ id: string; startMs: number; endMs: number }>) ?? [],
+		tilt3DIds,
+	);
+	const prevMosaic = dropPillsByIds(
+		(legacy.mosaicRegions as Array<{ id: string; startMs: number; endMs: number }>) ?? [],
+		mosaicIds,
+	);
+	return {
+		...document,
+		zoomRanges: dropPillsByIds(document.zoomRanges, zoomIds) as AxcutDocument["zoomRanges"],
+		annotations: dropPillsByIds(document.annotations, annotationIds),
+		// Whole-pill delete, same as the zoom/annotation lines above — a trim grown
+		// across a clip boundary is 2+ rows rendering as one stripe, and a bare id
+		// filter left the halves the selection didn't name still cutting.
+		timeline: restoreUntrimmedMarkers(
+			document.timeline,
+			dropTrimPillsByIds(document.timeline.trimRanges, document.timeline.clips, trimIds),
+		),
+		legacyEditor:
+			speedIds.size > 0 || cameraFullscreenIds.size > 0 || tilt3DIds.size > 0 || mosaicIds.size > 0
+				? {
+						...legacy,
+						speedRegions: prevSpeed,
+						cameraFullscreenRegions: prevCameraFullscreen,
+						tilt3DRegions: prevTilt3D,
+						mosaicRegions: prevMosaic,
+					}
+				: document.legacyEditor,
+	};
+}
+
 export function useTimeline() {
 	const ts = useScopedT("settings");
 	const document = useProjectStore((s) => s.document);
@@ -108,12 +162,13 @@ export function useTimeline() {
 	const saveDocument = useProjectStore((s) => s.saveDocument);
 	const setDocumentLive = useProjectStore((s) => s.setDocumentLive);
 	const commitLiveDocumentHistory = useProjectStore((s) => s.commitLiveDocumentHistory);
-	const [selection, setSelection] = useState<RegionHandle | null>(null);
 	// F2.7 — shift-click multi-selection. `selection` stays the inspector's
 	// focused region (the last one clicked); `multiSelection` is the full set
 	// the Delete key operates on.
 	const [multiSelection, setMultiSelection] = useState<RegionHandle[]>([]);
-	const [clipSelection, setClipSelection] = useState<string | null>(null);
+	const [clipMultiSelection, setClipMultiSelection] = useState<string[]>([]);
+	const selection = multiSelection.at(-1) ?? null;
+	const clipSelection = clipMultiSelection.at(-1) ?? null;
 	// Splitting is intentionally a persistent mode, so users can click several times in
 	// quick succession. Serialize structural clip writes and read the document inside the
 	// queue so a second cut never starts from the pre-first-cut snapshot.
@@ -344,8 +399,8 @@ export function useTimeline() {
 			// Select the freshly added annotation so its inspector opens and it shows a
 			// selection box on the canvas, ready to be retyped over.
 			const newId = created[0]?.id ?? ann.id;
+			setClipMultiSelection([]);
 			setMultiSelection([{ kind: "annotation", id: newId }]);
-			setSelection({ kind: "annotation", id: newId });
 			// `ts` is memoised on [locale, namespace] by useScopedT, so this does not
 			// churn the callback identity between renders.
 		},
@@ -442,8 +497,7 @@ export function useTimeline() {
 			await saveDocument(next);
 			const createdId = anchored[0]?.id ?? null;
 			if (createdId) {
-				setClipSelection(null);
-				setSelection({ kind: "tilt3d", id: createdId });
+				setClipMultiSelection([]);
 				setMultiSelection([{ kind: "tilt3d", id: createdId }]);
 			}
 			return createdId;
@@ -486,8 +540,7 @@ export function useTimeline() {
 			await saveDocument(next);
 			const createdId = anchored[0]?.id ?? null;
 			if (createdId) {
-				setClipSelection(null);
-				setSelection({ kind: "mosaic", id: createdId });
+				setClipMultiSelection([]);
 				setMultiSelection([{ kind: "mosaic", id: createdId }]);
 			}
 			return createdId;
@@ -977,109 +1030,33 @@ export function useTimeline() {
 			if (!document) return;
 			// One shared mutator with the agent's removeTrim / removeModifier tools.
 			await saveDocument(removeRegionInDocument(document, kind, id));
-			if (selection?.id === id) setSelection(null);
 			setMultiSelection((prev) => prev.filter((h) => h.id !== id));
-		},
-		[document, selection, saveDocument],
-	);
-
-	// F2.7 — batch removal for multi-selection: one document save (one undo
-	// snapshot) regardless of how many regions are selected.
-	const removeRegions = useCallback(
-		async (handles: RegionHandle[]) => {
-			if (!document || handles.length === 0) return;
-			const zoomIds = new Set(handles.filter((h) => h.kind === "zoom").map((h) => h.id));
-			const trimIds = new Set(handles.filter((h) => h.kind === "trim").map((h) => h.id));
-			const annotationIds = new Set(
-				handles.filter((h) => h.kind === "annotation").map((h) => h.id),
-			);
-			const speedIds = new Set(handles.filter((h) => h.kind === "speed").map((h) => h.id));
-			const cameraFullscreenIds = new Set(
-				handles.filter((h) => h.kind === "cameraFullscreen").map((h) => h.id),
-			);
-			const tilt3DIds = new Set(handles.filter((h) => h.kind === "tilt3d").map((h) => h.id));
-			const mosaicIds = new Set(handles.filter((h) => h.kind === "mosaic").map((h) => h.id));
-			const legacy = (document.legacyEditor as Record<string, unknown>) ?? {};
-			const prevSpeed = dropPillsByIds(
-				(legacy.speedRegions as Array<{ id: string; startMs: number; endMs: number }>) ?? [],
-				speedIds,
-			);
-			const prevCameraFullscreen = dropPillsByIds(
-				(legacy.cameraFullscreenRegions as Array<{ id: string; startMs: number; endMs: number }>) ??
-					[],
-				cameraFullscreenIds,
-			);
-			const prevTilt3D = dropPillsByIds(
-				(legacy.tilt3DRegions as Array<{ id: string; startMs: number; endMs: number }>) ?? [],
-				tilt3DIds,
-			);
-			const prevMosaic = dropPillsByIds(
-				(legacy.mosaicRegions as Array<{ id: string; startMs: number; endMs: number }>) ?? [],
-				mosaicIds,
-			);
-			const next: AxcutDocument = {
-				...document,
-				zoomRanges: dropPillsByIds(document.zoomRanges, zoomIds) as AxcutDocument["zoomRanges"],
-				annotations: dropPillsByIds(document.annotations, annotationIds),
-				timeline: {
-					...document.timeline,
-					// Whole-pill delete, same as the zoom/annotation lines above — a trim grown
-					// across a clip boundary is 2+ rows rendering as one stripe, and a bare id
-					// filter left the halves the selection didn't name still cutting.
-					trimRanges: dropTrimPillsByIds(
-						document.timeline.trimRanges,
-						document.timeline.clips,
-						trimIds,
-					),
-				},
-				legacyEditor:
-					speedIds.size > 0 ||
-					cameraFullscreenIds.size > 0 ||
-					tilt3DIds.size > 0 ||
-					mosaicIds.size > 0
-						? {
-								...legacy,
-								speedRegions: prevSpeed,
-								cameraFullscreenRegions: prevCameraFullscreen,
-								tilt3DRegions: prevTilt3D,
-								mosaicRegions: prevMosaic,
-							}
-						: document.legacyEditor,
-			};
-			await saveDocument(next);
-			setSelection(null);
-			setMultiSelection([]);
 		},
 		[document, saveDocument],
 	);
 
-	// Selecting a pill and selecting a clip are the SAME act — "this is the thing
-	// I mean" — so they cancel each other. They used to be two states that could
-	// both be set: the user saw one highlighted element while the app still held
-	// the other, and everything keyed off "is a clip selected?" (copy, paste,
-	// delete) silently acted on the invisible one. Copy/paste is where it showed:
-	// it always operated on the clip, whatever the user had just clicked.
+	// Direct clicks replace the other track’s selection. Marquee gestures can select both.
 	const selectRegion = useCallback(
 		(kind: RegionKind, id: string, opts?: { additive?: boolean }) => {
 			const handle = { kind, id };
-			setClipSelection(null);
+			setClipMultiSelection([]);
 			if (opts?.additive) {
 				// Shift-click toggles membership; the focused region follows the click.
 				setMultiSelection((prev) => {
 					const exists = prev.some((h) => h.kind === kind && h.id === id);
 					return exists ? prev.filter((h) => !(h.kind === kind && h.id === id)) : [...prev, handle];
 				});
-				setSelection(handle);
 				return;
 			}
 			setMultiSelection([handle]);
-			setSelection(handle);
 		},
 		[],
 	);
 
 	const selectRegions = useCallback((handles: RegionHandle[], opts?: { additive?: boolean }) => {
-		setClipSelection(null);
+		if (!opts?.additive) {
+			setClipMultiSelection([]);
+		}
 		if (opts?.additive) {
 			setMultiSelection((prev) => {
 				const seen = new Set(prev.map((h) => `${h.kind}:${h.id}`));
@@ -1091,7 +1068,6 @@ export function useTimeline() {
 						merged.push(handle);
 					}
 				}
-				setSelection(merged.length > 0 ? merged[merged.length - 1] : null);
 				return merged;
 			});
 			return;
@@ -1106,14 +1082,21 @@ export function useTimeline() {
 			}
 		}
 		setMultiSelection(deduped);
-		setSelection(deduped.length > 0 ? deduped[deduped.length - 1] : null);
 	}, []);
 
 	const clearSelection = useCallback(() => {
-		setSelection(null);
 		setMultiSelection([]);
-		setClipSelection(null);
+		setClipMultiSelection([]);
 	}, []);
+
+	// Resolve merged pills against the original timeline before removing clips reflows it.
+	const deleteSelection = useCallback(async () => {
+		if (!multiSelection.length && !clipMultiSelection.length) return;
+		await enqueueClipMutation((current) =>
+			removeClipsInDocument(removeSelectedRegions(current, multiSelection), clipMultiSelection),
+		);
+		clearSelection();
+	}, [multiSelection, clipMultiSelection, enqueueClipMutation, clearSelection]);
 
 	// Axcut-consistent clip trim: only the source range is user-editable (the
 	// Edit Clip dialog's draggable track). Changing it changes the clip's
@@ -1261,7 +1244,8 @@ export function useTimeline() {
 			};
 			const finalDoc = rederiveRegionMs(next, newClips);
 			await saveDocument(finalDoc);
-			setClipSelection(newClip.id);
+			setMultiSelection([]);
+			setClipMultiSelection([newClip.id]);
 
 			// If we used the placeholder, kick off the probe in the background.
 			// Don't await — the drop is already responsive; the probe will
@@ -1306,7 +1290,9 @@ export function useTimeline() {
 			const insertedIndex = document.timeline.clips.findIndex((c) => c.id === clipId) + 1;
 			const next = duplicateClipInDocument(document, clipId, "user", "Duplicated clip");
 			await saveDocument(next);
-			setClipSelection(next.timeline.clips[insertedIndex]?.id ?? null);
+			const copy = next.timeline.clips[insertedIndex];
+			setMultiSelection([]);
+			setClipMultiSelection(copy ? [copy.id] : []);
 		},
 		[document, saveDocument],
 	);
@@ -1315,9 +1301,19 @@ export function useTimeline() {
 		async (clipId: string) => {
 			// One shared mutator with the agent's removeClip tool: reflow survivors + rederive pills.
 			await enqueueClipMutation((current) => removeClipInDocument(current, clipId));
-			if (clipSelection === clipId) setClipSelection(null);
+			setClipMultiSelection((prev) => prev.filter((id) => id !== clipId));
 		},
-		[clipSelection, enqueueClipMutation],
+		[enqueueClipMutation],
+	);
+
+	const removeClips = useCallback(
+		async (clipIds: string[]) => {
+			if (clipIds.length === 0) return;
+			const doomed = new Set(clipIds);
+			await enqueueClipMutation((current) => removeClipsInDocument(current, doomed));
+			setClipMultiSelection((prev) => prev.filter((id) => !doomed.has(id)));
+		},
+		[enqueueClipMutation],
 	);
 
 	const splitClip = useCallback(
@@ -1327,12 +1323,57 @@ export function useTimeline() {
 		[enqueueClipMutation],
 	);
 
-	// Mirror of selectRegion: picking a clip retires the pill selection.
-	const selectClip = useCallback((id: string) => {
-		setClipSelection(id);
-		setSelection(null);
-		setMultiSelection([]);
-	}, []);
+	// Mirror of selectRegion: picking a clip retires the pill selection unless additive.
+	const selectClip = useCallback(
+		(id: string, opts?: { additive?: boolean; range?: boolean }) => {
+			setMultiSelection([]);
+			if (opts?.range && clipSelection && document) {
+				const orderedIds = document.timeline.clips.map((c) => c.id);
+				const anchorIdx = orderedIds.indexOf(clipSelection);
+				const targetIdx = orderedIds.indexOf(id);
+				if (anchorIdx >= 0 && targetIdx >= 0) {
+					const [lo, hi] = anchorIdx <= targetIdx ? [anchorIdx, targetIdx] : [targetIdx, anchorIdx];
+					const slice = orderedIds.slice(lo, hi + 1);
+					setClipMultiSelection(anchorIdx <= targetIdx ? slice : slice.reverse());
+					return;
+				}
+			}
+			if (opts?.additive) {
+				setClipMultiSelection((prev) => {
+					const exists = prev.includes(id);
+					return exists ? prev.filter((item) => item !== id) : [...prev, id];
+				});
+				return;
+			}
+			setClipMultiSelection([id]);
+		},
+		[clipSelection, document],
+	);
+
+	const selectClips = useCallback(
+		(clipIds: string[], opts?: { additive?: boolean; preserveRegions?: boolean }) => {
+			if (!opts?.preserveRegions) {
+				setMultiSelection([]);
+			}
+			if (opts?.additive) {
+				setClipMultiSelection((prev) => {
+					const seen = new Set(prev);
+					const merged = [...prev];
+					for (const id of clipIds) {
+						if (!seen.has(id)) {
+							seen.add(id);
+							merged.push(id);
+						}
+					}
+					return merged;
+				});
+				return;
+			}
+			const unique = Array.from(new Set(clipIds));
+			setClipMultiSelection(unique);
+		},
+		[],
+	);
 
 	const speedRegions = hasDoc
 		? (((document.legacyEditor as Record<string, unknown> | null)?.speedRegions as Array<{
@@ -1376,6 +1417,7 @@ export function useTimeline() {
 		selection,
 		multiSelection,
 		clipSelection,
+		clipMultiSelection,
 		addZoom,
 		addZoomsBulk,
 		addTrim,
@@ -1385,7 +1427,7 @@ export function useTimeline() {
 		addTilt3D,
 		addMosaic,
 		removeRegion,
-		removeRegions,
+		deleteSelection,
 		selectRegion,
 		selectRegions,
 		clearSelection,
@@ -1395,8 +1437,10 @@ export function useTimeline() {
 		moveClip,
 		duplicateClip,
 		removeClip,
+		removeClips,
 		splitClip,
 		selectClip,
+		selectClips,
 		updateTrim,
 		setTrimEntries,
 		updateZoomSpan,

@@ -101,6 +101,11 @@
 		"deleteSelected": "삭제",
 		"clearSelection": "선택 해제",
 		"snapOn": "자석 스냅 켜짐 (N) — 드래그 중 Option/Alt를 눌러 일시 해제",
-		"snapOff": "자석 스냅 꺼짐 (N) — 클릭하여 켜기"
+		"snapOff": "자석 스냅 꺼짐 (N) — 클릭하여 켜기",
+		"transcribeClip": "자막 추출",
+		"retranscribeClip": "자막 다시 추출",
+		"transcribingClip": "추출 중…",
+		"dropInsertHere": "여기에 삽입",
+		"dropAtEnd": "끝에 추가"
 	}
 }

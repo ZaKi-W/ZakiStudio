@@ -1,4 +1,32 @@
 {
+	"smartMarkers": {
+		"analyze": "Marcatura IA",
+		"waiting": "In attesa dei sottotitoli",
+		"loading": "Marcatura in corso…",
+		"silence": "Silenzi",
+		"duplicate": "Ripetizioni",
+		"cutSilence": "Taglia tutti i silenzi",
+		"cutDuplicate": "Taglia tutte le ripetizioni",
+		"savings": "Tagli ({{count}}) · risparmi {{seconds}} s",
+		"refresh": "Ripeti la marcatura",
+		"clear": "Cancella tutti i marcatori",
+		"stale": "Sottotitoli modificati. Ripeti la marcatura.",
+		"longSilence": "Silenzio lungo",
+		"retake": "Ripetizione",
+		"cutDuration": "Taglia {{seconds}} s",
+		"close": "Chiudi",
+		"padding": "Margini IA · {{before}} s prima · {{after}} s dopo",
+		"retained": "Ripresa successiva mantenuta · {{text}}",
+		"cut": "Taglia",
+		"dismiss": "Ignora",
+		"preview": "Ascolta nel contesto",
+		"applied": "Taglio applicato. Premi ⌘/Ctrl+Z per annullare.",
+		"empty": "Nessun silenzio lungo o ripetizione da tagliare.",
+		"error": "Analisi non riuscita. Controlla le impostazioni del fornitore IA e la connessione di rete.",
+		"settings": "Apri impostazioni",
+		"changed": "La timeline o i sottotitoli sono cambiati durante l’analisi. Riprova.",
+		"preparing": "Preparazione dei sottotitoli…"
+	},
 	"newRecording": {
 		"title": "Torna al registratore",
 		"description": "La sessione corrente è stata salvata.",
@@ -95,7 +123,19 @@
 		},
 		"recordScreen": "Registra",
 		"undo": "Annulla",
-		"redo": "Ripristina"
+		"redo": "Ripristina",
+		"aiModel": "Modello IA",
+		"aiModelUnconfigured": "Nessun modello IA",
+		"aiModelEmptyHint": "Configura un provider IA per abilitare marcatura intelligente, correzione sottotitoli ed editing IA.",
+		"manageAiProviders": "Gestisci provider IA e chiavi…",
+		"modelSwitched": "Modello IA passato a {{provider}} · {{model}}",
+		"modelSwitchFailed": "Impossibile cambiare modello IA",
+		"primaryModelLabel": "Principale",
+		"primaryModelHint": "Marcatura · Chat",
+		"fastModelLabel": "Veloce",
+		"fastModelHint": "Correzione · Traduzione",
+		"followPrimaryModel": "Segui modello principale",
+		"followPrimaryShort": "Segui principale"
 	},
 	"aspectRatio": {
 		"label": "Proporzioni",
@@ -167,7 +207,10 @@
 		"detectedLanguage": "Lingua rilevata: {{language}}",
 		"noAudioTrack": "Nessuna traccia audio",
 		"noAudioTrackHint": "Questo contenuto non ha una traccia audio: non c'è nulla da trascrivere.",
-		"noSpeechDetected": "Nessun parlato rilevato"
+		"noSpeechDetected": "Nessun parlato rilevato",
+		"addedBatch": "Importati {{count}} file multimediali",
+		"transcribe": "Trascrivi",
+		"transcribingShort": "Trascrizione…"
 	},
 	"exportDialog": {
 		"title": "Esporta",

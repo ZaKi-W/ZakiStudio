@@ -1,4 +1,32 @@
 {
+	"smartMarkers": {
+		"analyze": "Marcado con IA",
+		"waiting": "Esperando los subtítulos",
+		"loading": "Marcando…",
+		"silence": "Silencios",
+		"duplicate": "Repeticiones",
+		"cutSilence": "Cortar todos los silencios",
+		"cutDuplicate": "Cortar todas las repeticiones",
+		"savings": "Cortes ({{count}}) · ahorra {{seconds}} s",
+		"refresh": "Volver a marcar",
+		"clear": "Quitar todas las marcas",
+		"stale": "Los subtítulos han cambiado. Vuelve a marcar.",
+		"longSilence": "Silencio largo",
+		"retake": "Repetición",
+		"cutDuration": "Cortar {{seconds}} s",
+		"close": "Cerrar",
+		"padding": "Margen IA · {{before}} s antes · {{after}} s después",
+		"retained": "Toma posterior conservada · {{text}}",
+		"cut": "Cortar",
+		"dismiss": "Descartar",
+		"preview": "Escuchar en contexto",
+		"applied": "Corte aplicado. Usa ⌘/Ctrl+Z para deshacer.",
+		"empty": "No hay silencios largos ni repeticiones que cortar.",
+		"error": "Error de análisis. Revisa la configuración del proveedor de IA y la conexión de red.",
+		"settings": "Abrir ajustes",
+		"changed": "La línea de tiempo o los subtítulos cambiaron durante el análisis. Inténtalo de nuevo.",
+		"preparing": "Preparando subtítulos…"
+	},
 	"errors": {
 		"noVideoLoaded": "No hay video cargado",
 		"videoNotReady": "El video no está listo",
@@ -95,7 +123,19 @@
 		},
 		"recordScreen": "Grabar",
 		"undo": "Deshacer",
-		"redo": "Rehacer"
+		"redo": "Rehacer",
+		"aiModel": "Modelo IA",
+		"aiModelUnconfigured": "Sin modelo IA",
+		"aiModelEmptyHint": "Configura un proveedor IA para usar el marcado inteligente, corrección de subtítulos y edición IA.",
+		"manageAiProviders": "Gestionar proveedores IA y claves…",
+		"modelSwitched": "Modelo IA cambiado a {{provider}} · {{model}}",
+		"modelSwitchFailed": "Error al cambiar de modelo IA",
+		"primaryModelLabel": "Principal",
+		"primaryModelHint": "Marcado · Chat",
+		"fastModelLabel": "Rápido",
+		"fastModelHint": "Corrección · Traducción",
+		"followPrimaryModel": "Seguir al modelo principal",
+		"followPrimaryShort": "Seguir principal"
 	},
 	"aspectRatio": {
 		"label": "Relación de aspecto",
@@ -167,7 +207,10 @@
 		"detectedLanguage": "Idioma detectado: {{language}}",
 		"noAudioTrack": "Sin pista de audio",
 		"noAudioTrackHint": "Este medio no tiene pista de audio: no hay nada que transcribir.",
-		"noSpeechDetected": "No se detectó voz"
+		"noSpeechDetected": "No se detectó voz",
+		"addedBatch": "Se importaron {{count}} archivos multimedia",
+		"transcribe": "Transcribir",
+		"transcribingShort": "Transcribiendo…"
 	},
 	"exportDialog": {
 		"title": "Exportar",

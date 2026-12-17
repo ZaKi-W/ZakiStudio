@@ -1,5 +1,6 @@
 import {
 	Box,
+	Captions,
 	Clock,
 	Crosshair,
 	Grid3x3,
@@ -27,6 +28,7 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { createPortal } from "react-dom";
 import { toast } from "sonner";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { fromFileUrl } from "@/components/video-editor/projectPersistence";
@@ -38,7 +40,11 @@ import { setUiProbeScrubbing } from "@/lib/ai-edition/perf/uiFrameProbe";
 import type { AxcutClip } from "@/lib/ai-edition/schema";
 import { getEditorSettings, patchEditorSettings } from "@/lib/ai-edition/store/editorSettings";
 import { useProjectStore } from "@/lib/ai-edition/store/projectStore";
-import { useTimelineTranscriptGate } from "@/lib/ai-edition/store/transcriptionStore";
+import {
+	useAssetTranscriptions,
+	useTimelineTranscriptGate,
+	useTranscriptionStore,
+} from "@/lib/ai-edition/store/transcriptionStore";
 import { useChatPromptBus } from "@/lib/ai-edition/store/useChatPromptBus";
 import type { useTimeline } from "@/lib/ai-edition/store/useTimeline";
 import { packEffectRows } from "@/lib/ai-edition/timeline/effect-lane-packing";
@@ -59,6 +65,7 @@ import { nativeBridgeClient } from "@/native/client";
 import { TransportBar } from "../TransportBar";
 import type { VideoSource } from "../VirtualPreview";
 import styles from "./EditorShellV4.module.css";
+import { SmartMarkerLayer, SmartMarkerTools } from "./SmartMarkers";
 
 // The AI option's prompt — sent straight to the chat agent via the prompt-bus.
 //
@@ -597,6 +604,7 @@ interface TimelineClipCardProps {
 	onStartDrag: (event: ReactPointerEvent, clip: AxcutClip) => void;
 	onClick: (event: ReactMouseEvent, clip: AxcutClip) => void;
 	onDoubleClick: (event: ReactMouseEvent, clip: AxcutClip) => void;
+	onContextMenu: (event: ReactMouseEvent, clip: AxcutClip) => void;
 	onEdit: (clip: AxcutClip) => void;
 	onRemove: (clipId: string) => void;
 }
@@ -620,6 +628,7 @@ const TimelineClipCard = memo(function TimelineClipCard({
 	onStartDrag,
 	onClick,
 	onDoubleClick,
+	onContextMenu,
 	onEdit,
 	onRemove,
 }: TimelineClipCardProps) {
@@ -638,6 +647,7 @@ const TimelineClipCard = memo(function TimelineClipCard({
 			onPointerDown={(event) => onStartDrag(event, clip)}
 			onClick={(event) => onClick(event, clip)}
 			onDoubleClick={(event) => onDoubleClick(event, clip)}
+			onContextMenu={(event) => onContextMenu(event, clip)}
 			title={splitMode ? undefined : dragTitle}
 		>
 			{renderWaveform ? (
@@ -683,6 +693,7 @@ const TimelineClipCard = memo(function TimelineClipCard({
 });
 
 export function V4Timeline({
+	onOpenSettings,
 	tl,
 	setCurrentTime,
 	variant = "edit",
@@ -694,10 +705,11 @@ export function V4Timeline({
 	onNextClip,
 	onEditClip,
 }: {
+	onOpenSettings?: () => void;
 	tl: TimelineApi;
-	setCurrentTime: (sec: number) => void;
+	setCurrentTime: (sec: number, previewEndSec?: number) => void;
 	variant?: "edit" | "media";
-	onDropAsset?: (assetId: string) => void;
+	onDropAsset?: (assetId: string, insertIndex?: number) => void;
 	videoSources?: VideoSource[];
 	playing: boolean;
 	onTogglePlay: () => void;
@@ -757,7 +769,17 @@ export function V4Timeline({
 	// to pick a tick step that reads at THIS panel size — a step that looks right
 	// on a wide window crams into an unreadable smear on a narrow one.
 	const [viewportWidthPx, setViewportWidthPx] = useState(0);
-	const [dragOver, setDragOver] = useState(false);
+	const [assetDropSlot, setAssetDropSlot] = useState<{
+		index: number;
+		leftPct: number;
+	} | null>(null);
+	const [clipContextMenu, setClipContextMenu] = useState<{
+		clip: AxcutClip;
+		x: number;
+		y: number;
+	} | null>(null);
+	const assetTranscriptions = useAssetTranscriptions();
+	const requestAssetTranscription = useTranscriptionStore((s) => s.request);
 	const [snapPct, setSnapPct] = useState<number | null>(null);
 	const [marqueeBox, setMarqueeBox] = useState<{
 		left: number;
@@ -913,6 +935,7 @@ export function V4Timeline({
 	const visibleClips = useMemo(() => {
 		const forcedIds = new Set<string>();
 		if (tl.clipSelection) forcedIds.add(tl.clipSelection);
+		for (const id of tl.clipMultiSelection ?? []) forcedIds.add(id);
 		if (clipDrag) {
 			forcedIds.add(clipDrag.id);
 			// These siblings carry an optimistic transform during reorder. Keep the
@@ -932,7 +955,14 @@ export function V4Timeline({
 				? [{ clip, index }]
 				: [],
 		);
-	}, [clips, waveformWindow.startSec, waveformWindow.endSec, tl.clipSelection, clipDrag]);
+	}, [
+		clips,
+		waveformWindow.startSec,
+		waveformWindow.endSec,
+		tl.clipSelection,
+		tl.clipMultiSelection,
+		clipDrag,
+	]);
 	// ── region lanes ────────────────────────────────────────────────
 	// Zoom regions carry distinct per-instance content (depth/focus) that two
 	// touching-but-different regions must not silently merge into one.
@@ -1325,7 +1355,20 @@ export function V4Timeline({
 					const kind = pillEl.dataset.pillKind as LanePill["kind"] | undefined;
 					if (id && kind) matched.push({ kind, id });
 				}
+				const clipEls = tracksEl.querySelectorAll<HTMLElement>("[data-clip-id]");
+				const matchedClips: string[] = [];
+				for (const clipEl of clipEls) {
+					const cr = clipEl.getBoundingClientRect();
+					if (cr.width <= 0 || cr.height <= 0) continue;
+					const intersects = cr.right >= x1 && cr.left <= x2 && cr.bottom >= y1 && cr.top <= y2;
+					if (!intersects) continue;
+					const clipId = clipEl.dataset.clipId;
+					if (clipId) matchedClips.push(clipId);
+				}
 				tl.selectRegions(matched, { additive });
+				if (matchedClips.length > 0) {
+					tl.selectClips?.(matchedClips, { additive, preserveRegions: true });
+				}
 			};
 
 			const move = (ev: PointerEvent) => {
@@ -1795,7 +1838,10 @@ export function V4Timeline({
 				didClipDragRef.current = false;
 				return;
 			}
-			tl.selectClip(clip.id);
+			tl.selectClip(clip.id, {
+				additive: event.metaKey || event.ctrlKey,
+				range: event.shiftKey,
+			});
 		},
 		[allEffectPills, clips, pxPerSec, snapEnabled, splitMode, timelineTimeAtClientX, tl, total],
 	);
@@ -1805,6 +1851,48 @@ export function V4Timeline({
 			if (!splitMode) onEditClip(clip);
 		},
 		[splitMode, onEditClip],
+	);
+	const handleClipContextMenu = useCallback((event: ReactMouseEvent, clip: AxcutClip) => {
+		event.preventDefault();
+		event.stopPropagation();
+		const menuWidth = 190;
+		const menuHeight = 88;
+		const x = Math.min(event.clientX, Math.max(8, window.innerWidth - menuWidth - 8));
+		const y = Math.min(event.clientY, Math.max(8, window.innerHeight - menuHeight - 8));
+		setClipContextMenu({ clip, x, y });
+	}, []);
+	useEffect(() => {
+		if (!clipContextMenu) return;
+		const close = () => setClipContextMenu(null);
+		const onKey = (event: KeyboardEvent) => {
+			if (event.key === "Escape") close();
+		};
+		window.addEventListener("pointerdown", close);
+		window.addEventListener("scroll", close, true);
+		window.addEventListener("keydown", onKey);
+		return () => {
+			window.removeEventListener("pointerdown", close);
+			window.removeEventListener("scroll", close, true);
+			window.removeEventListener("keydown", onKey);
+		};
+	}, [clipContextMenu]);
+	const computeAssetDropSlot = useCallback(
+		(clientX: number): { index: number; leftPct: number } => {
+			if (clips.length === 0) return { index: 0, leftPct: 0 };
+			const hoverSec = timelineTimeAtClientX(clientX);
+			if (hoverSec === null) return { index: clips.length, leftPct: 100 };
+			let index = 0;
+			for (const c of clips) {
+				const midSec = (c.timelineStartSec + c.timelineEndSec) / 2;
+				if (hoverSec >= midSec) index += 1;
+			}
+			const boundarySec = index === 0 ? 0 : clips[index - 1].timelineEndSec;
+			return {
+				index,
+				leftPct: Math.min(100, Math.max(0, (boundarySec / total) * 100)),
+			};
+		},
+		[clips, timelineTimeAtClientX, total],
 	);
 	const handleRemoveClip = useCallback(
 		(clipId: string) => {
@@ -1882,6 +1970,12 @@ export function V4Timeline({
 		useChatPromptBus.getState().submit(AI_ENHANCE_PROMPT);
 	}, []);
 
+	const selectedClipIds = useMemo(() => {
+		const ids = new Set<string>(tl.clipMultiSelection ?? []);
+		if (tl.clipSelection) ids.add(tl.clipSelection);
+		return ids;
+	}, [tl.clipMultiSelection, tl.clipSelection]);
+	const totalSelectedCount = selectedClipIds.size + tl.multiSelection.length;
 	const selectedPillIds = useMemo(() => {
 		const ids = new Set<string>();
 		if (tl.selection) ids.add(tl.selection.id);
@@ -2064,6 +2158,7 @@ export function V4Timeline({
 			<div className={styles.tlToolbar}>
 				{showLanes ? (
 					<div className={styles.tlTools} role="toolbar" aria-label={t("toolbar.timelineTools")}>
+						<SmartMarkerTools ready={!smartCutsBlocked} onOpenSettings={onOpenSettings} />
 						<Popover open={autoEnhanceOpen} onOpenChange={setAutoEnhanceOpen}>
 							<PopoverTrigger asChild>
 								<button
@@ -2222,16 +2317,16 @@ export function V4Timeline({
 						onSeek={setCurrentTime}
 					/>
 				) : null}
-				{showLanes && tl.multiSelection.length > 1 ? (
+				{showLanes && totalSelectedCount > 1 ? (
 					<div className={styles.tlSelectionBar} data-testid="timeline-selection-bar">
-						<span>{t("toolbar.selectedCount", { count: tl.multiSelection.length })}</span>
+						<span>{t("toolbar.selectedCount", { count: totalSelectedCount })}</span>
 						<button
 							type="button"
 							className={styles.tlSelectionDeleteBtn}
 							data-testid="timeline-delete-selected"
 							title={t("toolbar.deleteSelected")}
 							aria-label={t("toolbar.deleteSelected")}
-							onClick={() => void tl.removeRegions(tl.multiSelection)}
+							onClick={() => void tl.deleteSelection()}
 						>
 							<Trash2 size={11} />
 							<span>{t("toolbar.deleteSelected")}</span>
@@ -2372,20 +2467,33 @@ export function V4Timeline({
 						) : null}
 						<div
 							ref={clipsRef}
-							className={`${styles.tlClips}${dragOver ? ` ${styles.tlClipsDrag}` : ""}${
-								splitMode ? ` ${styles.tlClipsSplit}` : ""
-							}`}
+							className={`${styles.tlClips}${
+								assetDropSlot && clips.length === 0 ? ` ${styles.tlClipsDrag}` : ""
+							}${splitMode ? ` ${styles.tlClipsSplit}` : ""}`}
 							onDragOver={(e) => {
+								if (e.dataTransfer.types.length > 0 && !e.dataTransfer.types.includes(ASSET_MIME)) {
+									return;
+								}
 								e.preventDefault();
 								e.dataTransfer.dropEffect = "copy";
-								if (!dragOver) setDragOver(true);
+								const slot = computeAssetDropSlot(e.clientX);
+								setAssetDropSlot((prev) =>
+									prev && prev.index === slot.index && Math.abs(prev.leftPct - slot.leftPct) < 0.01
+										? prev
+										: slot,
+								);
 							}}
-							onDragLeave={() => setDragOver(false)}
+							onDragLeave={(e) => {
+								if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+								setAssetDropSlot(null);
+							}}
 							onDrop={(e) => {
-								e.preventDefault();
-								setDragOver(false);
 								const id = e.dataTransfer.getData(ASSET_MIME);
-								if (id && onDropAsset) onDropAsset(id);
+								if (!id) return;
+								e.preventDefault();
+								const slot = computeAssetDropSlot(e.clientX);
+								setAssetDropSlot(null);
+								if (onDropAsset) onDropAsset(id, slot.index);
 							}}
 						>
 							{visibleClips.map(({ clip: c, index: i }) => {
@@ -2397,7 +2505,7 @@ export function V4Timeline({
 									renderedWidthPx >= MIN_WAVEFORM_WIDTH_PX &&
 									c.timelineEndSec >= waveformWindow.startSec &&
 									c.timelineStartSec <= waveformWindow.endSec;
-								const selected = tl.clipSelection === c.id;
+								const selected = selectedClipIds.has(c.id);
 								const dragging = clipDrag?.id === c.id;
 								// Siblings between the dragged clip's origin and its live
 								// target slide sideways (via the base .tlClip transition) to
@@ -2435,11 +2543,20 @@ export function V4Timeline({
 										onStartDrag={startClipDrag}
 										onClick={handleClipClick}
 										onDoubleClick={handleClipDoubleClick}
+										onContextMenu={handleClipContextMenu}
 										onEdit={onEditClip}
 										onRemove={handleRemoveClip}
 									/>
 								);
 							})}
+							{showLanes && !clipDrag && !splitMode && (
+								<SmartMarkerLayer
+									total={total}
+									pxPerSec={pxPerSec}
+									viewport={waveformWindow}
+									seek={setCurrentTime}
+								/>
+							)}
 							{highlightedSpan && highlightedSpan.endSec > highlightedSpan.startSec ? (
 								<div
 									aria-hidden
@@ -2457,10 +2574,25 @@ export function V4Timeline({
 									}}
 								/>
 							) : null}
-							{dragOver ? (
-								<div aria-hidden className={styles.tlDropHint}>
-									{t("toolbar.dropToAdd")}
-								</div>
+							{assetDropSlot ? (
+								clips.length === 0 ? (
+									<div aria-hidden className={styles.tlDropHint}>
+										{t("toolbar.dropToAdd")}
+									</div>
+								) : (
+									<div
+										aria-hidden
+										data-testid="timeline-drop-indicator"
+										className={styles.tlDropIndicator}
+										style={{ left: `${assetDropSlot.leftPct}%` }}
+									>
+										<span className={styles.tlDropIndicatorTag}>
+											{assetDropSlot.index === clips.length
+												? t("toolbar.dropAtEnd")
+												: t("toolbar.dropInsertHere")}
+										</span>
+									</div>
+								)
 							) : null}
 						</div>
 						{showLanes ? (
@@ -2650,6 +2782,73 @@ export function V4Timeline({
 					</div>
 				</div>
 			) : null}
+			{clipContextMenu
+				? createPortal(
+						(() => {
+							const view = assetTranscriptions[clipContextMenu.clip.assetId];
+							const isBusy = view?.status === "running" || view?.status === "queued";
+							const isReady = view?.status === "ready";
+							const batchClipIds =
+								selectedClipIds.has(clipContextMenu.clip.id) && selectedClipIds.size > 1
+									? Array.from(selectedClipIds)
+									: [clipContextMenu.clip.id];
+							return (
+								<div
+									role="menu"
+									className={styles.clipContextMenu}
+									style={{ left: clipContextMenu.x, top: clipContextMenu.y }}
+									onPointerDown={(event) => event.stopPropagation()}
+								>
+									{TRANSCRIPTION_FEATURE_ENABLED ? (
+										<button
+											type="button"
+											role="menuitem"
+											disabled={isBusy}
+											onClick={() => {
+												const assetId = clipContextMenu.clip.assetId;
+												setClipContextMenu(null);
+												void requestAssetTranscription(assetId);
+											}}
+										>
+											{isBusy ? (
+												<Loader2 size={13} className="animate-spin" />
+											) : (
+												<Captions size={13} />
+											)}
+											<span>
+												{isBusy
+													? t("toolbar.transcribingClip")
+													: isReady
+														? t("toolbar.retranscribeClip")
+														: t("toolbar.transcribeClip")}
+											</span>
+										</button>
+									) : null}
+									<button
+										type="button"
+										role="menuitem"
+										onClick={() => {
+											setClipContextMenu(null);
+											if (batchClipIds.length > 1) {
+												void tl.removeClips?.(batchClipIds);
+											} else {
+												void tl.removeClip(batchClipIds[0]);
+											}
+										}}
+									>
+										<Trash2 size={13} />
+										<span>
+											{batchClipIds.length > 1
+												? `${t("toolbar.deleteSelected")} (${batchClipIds.length})`
+												: t("toolbar.deleteClip")}
+										</span>
+									</button>
+								</div>
+							);
+						})(),
+						window.document.body,
+					)
+				: null}
 		</div>
 	);
 }

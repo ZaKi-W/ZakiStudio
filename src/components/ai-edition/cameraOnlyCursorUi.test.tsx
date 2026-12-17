@@ -33,6 +33,7 @@ function makeDoc(recordingMode?: "camera-only"): AxcutDocument {
 			{ id: "a1", kind: "video", label: "talk", originalPath: "/x.webm", cameraTrack: null },
 		],
 		timeline: {
+			smartMarkers: [],
 			clips: [],
 			gaps: [],
 			trimRanges: [],

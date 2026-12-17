@@ -2,6 +2,7 @@ import { AlertCircle, Check, Loader2, RefreshCw, Terminal, Unplug, X } from "luc
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useScopedT } from "@/contexts/I18nContext";
+import { useLlmStore } from "@/lib/ai-edition/store/llmStore";
 import { nativeBridgeClient } from "@/native/client";
 import type { AiEditionLlmConfig, AiEditionLlmSnapshot } from "@/native/contracts";
 import {
@@ -41,6 +42,7 @@ export function ProviderSettings({
 		try {
 			const snap = await nativeBridgeClient.aiEdition.llmGetSnapshot();
 			setSnapshot(snap);
+			useLlmStore.setState({ snapshot: snap });
 
 			return snap;
 		} catch (err) {
@@ -90,7 +92,8 @@ export function ProviderSettings({
 		setApiKey("");
 		setError(null);
 		setProbe(undefined);
-		const existing = snapshot?.config?.provider === def.id ? snapshot.config : null;
+		const existing =
+			snapshot?.config?.provider === def.id ? snapshot.config : snapshot?.providerConfigs?.[def.id];
 		setConfig({
 			provider: def.id,
 			model: existing?.model ?? def.defaultModel,
@@ -98,7 +101,7 @@ export function ProviderSettings({
 			baseUrl: existing?.baseUrl ?? def.baseUrl,
 			executablePath: existing?.executablePath,
 			reasoningEffort: existing?.reasoningEffort,
-			allowAgentEdits: existing?.allowAgentEdits,
+			allowAgentEdits: snapshot?.config?.allowAgentEdits,
 		});
 		setMode("form");
 	};
@@ -118,7 +121,8 @@ export function ProviderSettings({
 		setError(null);
 		try {
 			if (apiKey.trim()) {
-				await nativeBridgeClient.aiEdition.llmSetApiKey(active.id, apiKey.trim());
+				const saved = await nativeBridgeClient.aiEdition.llmSetApiKey(active.id, apiKey.trim());
+				if (!saved.success) throw new Error(saved.error);
 				setApiKey("");
 			}
 			const result = await nativeBridgeClient.aiEdition.llmSetConfig({

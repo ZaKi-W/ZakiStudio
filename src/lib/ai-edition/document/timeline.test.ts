@@ -49,6 +49,7 @@ function makeDoc(overrides: Partial<AxcutDocument> = {}): AxcutDocument {
 		transcript: null,
 		transcripts: [],
 		timeline: {
+			smartMarkers: [],
 			clips: [],
 			gaps: [],
 			trimRanges: [],
@@ -198,6 +199,7 @@ describe("timeline pure functions", () => {
 		function twoClipDoc(): AxcutDocument {
 			return makeDoc({
 				timeline: {
+					smartMarkers: [],
 					clips: [
 						makeClip({ id: "clip_1", sourceStartSec: 0, sourceEndSec: 30, timelineEndSec: 30 }),
 						makeClip({
@@ -305,6 +307,7 @@ describe("timeline pure functions", () => {
 			// asset's intervals, with no assetId filter anywhere.
 			const doc = makeDoc({
 				timeline: {
+					smartMarkers: [],
 					clips: [],
 					gaps: [],
 					trimRanges: [makeTrim({ id: "trim_other", assetId: "asset_2", startSec: 1, endSec: 2 })],
@@ -390,6 +393,7 @@ describe("timeline pure functions", () => {
 		function straddled(): AxcutDocument {
 			return makeDoc({
 				timeline: {
+					smartMarkers: [],
 					clips: [
 						makeClip({ id: "clip_1", sourceStartSec: 0, sourceEndSec: 20, timelineEndSec: 20 }),
 						makeClip({
@@ -522,6 +526,7 @@ describe("timeline pure functions", () => {
 		function twoClipDoc(): AxcutDocument {
 			return makeDoc({
 				timeline: {
+					smartMarkers: [],
 					clips: [
 						makeClip({ id: "clip_1", sourceStartSec: 0, sourceEndSec: 30, timelineEndSec: 30 }),
 						makeClip({
@@ -605,6 +610,7 @@ describe("timeline pure functions", () => {
 		it("sets a single interval spanning the full duration", () => {
 			const doc = makeDoc({
 				timeline: {
+					smartMarkers: [],
 					clips: [],
 					gaps: [],
 					trimRanges: [
@@ -632,6 +638,7 @@ describe("timeline pure functions", () => {
 		it("extracts intervals from existing clips", () => {
 			const doc = makeDoc({
 				timeline: {
+					smartMarkers: [],
 					clips: [
 						{
 							id: "c1",

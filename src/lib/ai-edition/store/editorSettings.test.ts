@@ -27,6 +27,7 @@ const baseDoc: AxcutDocument = {
 	},
 	assets: [{ id: "a1", kind: "video", label: "clip", originalPath: "/x.mp4", cameraTrack: null }],
 	timeline: {
+		smartMarkers: [],
 		clips: [],
 		gaps: [],
 		trimRanges: [],

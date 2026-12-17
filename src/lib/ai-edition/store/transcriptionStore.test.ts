@@ -122,7 +122,20 @@ describe("useTranscriptionStore", () => {
 		delete (window as any).electronAPI;
 	});
 
-	it("transcribes every asset that has no transcript, one at a time", async () => {
+	it("does not auto-enqueue imported media assets during sync()", async () => {
+		transcribeMocks.transcribeAsset.mockImplementation(
+			async (_doc: AxcutDocument, assetId: string) => transcriptFor(assetId),
+		);
+		loadDocument(makeDoc(["asset_1", "asset_2"]));
+
+		useTranscriptionStore.getState().sync(useProjectStore.getState().document);
+		await whenTranscriptionIdle();
+
+		expect(transcribeMocks.transcribeAsset).not.toHaveBeenCalled();
+		expect(useTranscriptionStore.getState().jobs).toEqual({});
+	});
+
+	it("transcribes every auto-enqueued asset, one at a time", async () => {
 		let inFlight = 0;
 		let maxInFlight = 0;
 		transcribeMocks.transcribeAsset.mockImplementation(
@@ -136,7 +149,8 @@ describe("useTranscriptionStore", () => {
 		);
 		loadDocument(makeDoc(["asset_1", "asset_2"]));
 
-		useTranscriptionStore.getState().sync(useProjectStore.getState().document);
+		useTranscriptionStore.getState().enqueueAuto("asset_1");
+		useTranscriptionStore.getState().enqueueAuto("asset_2");
 		await whenTranscriptionIdle();
 
 		expect(maxInFlight).toBe(1);
@@ -158,13 +172,13 @@ describe("useTranscriptionStore", () => {
 		);
 		loadDocument(makeDoc(["asset_1"]));
 
-		const { sync } = useTranscriptionStore.getState();
-		sync(useProjectStore.getState().document);
+		const { enqueueAuto, sync } = useTranscriptionStore.getState();
+		enqueueAuto("asset_1");
 		await whenTranscriptionIdle();
 
 		// Every document change re-runs sync in the shell — this is the loop guard.
 		sync(useProjectStore.getState().document);
-		sync(useProjectStore.getState().document);
+		enqueueAuto("asset_1");
 		await whenTranscriptionIdle();
 
 		expect(transcribeMocks.transcribeAsset).toHaveBeenCalledTimes(1);
@@ -177,8 +191,8 @@ describe("useTranscriptionStore", () => {
 		);
 		loadDocument(makeDoc(["asset_1"]));
 
-		const { sync } = useTranscriptionStore.getState();
-		sync(useProjectStore.getState().document);
+		const { enqueueAuto } = useTranscriptionStore.getState();
+		enqueueAuto("asset_1");
 		await whenTranscriptionIdle();
 
 		const job = useTranscriptionStore.getState().jobs.asset_1;
@@ -190,7 +204,7 @@ describe("useTranscriptionStore", () => {
 		// Silence is an expected outcome, not an incident.
 		expect(toastMocks.error).not.toHaveBeenCalled();
 
-		sync(useProjectStore.getState().document);
+		enqueueAuto("asset_1");
 		await whenTranscriptionIdle();
 		expect(transcribeMocks.transcribeAsset).toHaveBeenCalledTimes(1);
 	});
@@ -215,7 +229,7 @@ describe("useTranscriptionStore", () => {
 		transcribeMocks.transcribeAsset.mockRejectedValue(new Error("whisper-server exited"));
 		loadDocument(makeDoc(["asset_1"]));
 
-		useTranscriptionStore.getState().sync(useProjectStore.getState().document);
+		useTranscriptionStore.getState().enqueueAuto("asset_1");
 		await whenTranscriptionIdle();
 
 		expect(useTranscriptionStore.getState().jobs.asset_1?.failure?.kind).toBe("error");
@@ -230,7 +244,9 @@ describe("useTranscriptionStore", () => {
 		transcribeMocks.transcribeAsset.mockRejectedValue(new Error("whisper-server exited"));
 		loadDocument(makeDoc(["asset_1", "asset_2", "asset_3"]));
 
-		useTranscriptionStore.getState().sync(useProjectStore.getState().document);
+		useTranscriptionStore.getState().enqueueAuto("asset_1");
+		useTranscriptionStore.getState().enqueueAuto("asset_2");
+		useTranscriptionStore.getState().enqueueAuto("asset_3");
 		await whenTranscriptionIdle();
 
 		expect(transcribeMocks.transcribeAsset).toHaveBeenCalledTimes(1);
@@ -249,7 +265,7 @@ describe("useTranscriptionStore", () => {
 		);
 		loadDocument(makeDoc(["asset_1"]));
 
-		useTranscriptionStore.getState().sync(useProjectStore.getState().document);
+		useTranscriptionStore.getState().enqueueAuto("asset_1");
 		await whenTranscriptionIdle();
 		expect(useProjectStore.getState().document?.assets[0].transcriptionFailure?.kind).toBe(
 			"no-audio",
@@ -274,13 +290,14 @@ describe("useTranscriptionStore", () => {
 			async (_doc: AxcutDocument, assetId: string) => transcriptFor(assetId),
 		);
 		loadDocument(makeDoc(["asset_1"]));
-		useTranscriptionStore.getState().sync(useProjectStore.getState().document);
+		useTranscriptionStore.getState().enqueueAuto("asset_1");
 		await whenTranscriptionIdle();
 
 		const other = makeDoc(["asset_9"], "proj_2");
 		loadDocument(other);
 		useTranscriptionStore.getState().sync(other);
 		expect(useTranscriptionStore.getState().projectId).toBe("proj_2");
+		useTranscriptionStore.getState().enqueueAuto("asset_9");
 		await whenTranscriptionIdle();
 
 		expect(useProjectStore.getState().document?.transcripts.map((t) => t.assetId)).toEqual([
@@ -291,7 +308,8 @@ describe("useTranscriptionStore", () => {
 	it("forgets a job when its asset leaves the document", async () => {
 		transcribeMocks.transcribeAsset.mockRejectedValue(new Error("whisper-server exited"));
 		loadDocument(makeDoc(["asset_1", "asset_2"]));
-		useTranscriptionStore.getState().sync(useProjectStore.getState().document);
+		useTranscriptionStore.getState().enqueueAuto("asset_1");
+		useTranscriptionStore.getState().enqueueAuto("asset_2");
 		await whenTranscriptionIdle();
 		expect(Object.keys(useTranscriptionStore.getState().jobs)).toEqual(["asset_1", "asset_2"]);
 
@@ -336,7 +354,7 @@ describe("useTranscriptionStore", () => {
 			},
 		);
 		loadDocument(makeDoc(["asset_1"]));
-		useTranscriptionStore.getState().sync(useProjectStore.getState().document);
+		useTranscriptionStore.getState().enqueueAuto("asset_1");
 		await Promise.resolve();
 		expect(useTranscriptionStore.getState().jobs.asset_1?.status).toBe("running");
 
@@ -404,7 +422,7 @@ describe("useTranscriptionStore", () => {
 			},
 		);
 		loadDocument(makeDoc(["asset_1"]));
-		useTranscriptionStore.getState().sync(useProjectStore.getState().document);
+		useTranscriptionStore.getState().enqueueAuto("asset_1");
 		await Promise.resolve();
 		expect(useTranscriptionStore.getState().jobs.asset_1?.status).toBe("running");
 
