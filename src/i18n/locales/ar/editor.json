@@ -135,7 +135,36 @@
 		"fastModelLabel": "السريع",
 		"fastModelHint": "التدقيق · الترجمة",
 		"followPrimaryModel": "اتباع النموذج الأساسي",
-		"followPrimaryShort": "يتبع الأساسي"
+		"followPrimaryShort": "يتبع الأساسي",
+		"transcribingShort": "جارٍ التفريغ",
+		"transcriptionProgressAria": "تقدم التفريغ النصي: {{status}}",
+		"transcriptionClickToQueue": "انقر لعرض التقدم وجدولة إجراءات تلقائية بعد التفريغ",
+		"transcriptionPhaseExtracting": "جارٍ استخراج الصوت",
+		"transcriptionPhaseLoadingModel": "جارٍ تنزيل نموذج الصوت",
+		"transcriptionPhaseTranscribing": "جارٍ تفريغ النص",
+		"transcriptionClipCount": "المقطع {{current}} من {{total}}",
+		"transcriptionRunningStep": "جارٍ تشغيل {{step}}…",
+		"transcriptionPipelineDone": "اكتملت جميع الإجراءات المجدولة بعد التفريغ",
+		"transcriptionPipelineDoneShort": "تم الاكتمال",
+		"transcriptionPipelineError": "فشل الإجراء",
+		"transcriptionStepFailed": "فشل {{step}}",
+		"afterTranscriptionTitle": "بعد انتهاء التفريغ",
+		"postActionRunning": "جارٍ المعالجة",
+		"postActionStatusRunning": "قيد التنفيذ…",
+		"postActionStatusDone": "مكتمل",
+		"bilingualTargetLabel": "لغة الترجمة",
+		"transcriptionNeedAiProvider": "قم بإعداد مزود الذكاء الاصطناعي لتشغيل الإجراءات…",
+		"transcriptionDismiss": "إغلاق",
+		"postAction": {
+			"proofread": "تدقيق تلقائي بالذكاء الاصطناعي",
+			"bilingual": "ترجمة ثنائية اللغة تلقائياً",
+			"smartMarkers": "تلوين ذكي تلقائي"
+		},
+		"postActionDesc": {
+			"proofread": "تصحيح الأخطاء الإملائية وعلامات الترقيم تلقائياً",
+			"bilingual": "ترجمة النص وتفعيل الترجمة ثنائية اللغة",
+			"smartMarkers": "تمييز الصمت والمقاطع المكررة على الخط الزمني"
+		}
 	},
 	"aspectRatio": {
 		"label": "نسبة العرض إلى الارتفاع",

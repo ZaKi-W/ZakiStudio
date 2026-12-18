@@ -11,20 +11,77 @@ import { getAvailableLocales, translate } from "@/i18n/loader";
 import { transcribeAsset, withTranscript } from "../document/transcribe";
 import type { AxcutDocument } from "../schema";
 import {
+	NoCaptionsError,
+	runCaptionBilingualTranslation,
+	runCaptionProofread,
+	runSmartMarkersAnalysis,
+	TranscriptChangedError,
+} from "../transcription/postActions";
+import {
 	type AssetTranscriptionView,
 	classifyTranscriptionError,
 	deriveAssetStatus,
 	findAssetTranscript,
 	isAbortError,
 	isPermanentFailure,
+	progressFraction,
 	resolveTranscriptGate,
 	type TranscriptGate,
 	type TranscriptionFailure,
 	type TranscriptionPhase,
 	type TranscriptionProgress,
+	transcriptHasSpeech,
 	transcriptRelevantAssetIds,
 } from "../transcription/status";
 import { useProjectStore } from "./projectStore";
+
+export type PostTranscriptionActionId = "proofread" | "bilingual" | "smartMarkers";
+
+export const POST_TRANSCRIPTION_ACTION_ORDER: readonly PostTranscriptionActionId[] = [
+	"proofread",
+	"bilingual",
+	"smartMarkers",
+] as const;
+
+export interface PostTranscriptionConfig {
+	/** Run AI caption proofreading once transcription finishes. Off by default. */
+	proofread: boolean;
+	/** Translate captions & enable bilingual display after transcription/proofread. Off by default. */
+	bilingual: boolean;
+	/** Target language code for bilingual captions (e.g. `"en"`, `"zh"`). */
+	bilingualTarget: string;
+	/** Run smart marker analysis ("smart coloring") after transcription/proofread. Off by default. */
+	smartMarkers: boolean;
+}
+
+export type PostActionStepStatus = "running" | "done" | "failed";
+
+export interface PostActionStepState {
+	status: PostActionStepStatus;
+	error?: string;
+}
+
+export interface PostTranscriptionPipelineState {
+	status: "idle" | "running" | "done" | "error";
+	activeStep: PostTranscriptionActionId | null;
+	/** 0..100 progress for the currently running post-action step, when measurable. */
+	stepProgress: number | null;
+	steps: Partial<Record<PostTranscriptionActionId, PostActionStepState>>;
+}
+
+const DEFAULT_POST_ACTIONS: PostTranscriptionConfig = {
+	proofread: false,
+	bilingual: false,
+	bilingualTarget: "en",
+	smartMarkers: false,
+};
+
+const IDLE_PIPELINE: PostTranscriptionPipelineState = {
+	status: "idle",
+	activeStep: null,
+	stepProgress: null,
+	steps: {},
+};
 
 export interface TranscriptionJob {
 	status: "queued" | "running" | "failed";
@@ -45,6 +102,12 @@ interface TranscriptionState {
 	/** Project the jobs belong to — switching projects drops them all. */
 	projectId: string | null;
 	jobs: Record<string, TranscriptionJob>;
+	/** Tracks the current transcription batch so global percentage stays smooth across multi-clip runs. */
+	batchCompleted: number;
+	/** User-opted follow-up actions queued to run automatically once transcription finishes. */
+	postActions: PostTranscriptionConfig;
+	/** Live execution state of the post-transcription pipeline. */
+	pipeline: PostTranscriptionPipelineState;
 
 	/** Reconcile the queue with a document. Idempotent; safe to call on every document change. */
 	sync: (document: AxcutDocument | null) => void;
@@ -59,6 +122,12 @@ interface TranscriptionState {
 	 * leave that button unable to transcribe the talking clip next to it.
 	 */
 	requestTimelineTranscripts: () => Promise<void>;
+	/** Toggle a follow-up action on/off. All actions start off and require explicit user opt-in. */
+	togglePostAction: (action: PostTranscriptionActionId) => void;
+	/** Choose the target language for automatic bilingual captions. */
+	setBilingualTarget: (language: string) => void;
+	/** Dismiss the completed/error post-action summary badge. */
+	dismissPipelineResult: () => void;
 	reset: () => void;
 }
 
@@ -87,6 +156,9 @@ function toastText(key: string, vars?: Record<string, string | number>): string 
 export const useTranscriptionStore = create<TranscriptionState>((set, get) => ({
 	projectId: null,
 	jobs: {},
+	batchCompleted: 0,
+	postActions: { ...DEFAULT_POST_ACTIONS },
+	pipeline: { ...IDLE_PIPELINE },
 
 	sync(document) {
 		if (!document) {
@@ -132,6 +204,7 @@ export const useTranscriptionStore = create<TranscriptionState>((set, get) => ({
 		if (existing && existing.status !== "failed") return;
 		set((state) => ({
 			jobs: { ...state.jobs, [assetId]: { status: "queued", language: "auto", manual: false } },
+			pipeline: state.pipeline.status === "running" ? state.pipeline : { ...IDLE_PIPELINE },
 		}));
 		void pump();
 	},
@@ -150,6 +223,7 @@ export const useTranscriptionStore = create<TranscriptionState>((set, get) => ({
 		const settled = waitForSettle(assetId);
 		set((state) => ({
 			jobs: { ...state.jobs, [assetId]: { status: "queued", language, manual: true } },
+			pipeline: state.pipeline.status === "running" ? state.pipeline : { ...IDLE_PIPELINE },
 		}));
 		void pump();
 		return settled;
@@ -178,10 +252,42 @@ export const useTranscriptionStore = create<TranscriptionState>((set, get) => ({
 		).then(() => undefined);
 	},
 
+	togglePostAction(action) {
+		set((state) => ({
+			postActions: {
+				...state.postActions,
+				[action]: !state.postActions[action],
+			},
+		}));
+	},
+
+	setBilingualTarget(language) {
+		if (!language) return;
+		set((state) => ({
+			postActions: {
+				...state.postActions,
+				bilingualTarget: language,
+			},
+		}));
+	},
+
+	dismissPipelineResult() {
+		set((state) =>
+			state.pipeline.status === "running" ? state : { pipeline: { ...IDLE_PIPELINE } },
+		);
+	},
+
 	reset() {
 		abortActiveRun();
+		pipelineEpoch += 1;
 		const pending = Object.keys(get().jobs);
-		set({ projectId: null, jobs: {} });
+		set({
+			projectId: null,
+			jobs: {},
+			batchCompleted: 0,
+			postActions: { ...DEFAULT_POST_ACTIONS },
+			pipeline: { ...IDLE_PIPELINE },
+		});
 		for (const assetId of pending) flushSettleWaiters(assetId);
 	},
 }));
@@ -192,6 +298,7 @@ export const useTranscriptionStore = create<TranscriptionState>((set, get) => ({
 
 let pumping: Promise<void> | null = null;
 let activeRun: { assetId: string; controller: AbortController } | null = null;
+let pipelineEpoch = 0;
 const settleWaiters = new Map<string, Array<() => void>>();
 
 function waitForSettle(assetId: string): Promise<void> {
@@ -336,7 +443,10 @@ async function persistPermanentFailure(
 
 let runSeq = 0;
 
-async function runJob(assetId: string, job: TranscriptionJob): Promise<void> {
+async function runJob(
+	assetId: string,
+	job: TranscriptionJob,
+): Promise<"saved" | "failed" | undefined> {
 	const projectId = useTranscriptionStore.getState().projectId;
 	const doc = useProjectStore.getState().document;
 	if (
@@ -398,8 +508,13 @@ async function runJob(assetId: string, job: TranscriptionJob): Promise<void> {
 				transcript,
 			),
 		);
+		if (!isCurrentRun(assetId, runId)) return;
 		dropJob(assetId, runId);
+		useTranscriptionStore.setState((state) => ({
+			batchCompleted: state.batchCompleted + 1,
+		}));
 		if (job.manual) toast.success(toastText("mediaStage.transcriptReady"));
+		return "saved";
 	} catch (error) {
 		if (isAbortError(error) || controller.signal.aborted) {
 			dropJob(assetId, runId);
@@ -408,6 +523,9 @@ async function runJob(assetId: string, job: TranscriptionJob): Promise<void> {
 		if (!isCurrentRun(assetId, runId)) return; // superseded by a newer request
 		const failure = classifyTranscriptionError(error);
 		patchJob(assetId, runId, { status: "failed", phase: undefined, progress: undefined, failure });
+		useTranscriptionStore.setState((state) => ({
+			batchCompleted: state.batchCompleted + 1,
+		}));
 		flushSettleWaiters(assetId);
 		await persistPermanentFailure(projectId, assetId, failure);
 		// A transient failure is about the ENGINE, not about this media: the model
@@ -423,6 +541,7 @@ async function runJob(assetId: string, job: TranscriptionJob): Promise<void> {
 		if (failure.kind === "error" || job.manual) {
 			toast.error(toastText("mediaStage.transcriptionFailed"), { description: failure.message });
 		}
+		return "failed";
 	} finally {
 		if (activeRun?.controller === controller) activeRun = null;
 	}
@@ -436,12 +555,131 @@ function nextQueuedJob(): [string, TranscriptionJob] | null {
 	return null;
 }
 
+function clearPostActions() {
+	useTranscriptionStore.setState(({ postActions }) => ({
+		postActions: { ...DEFAULT_POST_ACTIONS, bilingualTarget: postActions.bilingualTarget },
+	}));
+}
+
+/**
+ * Execute any follow-up actions the user opted into while transcription was in
+ * flight. Re-checks `postActions` before every step so toggling an upcoming
+ * step mid-pipeline takes effect immediately.
+ */
+async function runPostTranscriptionPipeline(projectId: string): Promise<void> {
+	const epoch = pipelineEpoch;
+	let hadFailure = false;
+	const onProgress = (completed: number, total: number) => {
+		if (pipelineEpoch !== epoch || total <= 0) return;
+		useTranscriptionStore.setState(({ pipeline }) => ({
+			pipeline: { ...pipeline, stepProgress: Math.round((completed / total) * 100) },
+		}));
+	};
+
+	for (const step of POST_TRANSCRIPTION_ACTION_ORDER) {
+		if (pipelineEpoch !== epoch) return;
+		const state = useTranscriptionStore.getState();
+		if (state.projectId !== projectId) return;
+		if (!state.postActions[step]) continue;
+
+		useTranscriptionStore.setState((prev) => ({
+			pipeline: {
+				...prev.pipeline,
+				status: "running",
+				activeStep: step,
+				stepProgress: null,
+				steps: {
+					...prev.pipeline.steps,
+					[step]: { status: "running" },
+				},
+			},
+		}));
+
+		try {
+			if (step === "proofread") {
+				await runCaptionProofread(projectId);
+			} else if (step === "bilingual") {
+				await runCaptionBilingualTranslation(
+					state.postActions.bilingualTarget,
+					projectId,
+					onProgress,
+				);
+			} else {
+				await runSmartMarkersAnalysis(projectId, onProgress);
+			}
+
+			if (pipelineEpoch !== epoch) return;
+			useTranscriptionStore.setState((prev) => ({
+				pipeline: {
+					...prev.pipeline,
+					stepProgress: 100,
+					steps: {
+						...prev.pipeline.steps,
+						[step]: { status: "done" },
+					},
+				},
+			}));
+		} catch (error) {
+			if (pipelineEpoch !== epoch) return;
+			hadFailure = true;
+			const message =
+				error instanceof TranscriptChangedError
+					? toastText("smartMarkers.changed")
+					: error instanceof NoCaptionsError
+						? toastText("mediaStage.noTranscript")
+						: error instanceof Error
+							? error.message
+							: String(error);
+			useTranscriptionStore.setState((prev) => ({
+				pipeline: {
+					...prev.pipeline,
+					stepProgress: null,
+					steps: {
+						...prev.pipeline.steps,
+						[step]: { status: "failed", error: message },
+					},
+				},
+			}));
+			toast.error(
+				toastText("topbar.transcriptionStepFailed", {
+					step: toastText(`topbar.postAction.${step}`),
+				}),
+				{
+					description: message,
+				},
+			);
+		}
+	}
+
+	if (pipelineEpoch !== epoch) return;
+
+	clearPostActions();
+	useTranscriptionStore.setState(({ pipeline }) => ({
+		pipeline: {
+			...pipeline,
+			status: hadFailure ? "error" : "done",
+			activeStep: null,
+			stepProgress: null,
+		},
+	}));
+
+	if (!hadFailure) {
+		toast.success(toastText("topbar.transcriptionPipelineDone"));
+	}
+}
+
 async function drain(): Promise<void> {
+	const epoch = pipelineEpoch;
+	const saved = new Set<string>();
+	let failed = false;
 	for (;;) {
 		const next = nextQueuedJob();
-		if (!next) return;
+		if (!next) break;
 		const [assetId, job] = next;
-		await runJob(assetId, job);
+		const result = await runJob(assetId, job);
+		if (pipelineEpoch !== epoch) return;
+		if (result === "saved") saved.add(assetId);
+		if (result === "failed") failed = true;
 		// Belt and braces: a run that neither settled nor failed its job would
 		// make this loop spin. Drop it and move on.
 		if (useTranscriptionStore.getState().jobs[assetId] === job) {
@@ -449,12 +687,35 @@ async function drain(): Promise<void> {
 			dropJob(assetId);
 		}
 	}
+
+	useTranscriptionStore.setState({ batchCompleted: 0 });
+	const { projectId, postActions } = useTranscriptionStore.getState();
+	if (!POST_TRANSCRIPTION_ACTION_ORDER.some((step) => postActions[step])) return;
+
+	// Project-wide actions must never run on old captions after a failed batch.
+	const doc = useProjectStore.getState().document;
+	if (
+		failed ||
+		!projectId ||
+		doc?.project.id !== projectId ||
+		!doc.transcripts.some((t) => saved.has(t.assetId) && transcriptHasSpeech(t))
+	) {
+		clearPostActions();
+		return;
+	}
+	await runPostTranscriptionPipeline(projectId);
 }
 
 function pump(): Promise<void> {
 	if (pumping) return pumping;
 	pumping = drain().finally(() => {
 		pumping = null;
+		// Jobs queued during AI work belong to a fresh batch. Chain it so idle
+		// waiters also cover jobs queued just as the previous batch settled.
+		if (nextQueuedJob()) {
+			useTranscriptionStore.setState({ pipeline: IDLE_PIPELINE });
+			return pump();
+		}
 	});
 	return pumping;
 }
@@ -523,4 +784,72 @@ export function useTimelineTranscriptGate(): TranscriptGate {
 		);
 		return resolveTranscriptGate(views);
 	}, [document, jobs]);
+}
+
+export interface GlobalTranscriptionSummary {
+	/** True when any transcription job is queued/running. */
+	isTranscribing: boolean;
+	/** True when the global progress pill should be visible (transcribing, running post-actions, or showing result). */
+	visible: boolean;
+	/** 0..100 overall percentage across the active transcription batch. */
+	percent: number;
+	/** Current phase of the active transcription job, if any. */
+	phase: TranscriptionPhase | null;
+	/** Total jobs in the current transcription batch. */
+	totalJobs: number;
+	/** Completed jobs in the current transcription batch. */
+	completedJobs: number;
+	/** Number of user-selected post-transcription actions currently armed. */
+	armedActionCount: number;
+	postActions: PostTranscriptionConfig;
+	pipeline: PostTranscriptionPipelineState;
+}
+
+/**
+ * Aggregated transcription + post-action state for the global top-bar progress
+ * indicator. Always exposes a concrete 0–100 percentage while transcribing.
+ */
+export function useGlobalTranscriptionProgress(): GlobalTranscriptionSummary {
+	const jobs = useTranscriptionStore((s) => s.jobs);
+	const batchCompleted = useTranscriptionStore((s) => s.batchCompleted);
+	const postActions = useTranscriptionStore((s) => s.postActions);
+	const pipeline = useTranscriptionStore((s) => s.pipeline);
+
+	return useMemo(() => {
+		const activeJobs = Object.values(jobs).filter(
+			(j) => j.status === "running" || j.status === "queued",
+		);
+		const isTranscribing = activeJobs.length > 0;
+		const runningJob = activeJobs.find((j) => j.status === "running") ?? null;
+		const runningFraction = runningJob ? (progressFraction(runningJob.progress) ?? 0) : 0;
+		const completedJobs = isTranscribing ? batchCompleted : 0;
+		const totalJobs = completedJobs + activeJobs.length;
+		const percent = isTranscribing
+			? Math.min(
+					100,
+					Math.max(0, Math.round(((completedJobs + runningFraction) / totalJobs) * 100)),
+				)
+			: pipeline.status === "running"
+				? (pipeline.stepProgress ?? 0)
+				: pipeline.status === "done"
+					? 100
+					: 0;
+		const armedActionCount =
+			(postActions.proofread ? 1 : 0) +
+			(postActions.bilingual ? 1 : 0) +
+			(postActions.smartMarkers ? 1 : 0);
+		const visible = isTranscribing || pipeline.status !== "idle";
+
+		return {
+			isTranscribing,
+			visible,
+			percent,
+			phase: runningJob?.phase ?? (isTranscribing ? "extracting-audio" : null),
+			totalJobs,
+			completedJobs,
+			armedActionCount,
+			postActions,
+			pipeline,
+		};
+	}, [jobs, batchCompleted, postActions, pipeline]);
 }

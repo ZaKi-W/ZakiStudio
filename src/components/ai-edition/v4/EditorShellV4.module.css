@@ -2896,3 +2896,273 @@
 	background: rgb(255 255 255 / 7%);
 	color: var(--fg);
 }
+
+/* ─── GLOBAL TRANSCRIPTION PROGRESS PILL & POPOVER ─────────────────── */
+.transcriptionPillBtn {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	height: 28px;
+	padding: 0 9px;
+	border-radius: 7px;
+	border: 1px solid color-mix(in srgb, var(--accent) 32%, transparent);
+	background: color-mix(in srgb, var(--accent) 12%, transparent);
+	color: var(--fg);
+	font-size: 11.5px;
+	font-weight: 500;
+	cursor: pointer;
+	flex-shrink: 0;
+	overflow: hidden;
+	transition:
+		background var(--motion-fast) var(--ease),
+		border-color var(--motion-fast) var(--ease),
+		color var(--motion-fast) var(--ease);
+}
+.transcriptionPillBtn:hover {
+	background: color-mix(in srgb, var(--accent) 18%, transparent);
+	border-color: color-mix(in srgb, var(--accent) 50%, transparent);
+}
+.transcriptionPillDone {
+	border-color: rgb(34 197 94 / 35%);
+	background: rgb(34 197 94 / 12%);
+}
+.transcriptionPillDone:hover {
+	background: rgb(34 197 94 / 18%);
+	border-color: rgb(34 197 94 / 52%);
+}
+.transcriptionPillError {
+	border-color: rgb(239 68 68 / 40%);
+	background: rgb(239 68 68 / 12%);
+}
+.transcriptionPillError:hover {
+	background: rgb(239 68 68 / 18%);
+	border-color: rgb(239 68 68 / 55%);
+}
+.transcriptionPillSpinner {
+	color: var(--accent);
+	flex-shrink: 0;
+}
+.transcriptionPillDoneIcon {
+	color: #22c55e;
+	flex-shrink: 0;
+}
+.transcriptionPillErrorIcon {
+	color: var(--danger);
+	flex-shrink: 0;
+}
+.transcriptionPillText {
+	font-family: var(--font-mono);
+	font-variant-numeric: tabular-nums;
+	font-size: 11.5px;
+	white-space: nowrap;
+}
+.transcriptionArmedBadge {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	height: 16px;
+	padding: 0 5px;
+	border-radius: 999px;
+	background: var(--accent);
+	color: #fff;
+	font-family: var(--font-mono);
+	font-size: 10px;
+	font-weight: 600;
+	line-height: 1;
+}
+.transcriptionPillTrack {
+	position: absolute;
+	left: 0;
+	right: 0;
+	bottom: 0;
+	height: 2px;
+	background: rgb(255 255 255 / 8%);
+	pointer-events: none;
+}
+.transcriptionPillFill {
+	display: block;
+	height: 100%;
+	background: var(--accent);
+	transition: width 200ms linear;
+}
+
+.transcriptionPopover[data-slot] {
+	width: 286px;
+	max-width: calc(100vw - 24px);
+	padding: 10px;
+	border-radius: 10px;
+	border: 1px solid rgb(255 255 255 / 11%);
+	background: rgba(22, 23, 28, 0.96);
+	backdrop-filter: blur(18px);
+	color: var(--fg, #f4f4f5);
+	box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+}
+.transcriptionPopoverHeader {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+.transcriptionPopoverTitleRow {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+}
+.transcriptionPopoverTitle {
+	font-size: 12px;
+	font-weight: 600;
+	color: var(--fg);
+}
+.transcriptionPopoverPct {
+	font-family: var(--font-mono);
+	font-variant-numeric: tabular-nums;
+	font-size: 12px;
+	font-weight: 600;
+	color: var(--accent);
+}
+.transcriptionPopoverSub {
+	font-size: 11px;
+	color: var(--muted);
+}
+.transcriptionBarTrack {
+	height: 5px;
+	border-radius: 999px;
+	background: rgb(255 255 255 / 9%);
+	overflow: hidden;
+}
+.transcriptionBarFill {
+	height: 100%;
+	border-radius: 999px;
+	background: var(--accent);
+	transition: width 200ms linear;
+}
+.transcriptionActionsSection {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	padding-top: 8px;
+	border-top: 1px solid rgb(255 255 255 / 8%);
+}
+.transcriptionSectionHead {
+	font-size: 11px;
+	font-weight: 600;
+	color: var(--fg-2);
+}
+.transcriptionActionList {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+.transcriptionActionWrap {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+.transcriptionActionItem {
+	display: flex;
+	align-items: flex-start;
+	gap: 8px;
+	width: 100%;
+	padding: 7px 8px;
+	border-radius: 7px;
+	border: 1px solid transparent;
+	background: rgb(255 255 255 / 3%);
+	color: var(--fg-2);
+	text-align: left;
+	cursor: pointer;
+	transition:
+		background var(--motion-fast) var(--ease),
+		border-color var(--motion-fast) var(--ease),
+		color var(--motion-fast) var(--ease);
+}
+.transcriptionActionItem:hover:not(:disabled) {
+	background: rgb(255 255 255 / 7%);
+	color: var(--fg);
+}
+.transcriptionActionItem:disabled {
+	cursor: default;
+	opacity: 0.85;
+}
+.transcriptionActionItemActive {
+	border-color: color-mix(in srgb, var(--accent) 42%, transparent);
+	background: color-mix(in srgb, var(--accent) 12%, transparent);
+	color: var(--fg);
+}
+.transcriptionActionItemError {
+	border-color: rgb(239 68 68 / 45%);
+	background: rgb(239 68 68 / 10%);
+}
+.transcriptionActionCheck {
+	width: 15px;
+	height: 15px;
+	margin-top: 1px;
+	border-radius: 4px;
+	border: 1px solid rgb(255 255 255 / 22%);
+	background: transparent;
+	display: grid;
+	place-items: center;
+	flex-shrink: 0;
+	color: #fff;
+}
+.transcriptionActionCheckOn {
+	border-color: var(--accent);
+	background: var(--accent);
+}
+.transcriptionActionIcon {
+	margin-top: 2px;
+	color: var(--muted);
+	flex-shrink: 0;
+}
+.transcriptionActionItemActive .transcriptionActionIcon {
+	color: var(--accent);
+}
+.transcriptionActionCopy {
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
+	min-width: 0;
+	flex: 1;
+}
+.transcriptionActionLabel {
+	font-size: 11.5px;
+	font-weight: 500;
+	color: var(--fg);
+	line-height: 1.35;
+}
+.transcriptionActionDesc {
+	font-size: 10.5px;
+	color: var(--muted);
+	line-height: 1.35;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.transcriptionLangRow {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	padding: 2px 8px 4px 31px;
+}
+.transcriptionLangLabel {
+	font-size: 11px;
+	color: var(--muted);
+}
+.transcriptionLangSelect {
+	height: 24px;
+	padding: 0 6px;
+	border-radius: 5px;
+	border: 1px solid rgb(255 255 255 / 14%);
+	background: rgb(255 255 255 / 6%);
+	color: var(--fg);
+	font-size: 11px;
+	outline: none;
+	cursor: pointer;
+}
+.transcriptionPopoverFooter {
+	padding-top: 6px;
+	border-top: 1px solid rgb(255 255 255 / 8%);
+}

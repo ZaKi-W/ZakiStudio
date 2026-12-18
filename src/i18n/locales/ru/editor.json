@@ -135,7 +135,36 @@
 		"fastModelLabel": "Быстрая",
 		"fastModelHint": "Корректура · Перевод",
 		"followPrimaryModel": "Как основная модель",
-		"followPrimaryShort": "Как основная"
+		"followPrimaryShort": "Как основная",
+		"transcribingShort": "Транскрибация",
+		"transcriptionProgressAria": "Прогресс транскрибации: {{status}}",
+		"transcriptionClickToQueue": "Нажмите, чтобы посмотреть прогресс и запланировать действия",
+		"transcriptionPhaseExtracting": "Извлечение аудио",
+		"transcriptionPhaseLoadingModel": "Загрузка речевой модели",
+		"transcriptionPhaseTranscribing": "Распознавание речи",
+		"transcriptionClipCount": "Клип {{current}} из {{total}}",
+		"transcriptionRunningStep": "Выполняется: {{step}}…",
+		"transcriptionPipelineDone": "Все запланированные действия завершены",
+		"transcriptionPipelineDoneShort": "Готово",
+		"transcriptionPipelineError": "Ошибка действия",
+		"transcriptionStepFailed": "Ошибка: {{step}}",
+		"afterTranscriptionTitle": "После транскрибации",
+		"postActionRunning": "Обработка",
+		"postActionStatusRunning": "Выполняется…",
+		"postActionStatusDone": "Готово",
+		"bilingualTargetLabel": "Язык перевода",
+		"transcriptionNeedAiProvider": "Настройте ИИ-провайдер для запуска действий…",
+		"transcriptionDismiss": "Закрыть",
+		"postAction": {
+			"proofread": "ИИ-корректура",
+			"bilingual": "Авто двуязычные субтитры",
+			"smartMarkers": "Авто умная разметка"
+		},
+		"postActionDesc": {
+			"proofread": "Автоматически исправляет опечатки и пунктуацию",
+			"bilingual": "Переводит и включает двуязычные субтитры",
+			"smartMarkers": "Выделяет паузы и дубли на таймлайне"
+		}
 	},
 	"aspectRatio": {
 		"label": "Соотношение сторон",

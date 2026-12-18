@@ -135,7 +135,36 @@
 		"fastModelLabel": "快速模型",
 		"fastModelHint": "校準 · 翻譯",
 		"followPrimaryModel": "跟隨主力模型",
-		"followPrimaryShort": "跟隨主力"
+		"followPrimaryShort": "跟隨主力",
+		"transcribingShort": "轉錄中",
+		"transcriptionProgressAria": "轉錄進度：{{status}}",
+		"transcriptionClickToQueue": "點擊查看轉錄進度，或追加轉錄完成後自動執行的操作",
+		"transcriptionPhaseExtracting": "正在擷取音訊",
+		"transcriptionPhaseLoadingModel": "正在下載語音模型",
+		"transcriptionPhaseTranscribing": "正在轉錄文案",
+		"transcriptionClipCount": "第 {{current}} / {{total}} 段素材",
+		"transcriptionRunningStep": "正在執行{{step}}…",
+		"transcriptionPipelineDone": "轉錄及追加操作已全部完成",
+		"transcriptionPipelineDoneShort": "處理完成",
+		"transcriptionPipelineError": "部分步驟失敗",
+		"transcriptionStepFailed": "{{step}}失敗",
+		"afterTranscriptionTitle": "轉錄完成後自動執行",
+		"postActionRunning": "處理中",
+		"postActionStatusRunning": "正在執行…",
+		"postActionStatusDone": "已完成",
+		"bilingualTargetLabel": "雙語目標語言",
+		"transcriptionNeedAiProvider": "請先設定 AI 服務商以執行追加操作…",
+		"transcriptionDismiss": "關閉",
+		"postAction": {
+			"proofread": "AI 自動糾錯",
+			"bilingual": "自動雙語字幕",
+			"smartMarkers": "自動智慧染色"
+		},
+		"postActionDesc": {
+			"proofread": "轉錄完成後自動修正錯別字與標點",
+			"bilingual": "自動翻譯文案並開啟雙語字幕",
+			"smartMarkers": "自動辨識氣口與重複片段並染色"
+		}
 	},
 	"aspectRatio": {
 		"label": "長寬比",
