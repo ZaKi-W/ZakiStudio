@@ -11,6 +11,7 @@ import {
 	getZoomScale,
 	ZOOM_DEPTH_SCALES,
 } from "@/components/video-editor/types";
+import { buildDocumentSrt } from "@/lib/ai-edition/captions";
 import type {
 	AxcutAsset,
 	AxcutClip,
@@ -19,7 +20,7 @@ import type {
 } from "@/lib/ai-edition/schema";
 import { axcutSchemaVersion } from "@/lib/ai-edition/schema";
 import { getFocusBoundsForScale } from "@/lib/zoomMath/focusUtils";
-import { buildSceneDescription } from "./sceneDescription";
+import { buildExportSceneDescription, buildSceneDescription } from "./sceneDescription";
 
 // --- Fixture helpers --------------------------------------------------------
 // Keep fixtures minimal & deterministic — every field the serializer consults is filled in;
@@ -1644,6 +1645,31 @@ describe("buildSceneDescription.captions", () => {
 		expect(scene.annotations).toHaveLength(1);
 		expect(scene.annotations[0]).toMatchObject({ kind: "text" });
 		expect(scene.annotations[0].text?.content).toBe("hello there friend");
+	});
+
+	it.each([
+		true,
+		false,
+	])("keeps translations in preview only (translationOnly=%s)", (translationOnly) => {
+		const doc = docWithCaptions(true);
+		doc.legacyEditor = {
+			captions: { enabled: true, language: "zh", translationOnly },
+			captionTranslations: {
+				zh: {
+					language: "zh",
+					label: "中文",
+					updatedAt: "2026-01-01",
+					byAsset: { a1: { "u:seg_1": "大家好" } },
+				},
+			},
+		};
+		expect(buildExportSceneDescription(doc).annotations[0]?.text?.content).toBe(
+			"hello there friend",
+		);
+		const { srt } = buildDocumentSrt(doc);
+		expect(srt).toContain("hello there friend");
+		expect(srt).not.toContain("大家好");
+		expect(buildSceneDescription(doc).annotations[0]?.text?.content).toContain("大家好");
 	});
 
 	it("sends nothing while the caption layer is hidden", () => {

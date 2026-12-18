@@ -291,6 +291,8 @@ const BLUR_DEFAULTS = {
 function convertAnnotationKind(
 	region: AxcutAnnotationRegion,
 	next: AnnotationKind,
+	motionLabel: string,
+	titleLabel: string,
 ): Partial<AxcutAnnotationRegion> {
 	if (region.type === next) return {};
 	const parked: Partial<AxcutAnnotationRegion> =
@@ -307,7 +309,7 @@ function convertAnnotationKind(
 			: next === "image"
 				? (region.imageContent ?? "")
 				: next === "motion-graphic"
-					? (region.motionGraphicData?.title ?? region.content ?? "Motion Graphic")
+					? (region.motionGraphicData?.title ?? region.content ?? motionLabel)
 					: "";
 	if (next === "motion-graphic") {
 		return {
@@ -315,12 +317,10 @@ function convertAnnotationKind(
 			type: next,
 			content: restored,
 			motionGraphicData: region.motionGraphicData ?? {
-				title: restored || "Motion Graphic",
+				title: restored || motionLabel,
 				html: `<div class="card">{{title}}</div>`,
 				css: `.card { padding: 14px 22px; border-radius: 14px; background: rgba(14,18,30,0.88); border: 1px solid rgba(255,255,255,0.18); font-size: clamp(14px, 16cqh, 32px); font-weight: 700; }`,
-				props: [
-					{ key: "title", label: "Title", kind: "text", value: restored || "Motion Graphic" },
-				],
+				props: [{ key: "title", label: titleLabel, kind: "text", value: restored || motionLabel }],
 			},
 		};
 	}
@@ -595,7 +595,12 @@ function SelectionPane({ tl, onClose }: { tl: TimelineApi; onClose: () => void }
 							onChange={(e) => {
 								tl.updateAnnotationLive(
 									region.id,
-									convertAnnotationKind(region, e.target.value as AnnotationKind),
+									convertAnnotationKind(
+										region,
+										e.target.value as AnnotationKind,
+										te("motion.label"),
+										te("motion.title"),
+									),
 								);
 								void tl.commitAnnotationChange();
 							}}
@@ -605,13 +610,13 @@ function SelectionPane({ tl, onClose }: { tl: TimelineApi; onClose: () => void }
 							<option value="image">{ts("annotation.typeImage")}</option>
 							<option value="figure">{ts("annotation.typeArrow")}</option>
 							<option value="blur">{ts("annotation.typeBlur")}</option>
-							<option value="motion-graphic">Motion Graphic (MG)</option>
+							<option value="motion-graphic">{te("motion.label")}</option>
 						</select>,
 					)}
 					{region.type === "motion-graphic"
 						? (() => {
 								const mg = region.motionGraphicData ?? {
-									title: region.content || "Motion Graphic",
+									title: region.content || te("motion.label"),
 									html: "",
 									css: "",
 									props: [],
@@ -634,7 +639,7 @@ function SelectionPane({ tl, onClose }: { tl: TimelineApi; onClose: () => void }
 								return (
 									<div className={styles.inspectorSection}>
 										{paneRow(
-											"Title",
+											te("motion.title"),
 											<input
 												type="text"
 												value={mg.title}
@@ -706,7 +711,7 @@ function SelectionPane({ tl, onClose }: { tl: TimelineApi; onClose: () => void }
 										})}
 										<details className={styles.inspectorCard}>
 											<summary className={styles.inspectorRowLabel} style={{ cursor: "pointer" }}>
-												HTML / SVG
+												{te("motion.content")}
 											</summary>
 											<textarea
 												value={mg.html ?? ""}
@@ -720,7 +725,7 @@ function SelectionPane({ tl, onClose }: { tl: TimelineApi; onClose: () => void }
 										</details>
 										<details className={styles.inspectorCard}>
 											<summary className={styles.inspectorRowLabel} style={{ cursor: "pointer" }}>
-												CSS
+												{te("motion.style")}
 											</summary>
 											<textarea
 												value={mg.css ?? ""}

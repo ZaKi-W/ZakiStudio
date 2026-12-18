@@ -1,28 +1,28 @@
 {
 	"smartMarkers": {
-		"analyze": "智慧標色",
+		"analyze": "智慧粗剪",
 		"waiting": "等待字幕產生完成",
-		"loading": "正在智慧標色…",
+		"loading": "正在分析…",
 		"silence": "靜音",
 		"duplicate": "重錄",
 		"cutSilence": "剪掉所有靜音",
 		"cutDuplicate": "剪掉所有重錄",
 		"savings": "剪掉 {{count}} 段，省下 {{seconds}} 秒",
-		"refresh": "重新標色",
-		"clear": "清除所有標色",
-		"stale": "字幕已更新，建議重新標色",
+		"refresh": "重新分析",
+		"clear": "清除所有建議",
+		"stale": "字幕已更新，請重新分析",
 		"longSilence": "長時間靜音",
 		"retake": "重複錄製",
 		"cutDuration": "剪 {{seconds}} 秒",
 		"close": "關閉",
-		"padding": "AI 留白：前 {{before}} 秒 · 後 {{after}} 秒",
+		"padding": "保留停頓 · 前 {{before}} 秒 · 後 {{after}} 秒",
 		"retained": "保留後面的重錄內容：{{text}}",
 		"cut": "剪掉這段",
-		"dismiss": "取消標色",
+		"dismiss": "忽略建議",
 		"preview": "試聽前後",
 		"applied": "已剪掉，按 ⌘/Ctrl+Z 復原",
 		"empty": "未偵測到需要處理的長時間靜音或重錄片段",
-		"error": "智慧標色失敗，請檢查設定中的 AI 服務供應商和網路連線。",
+		"error": "智慧粗剪失敗，請檢查設定中的 AI 服務供應商和網路連線。",
 		"settings": "開啟設定",
 		"changed": "分析期間時間軸或字幕已變更，請再試一次。",
 		"preparing": "正在準備字幕…"
@@ -126,12 +126,12 @@
 		"redo": "重做",
 		"aiModel": "目前 AI 模型",
 		"aiModelUnconfigured": "未設定 AI 模型",
-		"aiModelEmptyHint": "設定 AI 服務商後即可使用智慧染色、字幕校準翻譯與 AI 剪輯。",
+		"aiModelEmptyHint": "設定 AI 服務商後即可使用智慧粗剪、字幕校準翻譯與 AI 剪輯。",
 		"manageAiProviders": "管理全部 AI 服務商與金鑰…",
 		"modelSwitched": "已切換 AI 模型：{{provider}} · {{model}}",
 		"modelSwitchFailed": "切換 AI 模型失敗",
 		"primaryModelLabel": "主力模型",
-		"primaryModelHint": "染色 · 對話",
+		"primaryModelHint": "智慧粗剪 · 對話",
 		"fastModelLabel": "快速模型",
 		"fastModelHint": "校準 · 翻譯",
 		"followPrimaryModel": "跟隨主力模型",
@@ -158,12 +158,12 @@
 		"postAction": {
 			"proofread": "AI 自動糾錯",
 			"bilingual": "自動雙語字幕",
-			"smartMarkers": "自動智慧染色"
+			"smartMarkers": "轉錄後自動分析"
 		},
 		"postActionDesc": {
 			"proofread": "轉錄完成後自動修正錯別字與標點",
 			"bilingual": "自動翻譯文案並開啟雙語字幕",
-			"smartMarkers": "自動辨識氣口與重複片段並染色"
+			"smartMarkers": "辨識長停頓與重錄片段，提供剪輯建議"
 		}
 	},
 	"aspectRatio": {
@@ -178,31 +178,7 @@
 		"crop": "裁剪"
 	},
 	"rec": {
-		"source": "來源",
-		"systemPicker": "系統將詢問要分享的內容",
-		"systemAudio": "系統音訊",
-		"microphone": "麥克風",
-		"camera": "攝影機",
-		"cursorHighlight": "游標醒目提示",
-		"on": "開",
-		"off": "關",
-		"loading": "載入中…",
-		"noCameraFound": "找不到攝影機",
-		"cameraAccessError": "無法存取此攝影機",
-		"startingCamera": "正在啟動攝影機…",
-		"turnOnCameraHint": "開啟攝影機以檢視即時預覽",
-		"entireScreen": "整個螢幕",
-		"cancel": "取消",
-		"startRecording": "開始錄製",
-		"startRecordingHint": "開啟錄製小工具並關閉此編輯器視窗。",
-		"sourceModal": {
-			"screens": "螢幕（{{count}}）",
-			"windows": "視窗（{{count}}）",
-			"loadingSources": "正在載入來源…",
-			"noScreensFound": "找不到螢幕",
-			"noWindowsFound": "找不到視窗",
-			"cancel": "取消"
-		}
+		"startRecording": "開始錄製"
 	},
 	"mediaStage": {
 		"openProjectFirst": "請先開啟專案",
@@ -289,7 +265,8 @@
 		"exportSrtNoCaptions": "暫無字幕",
 		"srtSaved": "字幕已儲存：",
 		"srtFailed": "影片已儲存，但 SRT 字幕儲存失敗。",
-		"srtCanceled": "已取消匯出字幕。"
+		"srtCanceled": "已取消匯出字幕。",
+		"originalOnly": "僅匯出原文字幕，不匯出譯文"
 	},
 	"inspector": {
 		"resetFocusPoint": "重設焦點",
@@ -394,9 +371,9 @@
 		"editsModeAskHint": "AI 僅提出修改方案，不會直接改動時間軸。",
 		"editsToggleFailed": "切換編輯權限失敗",
 		"quickActions": {
-			"packageVideoLabel": "一鍵全片動效包裝（類 Remotion）",
-			"packageVideoDesc": "讀取字幕與時間軸，自動鋪設開場標題卡、關鍵字彈出、數據卡與自訂動效，並全部落入軌道可編輯。",
-			"packageVideoPrompt": "請先讀取目前工程與字幕，為整個影片設計並加入一套完整的類 Remotion 動效包裝（包含開場標題卡、重點關鍵字彈出、數據/要點卡片與自訂動效），使用 addMotionGraphics 批次放到時間軸軌道上。",
+			"packageVideoLabel": "AI 影片包裝",
+			"packageVideoDesc": "依據講解內容加入開場標題、關鍵字和資料卡片。",
+			"packageVideoPrompt": "請根據字幕和時間軸，為整部影片加入風格一致的開場標題、關鍵字動效和資料卡片，並放到可編輯的軌道上。",
 			"title": "想讓 AI 幫你怎麼剪？",
 			"subtitle": "點下方快捷指令一鍵開始，或直接在底部輸入你的想法。",
 			"trimSilencesLabel": "去除靜音與停頓",
@@ -415,14 +392,14 @@
 	},
 	"newProjectDialog": {
 		"title": "新增專案",
-		"subtitle": "選擇一個起點並為其命名",
+		"subtitle": "選擇開始方式",
 		"nameLabel": "專案名稱",
 		"startingPointLabel": "起點",
 		"create": "建立專案",
 		"defaultTitle": "未命名專案",
 		"templates": {
 			"screenRecordingTitle": "螢幕錄製",
-			"screenRecordingDesc": "開始系統擷取",
+			"screenRecordingDesc": "開啟錄製浮窗",
 			"importMediaDesc": "從磁碟匯入影片、音訊、圖片"
 		}
 	},
@@ -526,9 +503,10 @@
 		"sectionLocalCli": "本機 AI（訂閱額度 / 免 Key）",
 		"sectionCloudApi": "雲端 API Key",
 		"proofreadModelLabel": "字幕糾錯 / 翻譯模型（選填）",
-		"proofreadModelHint": "用於「AI 自動糾錯」與「字幕翻譯」的輕量快速模型（如 luna / Hydrogen / sonnet），留空則跟隨主模型；自動使用低推理模式以提速。",
+		"proofreadModelHint": "用於字幕校對和翻譯，留空時使用主模型。",
 		"proofreadModelFollowPrimary": "跟隨主模型",
-		"proofreadModelPlaceholder": "留空則跟隨主模型（如 gpt-5.6-luna）"
+		"proofreadModelPlaceholder": "留空則跟隨主模型（如 gpt-5.6-luna）",
+		"advanced": "進階設定"
 	},
 	"cpuCompositor": {
 		"notice": "沒有相容的 GPU，正在使用 CPU 算繪，因此播放較慢。",
@@ -549,7 +527,8 @@
 			"performanceDesc": "流暢 60 fps · 精簡預覽裝飾",
 			"powerSaving": "省電模式",
 			"powerSavingDesc": "30 fps · 精簡預覽裝飾"
-		}
+		},
+		"showModelSwitcher": "在頂端工具列顯示 AI 模型切換器"
 	},
 	"previewPerformance": {
 		"label": "預覽效能",
@@ -559,5 +538,11 @@
 		"performanceDesc": "流暢 60 fps · 精簡預覽效果",
 		"powerSaving": "省電模式",
 		"powerSavingDesc": "30 fps · 精簡預覽效果"
+	},
+	"motion": {
+		"label": "自訂動效",
+		"title": "標題",
+		"content": "內容程式碼",
+		"style": "樣式程式碼"
 	}
 }

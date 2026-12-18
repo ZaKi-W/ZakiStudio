@@ -25,7 +25,6 @@ let api: Record<string, ReturnType<typeof vi.fn>>;
  */
 function stubElectronAPI(overrides: Record<string, unknown> = {}) {
 	api = {
-		getRecordingPrefs: vi.fn(async () => null),
 		getPlatform: vi.fn(() => "win32"),
 		getSelectedSource: vi.fn(async () => SOURCE),
 		isNativeWindowsCaptureAvailable: vi.fn(async () => ({ success: true, available: true })),

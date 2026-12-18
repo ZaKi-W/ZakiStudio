@@ -1,24 +1,24 @@
 {
 	"smartMarkers": {
-		"analyze": "Smart highlights",
+		"analyze": "Smart rough cut",
 		"waiting": "Waiting for captions to finish",
-		"loading": "Highlighting…",
+		"loading": "Analyzing…",
 		"silence": "Silence",
 		"duplicate": "Retakes",
 		"cutSilence": "Cut all silences",
 		"cutDuplicate": "Cut all retakes",
 		"savings": "Cut {{count}} to save {{seconds}}s",
-		"refresh": "Refresh highlights",
-		"clear": "Clear all highlights",
-		"stale": "Captions changed. Refresh highlights for updated suggestions.",
+		"refresh": "Analyze again",
+		"clear": "Clear suggestions",
+		"stale": "Captions changed. Analyze again.",
 		"longSilence": "Long silence",
 		"retake": "Retake",
 		"cutDuration": "Cut {{seconds}}s",
 		"close": "Close",
-		"padding": "AI padding · {{before}}s before · {{after}}s after",
+		"padding": "Pause · {{before}}s before · {{after}}s after",
 		"retained": "Later take kept · {{text}}",
 		"cut": "Cut this",
-		"dismiss": "Dismiss",
+		"dismiss": "Ignore suggestion",
 		"preview": "Preview in context",
 		"applied": "Cut applied. Press ⌘/Ctrl+Z to undo.",
 		"empty": "No long silences or retakes to cut.",
@@ -126,12 +126,12 @@
 		"redo": "Redo",
 		"aiModel": "AI Model",
 		"aiModelUnconfigured": "No AI model",
-		"aiModelEmptyHint": "Configure an AI provider to enable smart coloring, captions proofreading, translation, and AI editing.",
+		"aiModelEmptyHint": "Configure an AI provider to enable smart rough cuts, captions proofreading, translation, and AI editing.",
 		"manageAiProviders": "Manage AI providers & keys…",
 		"modelSwitched": "Switched AI model to {{provider}} · {{model}}",
 		"modelSwitchFailed": "Failed to switch AI model",
 		"primaryModelLabel": "Primary",
-		"primaryModelHint": "Coloring · Chat",
+		"primaryModelHint": "Smart rough cut · Chat",
 		"fastModelLabel": "Fast",
 		"fastModelHint": "Proofread · Translate",
 		"followPrimaryModel": "Follow primary model",
@@ -158,12 +158,12 @@
 		"postAction": {
 			"proofread": "AI Proofread",
 			"bilingual": "Auto Bilingual Captions",
-			"smartMarkers": "Auto Smart Coloring"
+			"smartMarkers": "Analyze after transcription"
 		},
 		"postActionDesc": {
 			"proofread": "Fix typos and punctuation automatically",
 			"bilingual": "Translate and enable bilingual subtitles",
-			"smartMarkers": "Highlight silences and retakes on timeline"
+			"smartMarkers": "Suggest cuts for long pauses and retakes"
 		}
 	},
 	"aspectRatio": {
@@ -178,31 +178,7 @@
 		"crop": "Crop"
 	},
 	"rec": {
-		"source": "Source",
-		"systemPicker": "Your system will ask what to share",
-		"systemAudio": "System audio",
-		"microphone": "Microphone",
-		"camera": "Camera",
-		"cursorHighlight": "Cursor highlight",
-		"on": "On",
-		"off": "Off",
-		"loading": "Loading…",
-		"noCameraFound": "No camera found",
-		"cameraAccessError": "Couldn't access this camera",
-		"startingCamera": "Starting camera…",
-		"turnOnCameraHint": "Turn on the camera for a live preview",
-		"entireScreen": "Entire Screen",
-		"cancel": "Cancel",
-		"startRecording": "Start recording",
-		"startRecordingHint": "Opens the recording widget and closes this editor window.",
-		"sourceModal": {
-			"screens": "Screens ({{count}})",
-			"windows": "Windows ({{count}})",
-			"loadingSources": "Loading sources…",
-			"noScreensFound": "No screens found",
-			"noWindowsFound": "No windows found",
-			"cancel": "Cancel"
-		}
+		"startRecording": "Start recording"
 	},
 	"mediaStage": {
 		"openProjectFirst": "Open a project first",
@@ -289,7 +265,8 @@
 		"exportSrtNoCaptions": "No captions",
 		"srtSaved": "Subtitles saved:",
 		"srtFailed": "Video saved, but SRT subtitles could not be saved.",
-		"srtCanceled": "Subtitle export canceled."
+		"srtCanceled": "Subtitle export canceled.",
+		"originalOnly": "Only original captions are exported. Translations are excluded."
 	},
 	"inspector": {
 		"resetFocusPoint": "Reset focus point",
@@ -394,9 +371,9 @@
 		"editsModeAskHint": "AI will propose edits and ask before changing the timeline.",
 		"editsToggleFailed": "Could not update edit permission",
 		"quickActions": {
-			"packageVideoLabel": "Package whole video (Motion Graphics)",
-			"packageVideoDesc": "Read transcript & timeline and add animated title cards, keyword pops, KPI cards, and custom visuals.",
-			"packageVideoPrompt": "Read the current document and transcript, then design and add a complete Remotion-style Motion Graphics package across the video (intro title card, key point pops, lower-thirds, and visual callouts) using addMotionGraphics.",
+			"packageVideoLabel": "Style video with AI",
+			"packageVideoDesc": "Add animated titles, key points and data cards based on your transcript.",
+			"packageVideoPrompt": "Use the transcript and timeline to add coordinated animated titles, key points and data cards across the video on editable tracks.",
 			"title": "What would you like to edit?",
 			"subtitle": "Pick a one-click action below, or describe your edit in plain language.",
 			"trimSilencesLabel": "Remove silences & pauses",
@@ -415,14 +392,14 @@
 	},
 	"newProjectDialog": {
 		"title": "New project",
-		"subtitle": "Choose a starting point and give it a name",
+		"subtitle": "Choose how to start",
 		"nameLabel": "Project name",
 		"startingPointLabel": "Starting point",
 		"create": "Create project",
 		"defaultTitle": "Untitled project",
 		"templates": {
 			"screenRecordingTitle": "Screen recording",
-			"screenRecordingDesc": "Start system capture",
+			"screenRecordingDesc": "Open recording controls",
 			"importMediaDesc": "Video, audio, images from disk"
 		}
 	},
@@ -526,9 +503,10 @@
 		"sectionLocalCli": "Local AI (No API Key)",
 		"sectionCloudApi": "Cloud API Keys",
 		"proofreadModelLabel": "Caption Proofread / Translate Model (Optional)",
-		"proofreadModelHint": "Faster, lighter model used for AI caption proofreading and translation (e.g. luna, Hydrogen, sonnet). Leave empty to follow the primary model; always runs with low reasoning effort.",
+		"proofreadModelHint": "For proofreading and translation. Leave blank to use the main model.",
 		"proofreadModelFollowPrimary": "Follow primary model",
-		"proofreadModelPlaceholder": "Leave empty to follow primary model"
+		"proofreadModelPlaceholder": "Leave empty to follow primary model",
+		"advanced": "Advanced settings"
 	},
 	"cpuCompositor": {
 		"notice": "Running without a compatible GPU — rendering on CPU, so playback is slower.",
@@ -549,7 +527,8 @@
 			"performanceDesc": "Smooth 60 fps · reduced preview decoration",
 			"powerSaving": "Power Saving",
 			"powerSavingDesc": "30 fps · reduced preview decoration"
-		}
+		},
+		"showModelSwitcher": "Show AI model selector in the top bar"
 	},
 	"previewPerformance": {
 		"label": "Preview performance",
@@ -559,5 +538,11 @@
 		"performanceDesc": "Smooth 60 fps · reduced preview decoration",
 		"powerSaving": "Power Saving",
 		"powerSavingDesc": "30 fps · reduced preview decoration"
+	},
+	"motion": {
+		"label": "Custom animation",
+		"title": "Title",
+		"content": "Content code",
+		"style": "Style code"
 	}
 }

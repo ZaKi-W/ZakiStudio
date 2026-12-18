@@ -1,16 +1,16 @@
 {
 	"smartMarkers": {
-		"analyze": "تمييز ذكي",
+		"analyze": "مونتاج أولي ذكي",
 		"waiting": "بانتظار اكتمال الترجمة",
-		"loading": "جارٍ التمييز…",
+		"loading": "مونتاج أولي ذكي…",
 		"silence": "صمت",
 		"duplicate": "تكرار",
 		"cutSilence": "قص كل فترات الصمت",
 		"cutDuplicate": "قص كل التكرارات",
 		"savings": "قص المقاطع ({{count}}) لتوفير {{seconds}} ث",
-		"refresh": "تحديث التمييز",
-		"clear": "مسح كل التمييز",
-		"stale": "تغيّرت الترجمة. يُنصح بتحديث التمييز.",
+		"refresh": "إعادة التحليل",
+		"clear": "مسح الاقتراحات",
+		"stale": "تغيّر النص. أعد التحليل.",
 		"longSilence": "صمت طويل",
 		"retake": "إعادة تسجيل",
 		"cutDuration": "قص {{seconds}} ث",
@@ -126,12 +126,12 @@
 		"redo": "إعادة",
 		"aiModel": "نموذج الذكاء الاصطناعي",
 		"aiModelUnconfigured": "لا يوجد نموذج ذكاء اصطناعي",
-		"aiModelEmptyHint": "قم بإعداد مزود ذكاء اصطناعي لتفعيل التلوين الذكي وتدقيق الترجمة والمونتاج بالذكاء الاصطناعي.",
+		"aiModelEmptyHint": "قم بإعداد مزود الذكاء الاصطناعي لتشغيل الإجراءات…",
 		"manageAiProviders": "إدارة مزودي الذكاء الاصطناعي والمفاتيح…",
 		"modelSwitched": "تم التبديل إلى {{provider}} · {{model}}",
 		"modelSwitchFailed": "فشل تبديل نموذج الذكاء الاصطناعي",
 		"primaryModelLabel": "الأساسي",
-		"primaryModelHint": "التلوين · الدردشة",
+		"primaryModelHint": "مونتاج أولي ذكي · الدردشة",
 		"fastModelLabel": "السريع",
 		"fastModelHint": "التدقيق · الترجمة",
 		"followPrimaryModel": "اتباع النموذج الأساسي",
@@ -158,7 +158,7 @@
 		"postAction": {
 			"proofread": "تدقيق تلقائي بالذكاء الاصطناعي",
 			"bilingual": "ترجمة ثنائية اللغة تلقائياً",
-			"smartMarkers": "تلوين ذكي تلقائي"
+			"smartMarkers": "مونتاج أولي ذكي"
 		},
 		"postActionDesc": {
 			"proofread": "تصحيح الأخطاء الإملائية وعلامات الترقيم تلقائياً",
@@ -178,31 +178,7 @@
 		"crop": "اقتصاص"
 	},
 	"rec": {
-		"source": "المصدر",
-		"systemPicker": "سيسألك النظام عمّا تريد مشاركته",
-		"systemAudio": "صوت النظام",
-		"microphone": "الميكروفون",
-		"camera": "الكاميرا",
-		"cursorHighlight": "إبراز المؤشر",
-		"on": "تشغيل",
-		"off": "إيقاف",
-		"loading": "جارٍ التحميل...",
-		"noCameraFound": "لم يتم العثور على كاميرا",
-		"cameraAccessError": "تعذّر الوصول إلى هذه الكاميرا",
-		"startingCamera": "جارٍ تشغيل الكاميرا...",
-		"turnOnCameraHint": "شغّل الكاميرا للحصول على معاينة مباشرة",
-		"entireScreen": "الشاشة بأكملها",
-		"cancel": "إلغاء",
-		"startRecording": "بدء التسجيل",
-		"startRecordingHint": "يفتح أداة التسجيل ويغلق نافذة المحرر هذه.",
-		"sourceModal": {
-			"screens": "الشاشات ({{count}})",
-			"windows": "النوافذ ({{count}})",
-			"loadingSources": "جارٍ تحميل المصادر...",
-			"noScreensFound": "لم يتم العثور على شاشات",
-			"noWindowsFound": "لم يتم العثور على نوافذ",
-			"cancel": "إلغاء"
-		}
+		"startRecording": "بدء التسجيل"
 	},
 	"mediaStage": {
 		"openProjectFirst": "افتح مشروعًا أولاً",
@@ -289,7 +265,8 @@
 		"exportSrtNoCaptions": "لا توجد ترجمة",
 		"srtSaved": "تم حفظ الترجمة في:",
 		"srtFailed": "تم حفظ الفيديو، لكن تعذّر حفظ ترجمة SRT.",
-		"srtCanceled": "أُلغي تصدير الترجمة."
+		"srtCanceled": "أُلغي تصدير الترجمة.",
+		"originalOnly": "يتم تصدير النص الأصلي فقط دون الترجمة."
 	},
 	"inspector": {
 		"resetFocusPoint": "إعادة تعيين نقطة التركيز",
@@ -394,9 +371,9 @@
 		"editsModeAskHint": "سيقترح الذكاء الاصطناعي تعديلات ويطلب موافقتك قبل تغيير المخطط الزمني.",
 		"editsToggleFailed": "تعذّر تحديث إذن التعديل",
 		"quickActions": {
-			"packageVideoLabel": "تزيين الفيديو بالكامل بالرسوم المتحركة",
+			"packageVideoLabel": "تنسيق الفيديو بالذكاء الاصطناعي",
 			"packageVideoDesc": "إضافة بطاقات عناوين متحركة وكلمات بارزة وبطاقات مؤشرات الأداء ورسوم مخصصة استنادًا إلى النص والمخطط الزمني.",
-			"packageVideoPrompt": "اقرأ المستند الحالي والنص المفرّغ، ثم استخدم addMotionGraphics لتصميم وإضافة رسوم متحركة متكاملة بأسلوب Remotion على امتداد الفيديو، تشمل بطاقة عنوان افتتاحية ونقاطًا بارزة منبثقة وعناوين سفلية وإشارات توضيحية.",
+			"packageVideoPrompt": "أضف عناوين متحركة وكلمات بارزة وبطاقات بيانات بأسلوب موحّد وفق النص والخط الزمني.",
 			"title": "ما الذي تودّ تعديله؟",
 			"subtitle": "اختر إجراءً بنقرة واحدة أو صف التعديل بكلماتك.",
 			"trimSilencesLabel": "إزالة الصمت والتوقفات",
@@ -528,7 +505,8 @@
 		"proofreadModelLabel": "نموذج تدقيق الترجمة النصية وترجمتها (اختياري)",
 		"proofreadModelHint": "نموذج أخف وأسرع لتدقيق النصوص وترجمتها، مثل luna أو Hydrogen أو sonnet. اتركه فارغًا لاستخدام النموذج الأساسي. مستوى الاستدلال منخفض دائمًا.",
 		"proofreadModelFollowPrimary": "استخدام النموذج الأساسي",
-		"proofreadModelPlaceholder": "اتركه فارغًا لاستخدام النموذج الأساسي"
+		"proofreadModelPlaceholder": "اتركه فارغًا لاستخدام النموذج الأساسي",
+		"advanced": "إعدادات متقدمة"
 	},
 	"cpuCompositor": {
 		"notice": "لا توجد بطاقة رسومات متوافقة — تتم المعالجة على المعالج، لذا يكون التشغيل أبطأ.",
@@ -549,7 +527,8 @@
 			"performanceDesc": "60 إطار/ث سلسة · معاينة مخففة",
 			"powerSaving": "توفير الطاقة",
 			"powerSavingDesc": "30 إطار/ث · معاينة مخففة"
-		}
+		},
+		"showModelSwitcher": "عرض محدد نموذج الذكاء الاصطناعي في الشريط العلوي"
 	},
 	"previewPerformance": {
 		"label": "أداء المعاينة",
@@ -559,5 +538,11 @@
 		"performanceDesc": "سلاسة 60 إطار/ث · تأثيرات معاينة مخففة",
 		"powerSaving": "توفير الطاقة",
 		"powerSavingDesc": "30 إطار/ث · تأثيرات معاينة مخففة"
+	},
+	"motion": {
+		"label": "حركة مخصصة",
+		"title": "العنوان",
+		"content": "رمز المحتوى",
+		"style": "رمز التنسيق"
 	}
 }

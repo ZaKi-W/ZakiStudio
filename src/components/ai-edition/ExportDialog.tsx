@@ -2,7 +2,11 @@ import { Download, FileVideo, FolderOpen, Loader2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { useScopedT } from "@/contexts/I18nContext";
-import { buildDocumentSrt, deriveSrtExportPath } from "@/lib/ai-edition/captions";
+import {
+	buildDocumentSrt,
+	deriveSrtExportPath,
+	getCaptionSettings,
+} from "@/lib/ai-edition/captions";
 import {
 	collectEffectiveClipDims,
 	type Dims,
@@ -33,7 +37,7 @@ import {
 	exportMultiNative,
 	useIsCpuCompositor,
 } from "@/native";
-import { buildSceneDescription } from "@/native/sceneDescription";
+import { buildExportSceneDescription } from "@/native/sceneDescription";
 import { ModalShell } from "./Modals";
 import styles from "./NewEditorShell.module.css";
 
@@ -207,7 +211,7 @@ export function ExportDialog({ open, onClose, document }: ExportDialogProps) {
 
 	// Aspect the export normalizes to: the timeline's selected ratio (mirrors documentExporter),
 	// so the sizes shown match what the export produces. Read through `getEditorSettings` — the
-	// same typed façade the ratio dropdown writes through and `buildSceneDescription` reads — so
+	// same typed façade the ratio dropdown writes through and `buildExportSceneDescription` reads — so
 	// this dialog can't drift from the compositor if the storage ever moves. `resolveAspectRatioValue`
 	// owns the legacy "native" case (uncropped reference asset), previously hand-rolled here.
 	const EXPORT_ASPECT = useMemo(
@@ -262,7 +266,7 @@ export function ExportDialog({ open, onClose, document }: ExportDialogProps) {
 	);
 	const resolvedGifDims = gifOutputDims(gifSize, gifSourceDims);
 	const scene = useMemo(
-		() => (open && document ? buildSceneDescription(document) : null),
+		() => (open && document ? buildExportSceneDescription(document) : null),
 		[open, document],
 	);
 	const estimatedDurationSec = useMemo(
@@ -308,7 +312,7 @@ export function ExportDialog({ open, onClose, document }: ExportDialogProps) {
 	};
 
 	const handleStart = async () => {
-		if (!document || !scene) return;
+		if (!document || !scene?.clips.length) return;
 		const asset = primaryAsset;
 		if (!asset) {
 			setError(t("exportDialog.addVideoBeforeExporting"));
@@ -365,9 +369,6 @@ export function ExportDialog({ open, onClose, document }: ExportDialogProps) {
 			try {
 				const sceneJson = JSON.stringify(scene);
 				const outDims = tierOutputDims();
-				if (clips.length === 0) {
-					throw new Error(t("exportDialog.nothingToExport"));
-				}
 				const finishSuccess = performanceBaseline.measure("nativeExport.successMs");
 				finishFailure = performanceBaseline.measure("nativeExport.failureMs");
 				finishCancellation = performanceBaseline.measure("nativeExport.cancelledMs");
@@ -462,7 +463,11 @@ export function ExportDialog({ open, onClose, document }: ExportDialogProps) {
 			open={open}
 			onClose={handleClose}
 			title={t("exportDialog.title")}
-			subtitle={t("exportDialog.subtitle")}
+			subtitle={t(
+				getCaptionSettings(document).language !== null
+					? "exportDialog.originalOnly"
+					: "exportDialog.subtitle",
+			)}
 		>
 			<div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
 				<div
@@ -879,7 +884,7 @@ export function ExportDialog({ open, onClose, document }: ExportDialogProps) {
 						type="button"
 						className={`${styles.btn} ${styles.btnPrimary}`}
 						onClick={handleStart}
-						disabled={isBusy || !document}
+						disabled={isBusy || !scene?.clips.length}
 					>
 						{isBusy ? (
 							<>

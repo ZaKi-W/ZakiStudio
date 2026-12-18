@@ -1,16 +1,16 @@
 {
 	"smartMarkers": {
-		"analyze": "スマート色分け",
+		"analyze": "スマート粗編集",
 		"waiting": "字幕の生成を待っています",
-		"loading": "色分け中…",
+		"loading": "スマート粗編集…",
 		"silence": "無音",
 		"duplicate": "撮り直し",
 		"cutSilence": "無音をすべてカット",
 		"cutDuplicate": "撮り直しをすべてカット",
 		"savings": "{{count}} か所をカットして {{seconds}} 秒短縮",
-		"refresh": "再度色分け",
-		"clear": "色分けをすべて解除",
-		"stale": "字幕が更新されました。再度色分けしてください。",
+		"refresh": "再分析",
+		"clear": "提案をすべてクリア",
+		"stale": "字幕が変更されました。再分析してください。",
 		"longSilence": "長い無音",
 		"retake": "撮り直し",
 		"cutDuration": "{{seconds}} 秒カット",
@@ -126,12 +126,12 @@
 		"redo": "やり直す",
 		"aiModel": "AI モデル",
 		"aiModelUnconfigured": "AI モデル未設定",
-		"aiModelEmptyHint": "AI プロバイダーを設定すると、スマート染色・字幕校正・翻訳・AI 編集が使えます。",
+		"aiModelEmptyHint": "AI プロバイダーを設定してください…",
 		"manageAiProviders": "AI プロバイダーとキーを管理…",
 		"modelSwitched": "AI モデルを {{provider}} · {{model}} に切り替えました",
 		"modelSwitchFailed": "AI モデルの切り替えに失敗しました",
 		"primaryModelLabel": "メインモデル",
-		"primaryModelHint": "染色・チャット",
+		"primaryModelHint": "スマート粗編集 · チャット",
 		"fastModelLabel": "高速モデル",
 		"fastModelHint": "校正・翻訳",
 		"followPrimaryModel": "メインモデルと同じ",
@@ -158,7 +158,7 @@
 		"postAction": {
 			"proofread": "AI 自動校正",
 			"bilingual": "自動バイリンガル字幕",
-			"smartMarkers": "自動スマートカラーリング"
+			"smartMarkers": "スマート粗編集"
 		},
 		"postActionDesc": {
 			"proofread": "誤字脱字や句読点を自動で修正",
@@ -178,31 +178,7 @@
 		"crop": "トリミング"
 	},
 	"rec": {
-		"source": "ソース",
-		"systemPicker": "共有する対象はシステムが確認します",
-		"systemAudio": "システム音声",
-		"microphone": "マイク",
-		"camera": "カメラ",
-		"cursorHighlight": "カーソルの強調表示",
-		"on": "オン",
-		"off": "オフ",
-		"loading": "読み込み中…",
-		"noCameraFound": "カメラが見つかりません",
-		"cameraAccessError": "このカメラにアクセスできませんでした",
-		"startingCamera": "カメラを起動中…",
-		"turnOnCameraHint": "カメラをオンにするとライブプレビューが表示されます",
-		"entireScreen": "画面全体",
-		"cancel": "キャンセル",
-		"startRecording": "録画を開始",
-		"startRecordingHint": "録画ウィジェットを開き、このエディターウィンドウを閉じます。",
-		"sourceModal": {
-			"screens": "画面 ({{count}})",
-			"windows": "ウィンドウ ({{count}})",
-			"loadingSources": "ソースを読み込み中…",
-			"noScreensFound": "画面が見つかりません",
-			"noWindowsFound": "ウィンドウが見つかりません",
-			"cancel": "キャンセル"
-		}
+		"startRecording": "録画を開始"
 	},
 	"mediaStage": {
 		"openProjectFirst": "先にプロジェクトを開いてください",
@@ -289,7 +265,8 @@
 		"exportSrtNoCaptions": "字幕なし",
 		"srtSaved": "字幕の保存先：",
 		"srtFailed": "動画は保存されましたが、SRT 字幕を保存できませんでした。",
-		"srtCanceled": "字幕の書き出しをキャンセルしました。"
+		"srtCanceled": "字幕の書き出しをキャンセルしました。",
+		"originalOnly": "元の字幕のみを書き出します。翻訳は含まれません。"
 	},
 	"inspector": {
 		"resetFocusPoint": "フォーカスポイントをリセット",
@@ -394,9 +371,9 @@
 		"editsModeAskHint": "AI が編集案を提示し、タイムラインを変更する前に確認します。",
 		"editsToggleFailed": "編集権限を更新できませんでした",
 		"quickActions": {
-			"packageVideoLabel": "動画全体にモーショングラフィックスを追加",
+			"packageVideoLabel": "AI 動画演出",
 			"packageVideoDesc": "文字起こしとタイムラインをもとに、動くタイトルやキーワード、KPI カード、独自のグラフィックを追加します。",
-			"packageVideoPrompt": "現在のドキュメントと文字起こしを読み、動画全体に合う Remotion 風のモーショングラフィックスをデザインしてください。addMotionGraphics を使って、冒頭のタイトルカード、要点を強調するアニメーション、画面下部のテロップ、注目箇所を示すグラフィックを追加してください。",
+			"packageVideoPrompt": "文字起こしとタイムラインに合わせて、統一感のあるタイトルアニメーション、重要語句の強調、データカードを追加してください。",
 			"title": "どこを編集しますか？",
 			"subtitle": "下の操作を選ぶか、編集したい内容を入力してください。",
 			"trimSilencesLabel": "無音部分や長い間をカット",
@@ -528,7 +505,8 @@
 		"proofreadModelLabel": "字幕の校正・翻訳モデル（任意）",
 		"proofreadModelHint": "字幕の校正と翻訳に高速な軽量モデル（luna、Hydrogen、sonnet など）を使えます。空欄の場合はメインモデルを使います。推論の強度は常に「低」です。",
 		"proofreadModelFollowPrimary": "メインモデルを使用",
-		"proofreadModelPlaceholder": "空欄の場合はメインモデルを使用"
+		"proofreadModelPlaceholder": "空欄の場合はメインモデルを使用",
+		"advanced": "詳細設定"
 	},
 	"cpuCompositor": {
 		"notice": "対応 GPU がないため CPU で描画しています。再生が遅くなります。",
@@ -549,7 +527,8 @@
 			"performanceDesc": "滑らかな 60 fps · 軽量プレビュー装飾",
 			"powerSaving": "省電力",
 			"powerSavingDesc": "30 fps · 軽量プレビュー装飾"
-		}
+		},
+		"showModelSwitcher": "上部バーに AI モデル選択を表示"
 	},
 	"previewPerformance": {
 		"label": "プレビュー性能",
@@ -559,5 +538,11 @@
 		"performanceDesc": "滑らか 60 fps · 軽量プレビュー装飾",
 		"powerSaving": "省電力モード",
 		"powerSavingDesc": "30 fps · 軽量プレビュー装飾"
+	},
+	"motion": {
+		"label": "カスタムアニメーション",
+		"title": "タイトル",
+		"content": "コンテンツコード",
+		"style": "スタイルコード"
 	}
 }

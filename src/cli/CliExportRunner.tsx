@@ -32,7 +32,7 @@ import { calculateMp4ExportSettings } from "@/lib/exporter/mp4ExportSettings";
 import { mixVoiceoverIntoVideo } from "@/lib/exporter/voiceoverMix";
 import { exportGifNative, exportMultiNative, nativeBridgeClient } from "@/native";
 import type { CompositorClipInput } from "@/native/contracts";
-import { buildSceneDescription, resolveVisibleClips } from "@/native/sceneDescription";
+import { buildExportSceneDescription, resolveVisibleClips } from "@/native/sceneDescription";
 import { clampZoomFocus } from "./vendor/zoomHelpers";
 
 const MP4_EXPORT_FPS = 60;
@@ -75,7 +75,7 @@ function replaceExtension(filePath: string, newExtension: string): string {
 
 /** Mirrors ExportDialog.buildNativeClipList: trim-narrowed visible clips mapped
  * onto the native multiclip contract. Kept in lock-step with
- * buildSceneDescription so export and scene agree on the clip stream. */
+ * buildExportSceneDescription so export and scene agree on the clip stream. */
 function buildNativeClipList(axcutDocument: AxcutDocument): CompositorClipInput[] {
 	const assetById = new Map(axcutDocument.assets.map((asset) => [asset.id, asset]));
 	return resolveVisibleClips(axcutDocument).flatMap((clip) => {
@@ -238,7 +238,7 @@ async function runExport(request: CliExportRequest): Promise<CliDoneResult> {
 	if (clips.length === 0) {
 		throw new Error("The project's timeline has no visible clips to export");
 	}
-	const sceneJson = JSON.stringify(buildSceneDescription(axcutDocument));
+	const sceneJson = JSON.stringify(buildExportSceneDescription(axcutDocument));
 
 	// Progress: native pushes raw encoded-frame counts; totals and pacing are
 	// computed here, mirroring the ExportDialog.

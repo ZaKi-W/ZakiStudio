@@ -32,6 +32,16 @@ export function transcriptFingerprint(document: AxcutDocument) {
 	return (hash >>> 0).toString(36);
 }
 
+export function hasStaleSmartMarkers(
+	document: AxcutDocument,
+	fingerprint = transcriptFingerprint(document),
+) {
+	return document.timeline.smartMarkers.some(
+		(m) =>
+			m.status === "active" && !!m.transcriptFingerprint && m.transcriptFingerprint !== fingerprint,
+	);
+}
+
 function uncovered(span: Span, trims: Span[]) {
 	let cursor = span.startSec;
 	const pieces: Span[] = [];

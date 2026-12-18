@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 // ProjectNameField is a private helper inside EditorTopBar, so reach it through
@@ -11,6 +11,7 @@ vi.mock("@/contexts/I18nContext", () => ({
 	useScopedT: () => (key: string) => key,
 }));
 
+import { useLlmStore } from "@/lib/ai-edition/store/llmStore";
 import { EditorTopBar } from "./EditorTopBar";
 
 const noop = () => undefined;
@@ -19,6 +20,7 @@ function renderTopBar(
 	projectTitle: string | null,
 	opts?: { canUndo?: boolean; canRedo?: boolean },
 ) {
+	const onRecord = vi.fn();
 	const onRename = vi.fn();
 	const onUndo = vi.fn();
 	const onRedo = vi.fn();
@@ -34,6 +36,7 @@ function renderTopBar(
 			canExport={false}
 			chatOpen={false}
 			actions={{
+				record: onRecord,
 				openProject: noop,
 				newProject: noop,
 				save: noop,
@@ -46,7 +49,7 @@ function renderTopBar(
 			}}
 		/>,
 	);
-	return { onRename, onUndo, onRedo, onOpenSettings };
+	return { onRecord, onRename, onUndo, onRedo, onOpenSettings };
 }
 
 describe("ProjectNameField (issue #180)", () => {
@@ -155,4 +158,25 @@ describe("ProjectNameField (issue #180)", () => {
 		fireEvent.click(screen.getByRole("button", { name: "topbar.settings" }));
 		expect(onOpenSettings).toHaveBeenCalledTimes(1);
 	});
+});
+
+it("opens recording as an action rather than switching the editor tab", () => {
+	const { onRecord } = renderTopBar("Demo");
+	expect(screen.getAllByRole("tab")).toHaveLength(2);
+	fireEvent.click(screen.getByRole("button", { name: "topbar.modes.rec" }));
+	expect(onRecord).toHaveBeenCalledOnce();
+});
+
+it("disables export when there is no visible timeline content", () => {
+	renderTopBar("Demo");
+	expect(screen.getByRole("button", { name: "topbar.export" })).toBeDisabled();
+});
+
+it("hides the model picker by default and honors the advanced setting", () => {
+	renderTopBar("Demo");
+	expect(screen.queryByTestId("global-model-switcher")).not.toBeInTheDocument();
+	act(() => useLlmStore.getState().setShowModelSwitcher(true));
+	expect(screen.getByTestId("global-model-switcher")).toBeInTheDocument();
+	act(() => useLlmStore.getState().setShowModelSwitcher(false));
+	expect(screen.queryByTestId("global-model-switcher")).not.toBeInTheDocument();
 });

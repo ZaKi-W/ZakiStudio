@@ -23,6 +23,7 @@ import {
 	deriveCaptionCues,
 	getCaptionSettings,
 	getCaptionTranslations,
+	getExportCaptionSettings,
 } from "@/lib/ai-edition/captions";
 import { createId } from "@/lib/ai-edition/document/ids";
 import { pickOutputDims } from "@/lib/ai-edition/document/outputFormat";
@@ -458,9 +459,14 @@ export function resolveVisibleClips(document: AxcutDocument): AxcutClip[] {
 }
 
 /** Serialize a document into a {@link SceneDescription}. Pure — no per-frame math. */
+export function buildExportSceneDescription(document: AxcutDocument): SceneDescription {
+	return buildSceneDescription(document, null, "export");
+}
+
 export function buildSceneDescription(
 	document: AxcutDocument,
 	webcamSourceSize: { width: number; height: number } | null = null,
+	target: "preview" | "export" = "preview",
 ): SceneDescription {
 	const settings = getEditorSettings(document);
 
@@ -546,9 +552,14 @@ export function buildSceneDescription(
 	// already knows how to draw them. Skipping this would have left them visible in the DOM
 	// overlay and absent from the composited pixels — the exact preview/render gap the annotation
 	// work above closed. They are derived on the fly and never stored (see lib/ai-edition/captions).
-	const captionSettings = getCaptionSettings(document);
+	const captionSettings =
+		target === "export" ? getExportCaptionSettings(document) : getCaptionSettings(document);
 	const captionRegions = captionCuesToTextRegions(
-		deriveCaptionCues(document, captionSettings, getCaptionTranslations(document)),
+		deriveCaptionCues(
+			document,
+			captionSettings,
+			target === "export" ? {} : getCaptionTranslations(document),
+		),
 		captionSettings,
 	);
 	const projectedAnnotations = projectRegionsToSource(

@@ -170,6 +170,11 @@ export function patchCaptionSettings(
 	};
 }
 
+/** Export the transcript even when the editor is previewing translated captions. */
+export function getExportCaptionSettings(doc: AxcutDocument): CaptionSettings {
+	return { ...getCaptionSettings(doc), language: null, translationOnly: false };
+}
+
 /** Where the caption band sits in the frame, as annotation-style percentages. */
 export interface CaptionBandRect {
 	x: number;

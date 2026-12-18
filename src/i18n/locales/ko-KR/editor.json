@@ -1,16 +1,16 @@
 {
 	"smartMarkers": {
-		"analyze": "스마트 강조 표시",
+		"analyze": "스마트 초벌 편집",
 		"waiting": "자막 생성 완료 대기 중",
-		"loading": "강조 표시 중…",
+		"loading": "스마트 초벌 편집…",
 		"silence": "무음",
 		"duplicate": "재녹음",
 		"cutSilence": "모든 무음 자르기",
 		"cutDuplicate": "모든 재녹음 자르기",
 		"savings": "{{count}}개 구간을 잘라 {{seconds}}초 단축",
 		"refresh": "다시 분석",
-		"clear": "모든 강조 표시 지우기",
-		"stale": "자막이 변경되었습니다. 다시 분석해 주세요.",
+		"clear": "제안 모두 지우기",
+		"stale": "자막이 변경되었습니다. 다시 분석하세요.",
 		"longSilence": "긴 무음",
 		"retake": "재녹음",
 		"cutDuration": "{{seconds}}초 자르기",
@@ -126,12 +126,12 @@
 		"redo": "다시 실행",
 		"aiModel": "AI 모델",
 		"aiModelUnconfigured": "AI 모델 미설정",
-		"aiModelEmptyHint": "AI 공급자를 설정하면 스마트 마킹, 자막 교정·번역 및 AI 편집을 사용할 수 있습니다.",
+		"aiModelEmptyHint": "예약 작업을 실행하려면 AI 제공자를 설정하세요…",
 		"manageAiProviders": "AI 공급자 및 키 관리…",
 		"modelSwitched": "AI 모델을 {{provider}} · {{model}}(으)로 전환했습니다",
 		"modelSwitchFailed": "AI 모델 전환 실패",
 		"primaryModelLabel": "메인 모델",
-		"primaryModelHint": "마킹 · 채팅",
+		"primaryModelHint": "스마트 초벌 편집 · 채팅",
 		"fastModelLabel": "빠른 모델",
 		"fastModelHint": "교정 · 번역",
 		"followPrimaryModel": "메인 모델 따르기",
@@ -158,7 +158,7 @@
 		"postAction": {
 			"proofread": "AI 자동 교정",
 			"bilingual": "자동 이중 언어 자막",
-			"smartMarkers": "자동 스마트 컬러링"
+			"smartMarkers": "스마트 초벌 편집"
 		},
 		"postActionDesc": {
 			"proofread": "오타와 문장 부호를 자동으로 수정",
@@ -178,31 +178,7 @@
 		"crop": "자르기"
 	},
 	"rec": {
-		"source": "소스",
-		"systemPicker": "공유할 대상을 시스템이 묻습니다",
-		"systemAudio": "시스템 오디오",
-		"microphone": "마이크",
-		"camera": "카메라",
-		"cursorHighlight": "커서 강조",
-		"on": "켜짐",
-		"off": "꺼짐",
-		"loading": "로딩 중…",
-		"noCameraFound": "카메라를 찾을 수 없음",
-		"cameraAccessError": "이 카메라에 액세스할 수 없습니다",
-		"startingCamera": "카메라 시작 중…",
-		"turnOnCameraHint": "카메라를 켜면 실시간 미리보기가 표시됩니다",
-		"entireScreen": "전체 화면",
-		"cancel": "취소",
-		"startRecording": "녹화 시작",
-		"startRecordingHint": "녹화 위젯을 열고 이 편집기 창을 닫습니다.",
-		"sourceModal": {
-			"screens": "화면 ({{count}}개)",
-			"windows": "창 ({{count}}개)",
-			"loadingSources": "소스 불러오는 중…",
-			"noScreensFound": "화면을 찾을 수 없음",
-			"noWindowsFound": "창을 찾을 수 없음",
-			"cancel": "취소"
-		}
+		"startRecording": "녹화 시작"
 	},
 	"mediaStage": {
 		"openProjectFirst": "먼저 프로젝트를 여세요",
@@ -289,7 +265,8 @@
 		"exportSrtNoCaptions": "자막 없음",
 		"srtSaved": "자막 저장 위치:",
 		"srtFailed": "동영상은 저장했지만 SRT 자막을 저장하지 못했습니다.",
-		"srtCanceled": "자막 내보내기를 취소했습니다."
+		"srtCanceled": "자막 내보내기를 취소했습니다.",
+		"originalOnly": "원문 자막만 내보냅니다. 번역은 제외됩니다."
 	},
 	"inspector": {
 		"resetFocusPoint": "포커스 지점 재설정",
@@ -394,9 +371,9 @@
 		"editsModeAskHint": "AI가 편집안을 제안하고 타임라인을 변경하기 전에 확인을 요청합니다.",
 		"editsToggleFailed": "편집 권한을 변경하지 못했습니다",
 		"quickActions": {
-			"packageVideoLabel": "영상 전체에 모션 그래픽 추가",
+			"packageVideoLabel": "AI 영상 꾸미기",
 			"packageVideoDesc": "스크립트와 타임라인을 분석해 움직이는 제목, 강조 키워드, KPI 카드와 맞춤 그래픽을 추가합니다.",
-			"packageVideoPrompt": "현재 문서와 스크립트를 읽고 영상 전체에 어울리는 Remotion 스타일의 모션 그래픽을 디자인해 주세요. addMotionGraphics를 사용해 오프닝 타이틀 카드, 핵심 내용 강조 애니메이션, 하단 자막과 시선을 끄는 그래픽을 추가해 주세요.",
+			"packageVideoPrompt": "스크립트와 타임라인을 참고해 일관된 스타일로 제목 애니메이션, 핵심 단어 강조 및 데이터 카드를 추가해 주세요.",
 			"title": "무엇을 편집할까요?",
 			"subtitle": "아래 작업을 선택하거나 원하는 편집 내용을 입력하세요.",
 			"trimSilencesLabel": "무음과 긴 공백 제거",
@@ -528,7 +505,8 @@
 		"proofreadModelLabel": "자막 교정 및 번역 모델(선택 사항)",
 		"proofreadModelHint": "자막 교정과 번역에 빠르고 가벼운 모델(예: luna, Hydrogen, sonnet)을 사용할 수 있습니다. 비워 두면 기본 모델을 사용합니다. 추론 강도는 항상 낮음으로 설정됩니다.",
 		"proofreadModelFollowPrimary": "기본 모델 사용",
-		"proofreadModelPlaceholder": "비워 두면 기본 모델 사용"
+		"proofreadModelPlaceholder": "비워 두면 기본 모델 사용",
+		"advanced": "고급 설정"
 	},
 	"cpuCompositor": {
 		"notice": "호환되는 GPU가 없어 CPU로 렌더링합니다. 재생이 느려집니다.",
@@ -549,7 +527,8 @@
 			"performanceDesc": "부드러운 60 fps · 간소화된 미리보기 효과",
 			"powerSaving": "절전 모드",
 			"powerSavingDesc": "30 fps · 간소화된 미리보기 효과"
-		}
+		},
+		"showModelSwitcher": "상단에 AI 모델 선택기 표시"
 	},
 	"previewPerformance": {
 		"label": "미리보기 성능",
@@ -559,5 +538,11 @@
 		"performanceDesc": "부드러운 60 fps · 간소화된 미리보기 효과",
 		"powerSaving": "절전 모드",
 		"powerSavingDesc": "30 fps · 간소화된 미리보기 효과"
+	},
+	"motion": {
+		"label": "사용자 지정 애니메이션",
+		"title": "제목",
+		"content": "콘텐츠 코드",
+		"style": "스타일 코드"
 	}
 }

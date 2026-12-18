@@ -501,51 +501,6 @@ function ProviderForm({
 				) : null}
 			</Field>
 
-			<Field
-				label={te("providerSettings.proofreadModelLabel")}
-				hint={te("providerSettings.proofreadModelHint")}
-			>
-				{modelSelectable ? (
-					<select
-						value={config?.proofreadModel ?? ""}
-						onChange={(e) =>
-							setConfig({
-								...(config ?? { provider: def.id, model: def.defaultModel }),
-								proofreadModel: e.target.value || undefined,
-							})
-						}
-						disabled={busy}
-					>
-						<option value="">{te("providerSettings.proofreadModelFollowPrimary")}</option>
-						{config?.proofreadModel && !modelOptions.includes(config.proofreadModel) ? (
-							<option value={config.proofreadModel}>
-								{te("providerSettings.modelSavedOption", {
-									model: config.proofreadModel,
-								})}
-							</option>
-						) : null}
-						{modelOptions.map((modelSlug) => (
-							<option key={modelSlug} value={modelSlug}>
-								{modelSlug}
-							</option>
-						))}
-					</select>
-				) : (
-					<input
-						type="text"
-						value={config?.proofreadModel ?? ""}
-						placeholder={te("providerSettings.proofreadModelPlaceholder")}
-						onChange={(e) =>
-							setConfig({
-								...(config ?? { provider: def.id, model: def.defaultModel }),
-								proofreadModel: e.target.value.trim() || undefined,
-							})
-						}
-						disabled={busy}
-					/>
-				)}
-			</Field>
-
 			{showBaseUrl ? (
 				<Field
 					label={te("providerSettings.baseUrlLabel")}
@@ -566,26 +521,78 @@ function ProviderForm({
 				</Field>
 			) : null}
 
-			{def.supportsReasoningEffort ? (
-				<Field label={te("providerSettings.reasoningEffortLabel")}>
-					<select
-						value={config?.reasoningEffort ?? "none"}
-						onChange={(e) =>
-							setConfig({
-								...(config ?? { provider: def.id, model: def.defaultModel }),
-								reasoningEffort: e.target.value,
-							})
-						}
-						disabled={busy}
+			<details>
+				<summary className="cursor-pointer text-xs text-[var(--fg-2)]">
+					{te("providerSettings.advanced")}
+				</summary>
+				<div className="mt-2 grid gap-2">
+					<Field
+						label={te("providerSettings.proofreadModelLabel")}
+						hint={te("providerSettings.proofreadModelHint")}
 					>
-						{getReasoningEffortOptions(def.id).map((r) => (
-							<option key={r} value={r}>
-								{getReasoningEffortLabel(def.id, r)}
-							</option>
-						))}
-					</select>
-				</Field>
-			) : null}
+						{modelSelectable ? (
+							<select
+								value={config?.proofreadModel ?? ""}
+								onChange={(e) =>
+									setConfig({
+										...(config ?? { provider: def.id, model: def.defaultModel }),
+										proofreadModel: e.target.value || undefined,
+									})
+								}
+								disabled={busy}
+							>
+								<option value="">{te("providerSettings.proofreadModelFollowPrimary")}</option>
+								{config?.proofreadModel && !modelOptions.includes(config.proofreadModel) ? (
+									<option value={config.proofreadModel}>
+										{te("providerSettings.modelSavedOption", {
+											model: config.proofreadModel,
+										})}
+									</option>
+								) : null}
+								{modelOptions.map((modelSlug) => (
+									<option key={modelSlug} value={modelSlug}>
+										{modelSlug}
+									</option>
+								))}
+							</select>
+						) : (
+							<input
+								type="text"
+								value={config?.proofreadModel ?? ""}
+								placeholder={te("providerSettings.proofreadModelPlaceholder")}
+								onChange={(e) =>
+									setConfig({
+										...(config ?? { provider: def.id, model: def.defaultModel }),
+										proofreadModel: e.target.value.trim() || undefined,
+									})
+								}
+								disabled={busy}
+							/>
+						)}
+					</Field>
+
+					{def.supportsReasoningEffort ? (
+						<Field label={te("providerSettings.reasoningEffortLabel")}>
+							<select
+								value={config?.reasoningEffort ?? "none"}
+								onChange={(e) =>
+									setConfig({
+										...(config ?? { provider: def.id, model: def.defaultModel }),
+										reasoningEffort: e.target.value,
+									})
+								}
+								disabled={busy}
+							>
+								{getReasoningEffortOptions(def.id).map((r) => (
+									<option key={r} value={r}>
+										{getReasoningEffortLabel(def.id, r)}
+									</option>
+								))}
+							</select>
+						</Field>
+					) : null}
+				</div>
+			</details>
 
 			{isLocalCli ? (
 				<>

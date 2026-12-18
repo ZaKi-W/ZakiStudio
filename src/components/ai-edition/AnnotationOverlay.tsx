@@ -1,3 +1,4 @@
+import { useScopedT } from "@/contexts/I18nContext";
 // DOM annotation pixels plus their editing chrome. `react-rnd` owns the live
 // drag/resize rectangle; the project document receives one final patch on
 // release, so pointer frames never rebuild the editor root.
@@ -161,7 +162,8 @@ function MotionGraphicHtmlOverlay({
 	const hostRef = useRef<HTMLDivElement | null>(null);
 	const shadowRef = useRef<ShadowRoot | null>(null);
 	const mgData = annotation.motionGraphicData;
-	const title = mgData?.title ?? annotation.content ?? "Motion Graphic";
+	const te = useScopedT("editor");
+	const title = mgData?.title ?? annotation.content ?? te("motion.label");
 	const { startMs, endMs } = annotation;
 
 	useEffect(() => {

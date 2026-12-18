@@ -17,7 +17,9 @@ describe("NewProjectModal starting points", () => {
 	});
 
 	it("offers only the two wired starting points", () => {
-		renderWithI18n(<NewProjectModal open={true} onClose={() => {}} onCreate={() => {}} />);
+		renderWithI18n(
+			<NewProjectModal onRecord={vi.fn()} open={true} onClose={vi.fn()} onCreate={vi.fn()} />,
+		);
 
 		expect(screen.getByText(/import media/i)).toBeInTheDocument();
 		expect(screen.getByText(/screen recording/i)).toBeInTheDocument();
@@ -27,20 +29,25 @@ describe("NewProjectModal starting points", () => {
 
 	it("creates with the import starting point by default", () => {
 		const onCreate = vi.fn();
-		renderWithI18n(<NewProjectModal open={true} onClose={() => {}} onCreate={onCreate} />);
+		renderWithI18n(
+			<NewProjectModal onRecord={vi.fn()} open={true} onClose={vi.fn()} onCreate={onCreate} />,
+		);
 
 		fireEvent.click(screen.getByRole("button", { name: /create project/i }));
 
-		expect(onCreate).toHaveBeenCalledWith("Untitled project", "import");
+		expect(onCreate).toHaveBeenCalledWith("Untitled project");
 	});
 
-	it("creates with the screen-recording starting point once that cell is picked", () => {
+	it("opens recording without creating an empty project", () => {
 		const onCreate = vi.fn();
-		renderWithI18n(<NewProjectModal open={true} onClose={() => {}} onCreate={onCreate} />);
-
+		const onRecord = vi.fn();
+		renderWithI18n(
+			<NewProjectModal open onClose={vi.fn()} onCreate={onCreate} onRecord={onRecord} />,
+		);
 		fireEvent.click(screen.getByText(/screen recording/i));
-		fireEvent.click(screen.getByRole("button", { name: /create project/i }));
-
-		expect(onCreate).toHaveBeenCalledWith("Untitled project", "screen-recording");
+		expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+		fireEvent.click(screen.getByRole("button", { name: /^rec$/i }));
+		expect(onRecord).toHaveBeenCalledOnce();
+		expect(onCreate).not.toHaveBeenCalled();
 	});
 });

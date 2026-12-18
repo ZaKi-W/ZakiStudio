@@ -1,16 +1,16 @@
 {
 	"smartMarkers": {
-		"analyze": "Đánh dấu bằng AI",
+		"analyze": "Dựng thô thông minh",
 		"waiting": "Đang chờ tạo xong phụ đề",
-		"loading": "Đang đánh dấu…",
+		"loading": "Dựng thô thông minh…",
 		"silence": "Khoảng lặng",
 		"duplicate": "Đoạn lặp",
 		"cutSilence": "Cắt mọi khoảng lặng",
 		"cutDuplicate": "Cắt mọi đoạn lặp",
 		"savings": "Cắt {{count}} đoạn để tiết kiệm {{seconds}} giây",
-		"refresh": "Đánh dấu lại",
-		"clear": "Xóa mọi dấu",
-		"stale": "Phụ đề đã thay đổi. Hãy đánh dấu lại.",
+		"refresh": "Phân tích lại",
+		"clear": "Xóa đề xuất",
+		"stale": "Phụ đề đã thay đổi. Hãy phân tích lại.",
 		"longSilence": "Khoảng lặng dài",
 		"retake": "Đoạn thu lại",
 		"cutDuration": "Cắt {{seconds}} giây",
@@ -126,12 +126,12 @@
 		"redo": "Làm lại",
 		"aiModel": "Mô hình AI",
 		"aiModelUnconfigured": "Chưa cấu hình AI",
-		"aiModelEmptyHint": "Cấu hình nhà cung cấp AI để dùng tô màu thông minh, hiệu đính phụ đề và chỉnh sửa AI.",
+		"aiModelEmptyHint": "Cấu hình nhà cung cấp AI để chạy thao tác…",
 		"manageAiProviders": "Quản lý nhà cung cấp & khóa AI…",
 		"modelSwitched": "Đã chuyển mô hình AI sang {{provider}} · {{model}}",
 		"modelSwitchFailed": "Chuyển mô hình AI thất bại",
 		"primaryModelLabel": "Mô hình chính",
-		"primaryModelHint": "Tô màu · Chat",
+		"primaryModelHint": "Dựng thô thông minh · Chat",
 		"fastModelLabel": "Mô hình nhanh",
 		"fastModelHint": "Hiệu đính · Dịch",
 		"followPrimaryModel": "Theo mô hình chính",
@@ -158,7 +158,7 @@
 		"postAction": {
 			"proofread": "AI Sửa lỗi chính tả",
 			"bilingual": "Tự động phụ đề song ngữ",
-			"smartMarkers": "Tự động tô màu thông minh"
+			"smartMarkers": "Dựng thô thông minh"
 		},
 		"postActionDesc": {
 			"proofread": "Tự động sửa lỗi chính tả và dấu câu",
@@ -178,31 +178,7 @@
 		"crop": "Cắt"
 	},
 	"rec": {
-		"source": "Nguồn",
-		"systemPicker": "Hệ thống sẽ hỏi bạn muốn chia sẻ gì",
-		"systemAudio": "Âm thanh hệ thống",
-		"microphone": "Micro",
-		"camera": "Máy ảnh",
-		"cursorHighlight": "Làm nổi bật con trỏ",
-		"on": "Bật",
-		"off": "Tắt",
-		"loading": "Đang tải…",
-		"noCameraFound": "Không tìm thấy máy ảnh",
-		"cameraAccessError": "Không thể truy cập máy ảnh này",
-		"startingCamera": "Đang khởi động máy ảnh…",
-		"turnOnCameraHint": "Bật máy ảnh để xem trước trực tiếp",
-		"entireScreen": "Toàn màn hình",
-		"cancel": "Hủy",
-		"startRecording": "Bắt đầu ghi hình",
-		"startRecordingHint": "Mở widget ghi hình và đóng cửa sổ trình chỉnh sửa này.",
-		"sourceModal": {
-			"screens": "Màn hình ({{count}})",
-			"windows": "Cửa sổ ({{count}})",
-			"loadingSources": "Đang tải nguồn…",
-			"noScreensFound": "Không tìm thấy màn hình",
-			"noWindowsFound": "Không tìm thấy cửa sổ",
-			"cancel": "Hủy"
-		}
+		"startRecording": "Bắt đầu ghi hình"
 	},
 	"mediaStage": {
 		"openProjectFirst": "Hãy mở một dự án trước",
@@ -289,7 +265,8 @@
 		"exportSrtNoCaptions": "Không có phụ đề",
 		"srtSaved": "Đã lưu phụ đề tại:",
 		"srtFailed": "Đã lưu video nhưng không thể lưu phụ đề SRT.",
-		"srtCanceled": "Đã hủy xuất phụ đề."
+		"srtCanceled": "Đã hủy xuất phụ đề.",
+		"originalOnly": "Chỉ xuất phụ đề gốc, không xuất bản dịch."
 	},
 	"inspector": {
 		"resetFocusPoint": "Đặt lại điểm lấy nét",
@@ -394,9 +371,9 @@
 		"editsModeAskHint": "AI sẽ đề xuất chỉnh sửa và hỏi ý bạn trước khi thay đổi dòng thời gian.",
 		"editsToggleFailed": "Không thể cập nhật quyền chỉnh sửa",
 		"quickActions": {
-			"packageVideoLabel": "Thêm đồ họa chuyển động cho toàn bộ video",
+			"packageVideoLabel": "Trang trí video bằng AI",
 			"packageVideoDesc": "Dựa vào bản chép lời và dòng thời gian để thêm thẻ tiêu đề động, từ khóa nổi bật, thẻ KPI và hình minh họa riêng.",
-			"packageVideoPrompt": "Đọc tài liệu hiện tại và bản chép lời, sau đó dùng addMotionGraphics để thiết kế và thêm bộ đồ họa chuyển động theo phong cách Remotion cho toàn bộ video, gồm thẻ tiêu đề mở đầu, ý chính bật lên, tiêu đề ở phần dưới khung hình và chú thích trực quan.",
+			"packageVideoPrompt": "Dựa vào bản chép lời và dòng thời gian, hãy thêm tiêu đề động, từ khóa nổi bật và thẻ dữ liệu theo một phong cách thống nhất.",
 			"title": "Bạn muốn chỉnh sửa gì?",
 			"subtitle": "Chọn một thao tác bên dưới hoặc mô tả thay đổi bạn muốn bằng lời của mình.",
 			"trimSilencesLabel": "Xóa khoảng lặng và đoạn ngập ngừng",
@@ -528,7 +505,8 @@
 		"proofreadModelLabel": "Mô hình hiệu đính và dịch phụ đề (không bắt buộc)",
 		"proofreadModelHint": "Mô hình nhanh và nhẹ hơn để hiệu đính và dịch phụ đề, ví dụ luna, Hydrogen hoặc sonnet. Để trống để dùng mô hình chính. Mức suy luận luôn ở mức thấp.",
 		"proofreadModelFollowPrimary": "Dùng mô hình chính",
-		"proofreadModelPlaceholder": "Để trống để dùng mô hình chính"
+		"proofreadModelPlaceholder": "Để trống để dùng mô hình chính",
+		"advanced": "Cài đặt nâng cao"
 	},
 	"cpuCompositor": {
 		"notice": "Không có GPU tương thích — kết xuất trên CPU nên phát lại chậm hơn.",
@@ -549,7 +527,8 @@
 			"performanceDesc": "Mượt 60 fps · giảm hiệu ứng xem trước",
 			"powerSaving": "Tiết kiệm pin",
 			"powerSavingDesc": "30 fps · giảm hiệu ứng xem trước"
-		}
+		},
+		"showModelSwitcher": "Hiển thị bộ chọn mô hình AI trên thanh trên cùng"
 	},
 	"previewPerformance": {
 		"label": "Hiệu năng xem trước",
@@ -559,5 +538,11 @@
 		"performanceDesc": "Mượt 60 fps · giảm nhẹ hiệu ứng xem trước",
 		"powerSaving": "Tiết kiệm pin",
 		"powerSavingDesc": "30 fps · giảm nhẹ hiệu ứng xem trước"
+	},
+	"motion": {
+		"label": "Hoạt ảnh tùy chỉnh",
+		"title": "Tiêu đề",
+		"content": "Mã nội dung",
+		"style": "Mã kiểu"
 	}
 }

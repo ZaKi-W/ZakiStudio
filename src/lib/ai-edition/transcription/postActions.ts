@@ -7,7 +7,7 @@ import {
 	untranslatedUnits,
 } from "../captions";
 import { translationLanguageLabel } from "../captions/languages";
-import type { AxcutDocument } from "../schema";
+import type { AxcutDocument, SmartMarker } from "../schema";
 import { useProjectStore } from "../store/projectStore";
 import { buildSmartMarkerInputs, transcriptFingerprint } from "../timeline/smart-markers";
 import { readSttVocabulary } from "./promptSettings";
@@ -139,39 +139,24 @@ export async function runSmartMarkersAnalysis(projectId: string, onProgress?: Pr
 	const doc = project(projectId);
 	const fingerprint = transcriptFingerprint(doc);
 	const inputs = buildSmartMarkerInputs(doc);
-	const currentDocument = () => {
-		const latest = project(projectId);
-		if (transcriptFingerprint(latest) !== fingerprint) throw new TranscriptChangedError();
-		return latest;
-	};
-	if (!inputs.length && doc.timeline.smartMarkers.length) {
-		await commit({ ...doc, timeline: { ...doc.timeline, smartMarkers: [] } });
-	}
-
-	let totalMarkers = 0;
+	const markers: SmartMarker[] = [];
+	// Keep the previous suggestions intact until every clip has succeeded.
+	const timelineKey = (d: AxcutDocument) =>
+		JSON.stringify([d.timeline.clips, d.timeline.trimRanges, d.timeline.smartMarkers]);
+	const initialTimeline = timelineKey(doc);
 	for (const [index, input] of inputs.entries()) {
-		currentDocument();
+		project(projectId);
 		onProgress?.(index, inputs.length);
 		const result = await nativeBridgeClient.aiEdition.analyzeSmartMarkers({ inputs: [input] });
-		const latest = currentDocument();
-		const clip = latest.timeline.clips.find((c) => c.id === input.clipId);
-		if (
-			!clip ||
-			clip.assetId !== input.assetId ||
-			clip.sourceStartSec !== input.sourceStartSec ||
-			clip.sourceEndSec !== input.sourceEndSec
-		)
+		markers.push(...result.markers);
+		const latest = project(projectId);
+		if (transcriptFingerprint(latest) !== fingerprint || timelineKey(latest) !== initialTimeline)
 			throw new TranscriptChangedError();
-
-		const others = latest.timeline.smartMarkers.filter((m) => m.clipId !== input.clipId);
-		totalMarkers += result.markers.length;
-		if (result.markers.length || others.length !== latest.timeline.smartMarkers.length) {
-			await commit({
-				...latest,
-				timeline: { ...latest.timeline, smartMarkers: [...others, ...result.markers] },
-			});
-		}
+	}
+	const latest = project(projectId);
+	if (markers.length || latest.timeline.smartMarkers.length) {
+		await commit({ ...latest, timeline: { ...latest.timeline, smartMarkers: markers } });
 	}
 	onProgress?.(inputs.length, inputs.length);
-	return { totalMarkers, fingerprint };
+	return { totalMarkers: markers.length, fingerprint };
 }

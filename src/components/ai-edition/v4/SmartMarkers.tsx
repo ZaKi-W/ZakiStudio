@@ -8,6 +8,7 @@ import type { AxcutDocument } from "@/lib/ai-edition/schema";
 import { useProjectStore } from "@/lib/ai-edition/store/projectStore";
 import {
 	dismissSmartMarker,
+	hasStaleSmartMarkers,
 	projectSmartMarkers,
 	transcriptFingerprint,
 } from "@/lib/ai-edition/timeline/smart-markers";
@@ -26,6 +27,9 @@ function useMarkers() {
 		() => (timeline?.smartMarkers?.length ? projectSmartMarkers(timeline) : []),
 		[timeline],
 	);
+
+	const fingerprint = useMemo(() => (doc ? transcriptFingerprint(doc) : ""), [doc]);
+	const stale = !!doc && hasStaleSmartMarkers(doc, fingerprint);
 
 	function commit(next: AxcutDocument) {
 		const state = useProjectStore.getState();
@@ -47,7 +51,7 @@ function useMarkers() {
 		}
 		toast.success(t("smartMarkers.applied"));
 	}
-	return { doc, t, active, commit, cut };
+	return { doc, t, active, commit, cut, stale, fingerprint };
 }
 
 export function SmartMarkerTools({
@@ -57,16 +61,11 @@ export function SmartMarkerTools({
 	ready: boolean;
 	onOpenSettings?: () => void;
 }) {
-	const { doc, t, active, commit, cut } = useMarkers();
+	const { doc, t, active, commit, cut, stale, fingerprint } = useMarkers();
 	const [phase, setPhase] = useState<"preparing" | "loading" | null>(null);
 	const [progress, setProgress] = useState("");
 	const [completed, setCompleted] = useState("");
 	const marked = Boolean(doc?.timeline.smartMarkers?.length);
-	const fingerprint = useMemo(() => (doc && ready ? transcriptFingerprint(doc) : ""), [doc, ready]);
-	const stale = doc?.timeline.smartMarkers?.some(
-		(m) => m.transcriptFingerprint && m.transcriptFingerprint !== fingerprint,
-	);
-
 	async function analyze() {
 		if (!doc || phase || !ready) return;
 		setPhase("preparing");
@@ -130,12 +129,17 @@ export function SmartMarkerTools({
 							{group.length > 0 && (
 								<button
 									type="button"
-									disabled={!!phase}
+									disabled={!!phase || stale}
 									aria-label={action}
 									title={
-										action +
-										" · " +
-										t("smartMarkers.savings", { count: group.length, seconds: seconds.toFixed(1) })
+										stale
+											? t("smartMarkers.stale")
+											: action +
+												" · " +
+												t("smartMarkers.savings", {
+													count: group.length,
+													seconds: seconds.toFixed(1),
+												})
 									}
 									onClick={() => cut(group.map((item) => item.marker.id))}
 								>
@@ -190,7 +194,7 @@ export function SmartMarkerLayer({
 	viewport: { startSec: number; endSec: number };
 	seek: (sec: number, previewEndSec?: number) => void;
 }) {
-	const { doc, t, active, commit, cut } = useMarkers();
+	const { doc, t, active, commit, cut, stale } = useMarkers();
 	const [selected, select] = useState<string | null>(null);
 	if (!doc) return null;
 	return (
@@ -285,8 +289,10 @@ export function SmartMarkerLayer({
 									)}
 								</>
 							)}
+							{stale && <p>{t("smartMarkers.stale")}</p>}
 							<footer>
 								<button
+									disabled={stale}
 									type="button"
 									onClick={() => {
 										select(null);
