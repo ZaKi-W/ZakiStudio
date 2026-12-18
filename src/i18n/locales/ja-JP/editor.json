@@ -550,5 +550,14 @@
 			"powerSaving": "省電力",
 			"powerSavingDesc": "30 fps · 軽量プレビュー装飾"
 		}
+	},
+	"previewPerformance": {
+		"label": "プレビュー性能",
+		"quality": "画質優先",
+		"qualityDesc": "滑らか 60 fps · フルプレビュー装飾",
+		"performance": "パフォーマンス優先",
+		"performanceDesc": "滑らか 60 fps · 軽量プレビュー装飾",
+		"powerSaving": "省電力モード",
+		"powerSavingDesc": "30 fps · 軽量プレビュー装飾"
 	}
 }

@@ -550,5 +550,14 @@
 			"powerSaving": "توفير الطاقة",
 			"powerSavingDesc": "30 إطار/ث · معاينة مخففة"
 		}
+	},
+	"previewPerformance": {
+		"label": "أداء المعاينة",
+		"quality": "الجودة",
+		"qualityDesc": "سلاسة 60 إطار/ث · تأثيرات معاينة كاملة",
+		"performance": "الأداء",
+		"performanceDesc": "سلاسة 60 إطار/ث · تأثيرات معاينة مخففة",
+		"powerSaving": "توفير الطاقة",
+		"powerSavingDesc": "30 إطار/ث · تأثيرات معاينة مخففة"
 	}
 }

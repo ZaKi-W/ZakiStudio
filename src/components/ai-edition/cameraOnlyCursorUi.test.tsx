@@ -53,16 +53,16 @@ function loadProject(recordingMode?: "camera-only") {
 	useProjectStore.setState({ document: makeDoc(recordingMode) });
 }
 
-function renderInspector() {
+function renderInspector(facet: "effects" | "animation" = "effects") {
 	return render(
 		<I18nProvider>
 			<FloatingInspector
-				facet="effects"
+				facet={facet}
 				open
 				onFacetChange={vi.fn()}
 				onToggleOpen={vi.fn()}
 				transcriptProps={{} as never}
-				tl={{ selection: null, clearSelection: vi.fn() } as never}
+				tl={{ selection: null, clearSelection: vi.fn(), clips: [], hasDoc: true } as never}
 			/>
 		</I18nProvider>,
 	);
@@ -80,19 +80,18 @@ afterEach(() => {
 });
 
 describe("camera-only editor hides cursor controls", () => {
-	it("drops the cursor facet from the inspector rail", () => {
+	it("omits the cursor sub-tab in the motion inspector for camera-only projects", () => {
 		loadProject("camera-only");
-		renderInspector();
-		expect(screen.queryByRole("button", { name: "Cursor" })).not.toBeInTheDocument();
-		// The rest of the rail survives — only the cursor entry is filtered out.
+		renderInspector("animation");
+		expect(screen.queryByRole("tab", { name: "Cursor" })).not.toBeInTheDocument();
+		expect(screen.getByRole("tab", { name: "Animation" })).toBeInTheDocument();
 		expect(screen.getByRole("button", { name: "Video Effects" })).toBeInTheDocument();
-		expect(screen.getByRole("button", { name: "Layout" })).toBeInTheDocument();
 	});
 
-	it("keeps the cursor facet for a screen project", () => {
+	it("keeps the cursor sub-tab for a screen project", () => {
 		loadProject();
-		renderInspector();
-		expect(screen.getByRole("button", { name: "Cursor" })).toBeInTheDocument();
+		renderInspector("animation");
+		expect(screen.getByRole("tab", { name: "Cursor" })).toBeInTheDocument();
 	});
 
 	it("hides the cursor animation presets", () => {

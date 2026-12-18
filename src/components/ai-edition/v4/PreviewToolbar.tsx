@@ -42,7 +42,15 @@ function RatioGlyph({ ratio }: { ratio: AspectRatio }) {
 	);
 }
 
-export function PreviewToolbar({ canCrop, onCrop }: { canCrop: boolean; onCrop: () => void }) {
+export function PreviewToolbar({
+	canCrop,
+	onCrop,
+	variant = "bar",
+}: {
+	canCrop: boolean;
+	onCrop: () => void;
+	variant?: "bar" | "inspector";
+}) {
 	const t = useScopedT("editor");
 	const selected = useEditorSettingsValue((settings) => settings.aspectRatio);
 	const hasDocument = useProjectStore((state) => state.document !== null);
@@ -70,20 +78,20 @@ export function PreviewToolbar({ canCrop, onCrop }: { canCrop: boolean; onCrop: 
 	}> = [
 		{
 			mode: "quality",
-			label: "Quality",
-			description: "Smooth 60 fps · full preview decoration",
+			label: t("previewPerformance.quality"),
+			description: t("previewPerformance.qualityDesc"),
 			icon: Sparkles,
 		},
 		{
 			mode: "performance",
-			label: "Performance",
-			description: "Smooth 60 fps · reduced preview decoration",
+			label: t("previewPerformance.performance"),
+			description: t("previewPerformance.performanceDesc"),
 			icon: Gauge,
 		},
 		{
 			mode: "power-saving",
-			label: "Power Saving",
-			description: "30 fps · reduced preview decoration",
+			label: t("previewPerformance.powerSaving"),
+			description: t("previewPerformance.powerSavingDesc"),
 			icon: Battery,
 		},
 	];
@@ -91,71 +99,32 @@ export function PreviewToolbar({ canCrop, onCrop }: { canCrop: boolean; onCrop: 
 		performanceOptions.find((option) => option.mode === previewMode) ?? performanceOptions[1];
 	const ActivePerformanceIcon = activePerformance.icon;
 
+	const isInspector = variant === "inspector";
+	const popoverAlign = isInspector ? "end" : "center";
+
 	return (
-		<div className={styles.stageToolbar} role="toolbar" aria-label={t("shell.previewStage")}>
-			<div className={styles.stageToolbarActions}>
-				<Popover open={performanceOpen} onOpenChange={setPerformanceOpen}>
-					<PopoverTrigger asChild>
-						<button
-							type="button"
-							className={styles.stageToolbarButton}
-							title="Preview performance"
-							aria-label="Preview performance"
-						>
-							<ActivePerformanceIcon size={15} aria-hidden />
-							<span>{activePerformance.label}</span>
-							<ChevronDown size={12} aria-hidden />
-						</button>
-					</PopoverTrigger>
-					<PopoverContent
-						align="center"
-						sideOffset={7}
-						animated={false}
-						className="w-auto border-0 bg-transparent p-0 shadow-none"
-					>
-						<div className={styles.previewPerformanceMenu} role="menu">
-							{performanceOptions.map((option) => {
-								const Icon = option.icon;
-								return (
-									<button
-										type="button"
-										key={option.mode}
-										className={styles.previewPerformanceOption}
-										aria-checked={previewMode === option.mode}
-										role="menuitemradio"
-										onClick={() => {
-											setPreviewMode(option.mode);
-											setPerformanceOpen(false);
-										}}
-									>
-										<Icon size={16} aria-hidden />
-										<span>
-											<strong>{option.label}</strong>
-											<small>{option.description}</small>
-										</span>
-										{previewMode === option.mode ? <Check size={15} aria-hidden /> : null}
-									</button>
-								);
-							})}
-						</div>
-					</PopoverContent>
-				</Popover>
+		<div
+			className={isInspector ? styles.inspectorStageControls : styles.stageToolbar}
+			role="toolbar"
+			aria-label={t("shell.previewStage")}
+		>
+			<div className={isInspector ? styles.inspectorStageControlGrid : styles.stageToolbarActions}>
 				<Popover open={open} onOpenChange={setOpen}>
 					<PopoverTrigger asChild>
 						<button
 							type="button"
-							className={styles.stageToolbarButton}
+							className={isInspector ? styles.inspectorStageBtn : styles.stageToolbarButton}
 							disabled={!hasDocument}
 							title={t("aspectRatio.label")}
 							aria-label={t("aspectRatio.label")}
 						>
-							<PanelsTopLeft size={15} aria-hidden />
+							<PanelsTopLeft size={14} aria-hidden />
 							<span>{selectedLabel}</span>
 							<ChevronDown size={12} aria-hidden />
 						</button>
 					</PopoverTrigger>
 					<PopoverContent
-						align="center"
+						align={popoverAlign}
 						sideOffset={7}
 						animated={false}
 						className="w-auto border-0 bg-transparent p-0 shadow-none"
@@ -191,15 +160,65 @@ export function PreviewToolbar({ canCrop, onCrop }: { canCrop: boolean; onCrop: 
 				</Popover>
 				<button
 					type="button"
-					className={styles.stageToolbarButton}
+					className={isInspector ? styles.inspectorStageBtn : styles.stageToolbarButton}
 					disabled={!canCrop}
 					title={t("aspectRatio.crop")}
 					aria-label={t("aspectRatio.crop")}
 					onClick={onCrop}
 				>
-					<Crop size={15} aria-hidden />
+					<Crop size={14} aria-hidden />
 					<span>{t("aspectRatio.crop")}</span>
 				</button>
+				<Popover open={performanceOpen} onOpenChange={setPerformanceOpen}>
+					<PopoverTrigger asChild>
+						<button
+							type="button"
+							className={
+								isInspector
+									? `${styles.inspectorStageBtn} ${styles.inspectorStageBtnWide}`
+									: styles.stageToolbarButton
+							}
+							title={t("previewPerformance.label")}
+							aria-label={t("previewPerformance.label")}
+						>
+							<ActivePerformanceIcon size={14} aria-hidden />
+							<span>{activePerformance.label}</span>
+							<ChevronDown size={12} aria-hidden />
+						</button>
+					</PopoverTrigger>
+					<PopoverContent
+						align={popoverAlign}
+						sideOffset={7}
+						animated={false}
+						className="w-auto border-0 bg-transparent p-0 shadow-none"
+					>
+						<div className={styles.previewPerformanceMenu} role="menu">
+							{performanceOptions.map((option) => {
+								const Icon = option.icon;
+								return (
+									<button
+										type="button"
+										key={option.mode}
+										className={styles.previewPerformanceOption}
+										aria-checked={previewMode === option.mode}
+										role="menuitemradio"
+										onClick={() => {
+											setPreviewMode(option.mode);
+											setPerformanceOpen(false);
+										}}
+									>
+										<Icon size={16} aria-hidden />
+										<span>
+											<strong>{option.label}</strong>
+											<small>{option.description}</small>
+										</span>
+										{previewMode === option.mode ? <Check size={15} aria-hidden /> : null}
+									</button>
+								);
+							})}
+						</div>
+					</PopoverContent>
+				</Popover>
 			</div>
 		</div>
 	);

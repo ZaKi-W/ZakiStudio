@@ -550,5 +550,14 @@
 			"powerSaving": "Ahorro de energía",
 			"powerSavingDesc": "30 fps · vista previa simplificada"
 		}
+	},
+	"previewPerformance": {
+		"label": "Rendimiento de vista previa",
+		"quality": "Calidad",
+		"qualityDesc": "Fluido 60 fps · efectos completos",
+		"performance": "Rendimiento",
+		"performanceDesc": "Fluido 60 fps · efectos reducidos",
+		"powerSaving": "Ahorro de energía",
+		"powerSavingDesc": "30 fps · efectos reducidos"
 	}
 }

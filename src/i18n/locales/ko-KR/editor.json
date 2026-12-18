@@ -550,5 +550,14 @@
 			"powerSaving": "절전 모드",
 			"powerSavingDesc": "30 fps · 간소화된 미리보기 효과"
 		}
+	},
+	"previewPerformance": {
+		"label": "미리보기 성능",
+		"quality": "화질 우선",
+		"qualityDesc": "부드러운 60 fps · 전체 미리보기 효과",
+		"performance": "성능 우선",
+		"performanceDesc": "부드러운 60 fps · 간소화된 미리보기 효과",
+		"powerSaving": "절전 모드",
+		"powerSavingDesc": "30 fps · 간소화된 미리보기 효과"
 	}
 }

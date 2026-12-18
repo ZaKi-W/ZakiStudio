@@ -55,7 +55,6 @@ import v4 from "./v4/EditorShellV4.module.css";
 import { type EditorMode, EditorTopBar } from "./v4/EditorTopBar";
 import { type Facet, FloatingInspector } from "./v4/FloatingInspector";
 import { MediaStage } from "./v4/MediaStage";
-import { PreviewToolbar } from "./v4/PreviewToolbar";
 import { RecStage } from "./v4/RecStage";
 import { V4Timeline } from "./v4/V4Timeline";
 
@@ -1233,7 +1232,6 @@ export function NewEditorShell() {
 				<section className={v4.stage} aria-label={te("shell.previewStage")}>
 					{mode === "edit" ? (
 						<>
-							<PreviewToolbar canCrop={clips.length > 0} onCrop={handleOpenCrop} />
 							<div
 								style={{
 									position: "absolute",
@@ -1242,7 +1240,7 @@ export function NewEditorShell() {
 									// plus 320px inspector drawer when open or when a timeline region is selected)
 									// so the video smoothly resizes into the remaining space instead of sitting
 									// underneath the panel.
-									padding: `60px ${inspectorOpen || tl.selection !== null ? 396 : 76}px 16px 16px`,
+									padding: `16px ${inspectorOpen || tl.selection !== null ? 396 : 76}px 16px 16px`,
 									transition: "padding-right var(--motion-base) var(--ease)",
 									boxSizing: "border-box",
 								}}
@@ -1299,6 +1297,8 @@ export function NewEditorShell() {
 								facet={facet}
 								open={inspectorOpen}
 								tl={tl}
+								canCrop={clips.length > 0}
+								onCrop={handleOpenCrop}
 								onFacetChange={(f) => {
 									setFacet(f);
 									setInspectorOpen(true);

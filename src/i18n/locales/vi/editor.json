@@ -550,5 +550,14 @@
 			"powerSaving": "Tiết kiệm pin",
 			"powerSavingDesc": "30 fps · giảm hiệu ứng xem trước"
 		}
+	},
+	"previewPerformance": {
+		"label": "Hiệu năng xem trước",
+		"quality": "Chất lượng",
+		"qualityDesc": "Mượt 60 fps · đầy đủ hiệu ứng xem trước",
+		"performance": "Hiệu năng",
+		"performanceDesc": "Mượt 60 fps · giảm nhẹ hiệu ứng xem trước",
+		"powerSaving": "Tiết kiệm pin",
+		"powerSavingDesc": "30 fps · giảm nhẹ hiệu ứng xem trước"
 	}
 }

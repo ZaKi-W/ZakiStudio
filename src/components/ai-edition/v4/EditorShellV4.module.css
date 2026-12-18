@@ -713,6 +713,112 @@
 	overflow: hidden;
 	text-overflow: ellipsis;
 }
+.inspectorSubHeader {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	padding: 10px 14px;
+	border-bottom: 1px solid var(--border-soft);
+	flex-shrink: 0;
+}
+.inspectorStageControls {
+	width: 100%;
+}
+.inspectorStageControlGrid {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	gap: 6px;
+}
+.inspectorStageBtn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	height: 30px;
+	padding: 0 10px;
+	border-radius: 8px;
+	border: 1px solid var(--border);
+	background: var(--surface-2);
+	color: var(--fg-2);
+	font: 500 11.5px/1 var(--font-display);
+	white-space: nowrap;
+	cursor: pointer;
+	min-width: 0;
+	transition:
+		background var(--motion-fast) var(--ease),
+		border-color var(--motion-fast) var(--ease),
+		color var(--motion-fast) var(--ease);
+}
+.inspectorStageBtn > span {
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.inspectorStageBtn > svg:last-child {
+	margin-left: auto;
+	color: var(--muted);
+	flex-shrink: 0;
+}
+.inspectorStageBtn:hover:not(:disabled),
+.inspectorStageBtn[data-state="open"] {
+	background: var(--surface-3);
+	border-color: var(--border-hi);
+	color: var(--fg);
+}
+.inspectorStageBtn:disabled {
+	opacity: 0.45;
+	cursor: not-allowed;
+}
+.inspectorStageBtnWide {
+	grid-column: 1 / -1;
+	justify-content: flex-start;
+}
+.inspectorSubTabs {
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	padding: 3px;
+	border-radius: 9px;
+	background: var(--surface-1);
+	border: 1px solid var(--border-soft);
+}
+.inspectorSubTab {
+	flex: 1 1 0;
+	min-width: 0;
+	height: 26px;
+	padding: 0 6px;
+	border: 0;
+	border-radius: 6px;
+	background: transparent;
+	color: var(--muted);
+	font: 500 11.5px/1 var(--font-display);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	cursor: pointer;
+	transition:
+		background var(--motion-fast) var(--ease),
+		color var(--motion-fast) var(--ease);
+}
+.inspectorSubTab:hover {
+	color: var(--fg);
+}
+.inspectorSubTabActive {
+	background: var(--surface-3);
+	color: var(--fg);
+	font-weight: 600;
+}
+.inspectorEmbeddedPane {
+	display: flex;
+	flex-direction: column;
+	flex: 1 1 auto;
+	min-height: 0;
+	overflow: hidden;
+}
+/* Embedded panes share the outer grouped header + sub-tabs, so hide their own
+   duplicate top header bar while keeping their scrollable body intact. */
+.inspectorEmbeddedPane header {
+	display: none;
+}
 .inspectorCloseBtn {
 	width: 28px;
 	height: 28px;

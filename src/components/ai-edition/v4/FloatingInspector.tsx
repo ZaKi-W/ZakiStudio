@@ -6,9 +6,7 @@ import {
 	FileText,
 	Grid3x3,
 	GripVertical,
-	Layout as LayoutIcon,
 	Maximize2,
-	MousePointer2,
 	Plus,
 	RotateCcw,
 	ScanFace,
@@ -81,6 +79,7 @@ import {
 	VideoAppearancePane,
 } from "../RightPanes";
 import styles from "./EditorShellV4.module.css";
+import { PreviewToolbar } from "./PreviewToolbar";
 
 type TimelineApi = ReturnType<typeof useTimeline>;
 
@@ -106,11 +105,7 @@ const FACETS: Array<{
 }> = [
 	{ id: "effects", labelKey: "effects.title", icon: SlidersHorizontal, group: "visual" },
 	{ id: "portrait", labelKey: "portrait.title", icon: ScanFace, group: "visual" },
-	{ id: "layout", labelKey: "layout.title", icon: LayoutIcon, group: "visual" },
-	{ id: "cursor", labelKey: "cursor.title", icon: MousePointer2, group: "motion" },
 	{ id: "animation", labelKey: "animation.title", icon: Activity, group: "motion" },
-	{ id: "tilt3d", labelKey: "tilt3d.title", icon: Box, group: "motion" },
-	{ id: "mosaic", labelKey: "mosaic.title", icon: Grid3x3, group: "motion" },
 	...(TRANSCRIPTION_FEATURE_ENABLED
 		? [
 				{
@@ -129,6 +124,18 @@ const FACETS: Array<{
 		: []),
 ];
 
+type VisualSubTab = "appearance" | "layout";
+type MotionSubTab = "animation" | "cursor" | "tilt3d" | "mosaic";
+
+function resolvePrimaryFacet(facet: Facet): Facet {
+	if (facet === "background" || facet === "layout") return "effects";
+	if (facet === "cursor" || facet === "tilt3d" || facet === "mosaic") return "animation";
+	if (!TRANSCRIPTION_FEATURE_ENABLED && (facet === "captions" || facet === "transcript")) {
+		return "effects";
+	}
+	return facet;
+}
+
 type TranscriptProps = ComponentProps<typeof TranscriptPane>;
 
 interface FloatingInspectorProps {
@@ -142,6 +149,8 @@ interface FloatingInspectorProps {
 	 * selected. Clicking elsewhere on the timeline clears the selection
 	 * (see V4Timeline's empty-area click handler) which closes this pane. */
 	tl: TimelineApi;
+	canCrop?: boolean;
+	onCrop?: () => void;
 }
 
 export function FloatingInspector({
@@ -151,28 +160,18 @@ export function FloatingInspector({
 	onToggleOpen,
 	transcriptProps,
 	tl,
+	canCrop = false,
+	onCrop,
 }: FloatingInspectorProps) {
 	const ts = useScopedT("settings");
 	const selection = tl.selection;
 	const effectiveOpen = open || selection !== null;
-	// A camera-only (口播) take has no cursor telemetry at all, so the whole cursor
-	// facet would only ever show dead controls. Drop it from the rail and redirect a
-	// persisted "cursor" selection back to the effects facet.
+	// A camera-only (口播) take has no cursor telemetry at all, so the cursor
+	// sub-tab inside the motion facet is omitted for those projects.
 	const isCameraOnly = useEditorSettingsValue(
 		(settings) => settings.recordingMode === "camera-only",
 	);
-	const facets = useMemo(
-		() => (isCameraOnly ? FACETS.filter((entry) => entry.id !== "cursor") : FACETS),
-		[isCameraOnly],
-	);
-	const visibleFacet =
-		facet === "background"
-			? "effects"
-			: isCameraOnly && facet === "cursor"
-				? "effects"
-				: !TRANSCRIPTION_FEATURE_ENABLED && (facet === "captions" || facet === "transcript")
-					? "effects"
-					: facet;
+	const visibleFacet = resolvePrimaryFacet(facet);
 	return (
 		<div className={styles.inspectorWrap}>
 			{effectiveOpen ? (
@@ -182,6 +181,10 @@ export function FloatingInspector({
 					) : (
 						<FacetBody
 							facet={visibleFacet}
+							rawFacet={facet}
+							isCameraOnly={isCameraOnly}
+							canCrop={canCrop}
+							onCrop={onCrop}
 							onCollapse={onToggleOpen}
 							transcriptProps={transcriptProps}
 							tl={tl}
@@ -190,9 +193,9 @@ export function FloatingInspector({
 				</div>
 			) : null}
 			<div className={styles.facetRail} data-open={effectiveOpen ? "true" : "false"}>
-				{facets.map(({ id, labelKey, icon: Icon, group }, index) => {
+				{FACETS.map(({ id, labelKey, icon: Icon, group }, index) => {
 					const label = ts(labelKey);
-					const prevGroup = index > 0 ? facets[index - 1].group : group;
+					const prevGroup = index > 0 ? FACETS[index - 1].group : group;
 					return (
 						<div key={id} style={{ display: "contents" }}>
 							{index > 0 && prevGroup !== group ? (
@@ -207,7 +210,7 @@ export function FloatingInspector({
 									// Switching facets while an element is selected should show
 									// the facet, not leave the selection pane on top of it.
 									if (selection) tl.clearSelection();
-									if (facet === id && open) {
+									if (visibleFacet === id && open) {
 										onToggleOpen();
 									} else {
 										onFacetChange(id);
@@ -1271,13 +1274,142 @@ function Tilt3DFacetPane({ tl }: { tl: TimelineApi }) {
 	);
 }
 
+function VisualFacetPane({
+	initialTab,
+	canCrop,
+	onCrop,
+}: {
+	initialTab: VisualSubTab;
+	canCrop: boolean;
+	onCrop?: () => void;
+}) {
+	const ts = useScopedT("settings");
+	const [subTab, setSubTab] = useState<VisualSubTab>(initialTab);
+
+	return (
+		<div className={styles.inspectorPaneShell}>
+			<header className={`${styles.inspectorHeader} ${styles.inspectorHeaderWithCollapse}`}>
+				<span className={styles.inspectorHeaderIcon}>
+					<SlidersHorizontal size={14} />
+				</span>
+				<h2 className={styles.inspectorHeaderTitle}>{ts("effects.title")}</h2>
+			</header>
+			<div className={styles.inspectorSubHeader}>
+				<PreviewToolbar
+					variant="inspector"
+					canCrop={canCrop}
+					onCrop={onCrop ?? (() => undefined)}
+				/>
+				<div className={styles.inspectorSubTabs} role="tablist" aria-label={ts("effects.title")}>
+					<button
+						type="button"
+						role="tab"
+						aria-selected={subTab === "appearance"}
+						className={`${styles.inspectorSubTab}${
+							subTab === "appearance" ? ` ${styles.inspectorSubTabActive}` : ""
+						}`}
+						onClick={() => setSubTab("appearance")}
+					>
+						{ts("effects.title")}
+					</button>
+					<button
+						type="button"
+						role="tab"
+						aria-selected={subTab === "layout"}
+						className={`${styles.inspectorSubTab}${
+							subTab === "layout" ? ` ${styles.inspectorSubTabActive}` : ""
+						}`}
+						onClick={() => setSubTab("layout")}
+					>
+						{ts("layout.title")}
+					</button>
+				</div>
+			</div>
+			<div className={styles.inspectorEmbeddedPane}>
+				{subTab === "layout" ? <LayoutPane /> : <VideoAppearancePane />}
+			</div>
+		</div>
+	);
+}
+
+function MotionFacetPane({
+	initialTab,
+	isCameraOnly,
+	tl,
+}: {
+	initialTab: MotionSubTab;
+	isCameraOnly: boolean;
+	tl: TimelineApi;
+}) {
+	const ts = useScopedT("settings");
+	const [subTab, setSubTab] = useState<MotionSubTab>(
+		isCameraOnly && initialTab === "cursor" ? "animation" : initialTab,
+	);
+	const effectiveTab: MotionSubTab = isCameraOnly && subTab === "cursor" ? "animation" : subTab;
+
+	const tabs: Array<{ id: MotionSubTab; label: string }> = [
+		{ id: "animation", label: ts("animation.title") },
+		...(isCameraOnly ? [] : [{ id: "cursor" as const, label: ts("cursor.title") }]),
+		{ id: "tilt3d", label: ts("tilt3d.title") },
+		{ id: "mosaic", label: ts("mosaic.title") },
+	];
+
+	return (
+		<div className={styles.inspectorPaneShell}>
+			<header className={`${styles.inspectorHeader} ${styles.inspectorHeaderWithCollapse}`}>
+				<span className={styles.inspectorHeaderIcon}>
+					<Activity size={14} />
+				</span>
+				<h2 className={styles.inspectorHeaderTitle}>{ts("animation.title")}</h2>
+			</header>
+			<div className={styles.inspectorSubHeader}>
+				<div className={styles.inspectorSubTabs} role="tablist" aria-label={ts("animation.title")}>
+					{tabs.map((tab) => (
+						<button
+							key={tab.id}
+							type="button"
+							role="tab"
+							aria-selected={effectiveTab === tab.id}
+							className={`${styles.inspectorSubTab}${
+								effectiveTab === tab.id ? ` ${styles.inspectorSubTabActive}` : ""
+							}`}
+							onClick={() => setSubTab(tab.id)}
+						>
+							{tab.label}
+						</button>
+					))}
+				</div>
+			</div>
+			<div className={styles.inspectorEmbeddedPane}>
+				{effectiveTab === "cursor" ? (
+					<CursorPane />
+				) : effectiveTab === "tilt3d" ? (
+					<Tilt3DFacetPane tl={tl} />
+				) : effectiveTab === "mosaic" ? (
+					<MosaicFacetPane tl={tl} />
+				) : (
+					<AnimationPane />
+				)}
+			</div>
+		</div>
+	);
+}
+
 function FacetBody({
 	facet,
+	rawFacet,
+	isCameraOnly,
+	canCrop,
+	onCrop,
 	onCollapse,
 	transcriptProps,
 	tl,
 }: {
 	facet: Facet;
+	rawFacet: Facet;
+	isCameraOnly: boolean;
+	canCrop: boolean;
+	onCrop?: () => void;
 	onCollapse: () => void;
 	transcriptProps: TranscriptProps;
 	tl: TimelineApi;
@@ -1295,13 +1427,27 @@ function FacetBody({
 		</button>
 	);
 
-	if (facet === "effects") return wrap(collapse, <VideoAppearancePane />);
+	if (facet === "effects") {
+		return wrap(
+			collapse,
+			<VisualFacetPane
+				initialTab={rawFacet === "layout" ? "layout" : "appearance"}
+				canCrop={canCrop}
+				onCrop={onCrop}
+			/>,
+		);
+	}
 	if (facet === "portrait") return wrap(collapse, <PortraitPane />);
-	if (facet === "layout") return wrap(collapse, <LayoutPane />);
-	if (facet === "cursor") return wrap(collapse, <CursorPane />);
-	if (facet === "animation") return wrap(collapse, <AnimationPane />);
-	if (facet === "tilt3d") return wrap(collapse, <Tilt3DFacetPane tl={tl} />);
-	if (facet === "mosaic") return wrap(collapse, <MosaicFacetPane tl={tl} />);
+	if (facet === "animation") {
+		const initialMotionTab: MotionSubTab =
+			rawFacet === "cursor" || rawFacet === "tilt3d" || rawFacet === "mosaic"
+				? rawFacet
+				: "animation";
+		return wrap(
+			collapse,
+			<MotionFacetPane initialTab={initialMotionTab} isCameraOnly={isCameraOnly} tl={tl} />,
+		);
+	}
 	if (facet === "transcript") return wrap(collapse, <TranscriptPane {...transcriptProps} />);
 	return wrap(collapse, <CaptionsPane />);
 }
