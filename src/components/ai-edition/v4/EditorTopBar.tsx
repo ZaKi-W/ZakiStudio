@@ -12,6 +12,7 @@ import { useState } from "react";
 import { useScopedT } from "@/contexts/I18nContext";
 import styles from "./EditorShellV4.module.css";
 import { GlobalModelSwitcher } from "./GlobalModelSwitcher";
+import { GlobalTranscriptionProgress } from "./GlobalTranscriptionProgress";
 
 export type EditorMode = "media" | "edit" | "rec";
 
@@ -185,6 +186,10 @@ export function EditorTopBar({
 					</button>
 				))}
 			</div>
+
+			<GlobalTranscriptionProgress
+				onOpenProviderSettings={actions.openProviderSettings ?? actions.openSettings}
+			/>
 
 			<GlobalModelSwitcher
 				onOpenProviderSettings={actions.openProviderSettings ?? actions.openSettings}

@@ -14,7 +14,6 @@ import {
 	getCaptionSettings,
 	getCaptionTranslations,
 	patchCaptionSettings,
-	putCaptionTranslation,
 	removeCaptionTranslation,
 } from "../captions";
 import { useProjectStore } from "./projectStore";
@@ -31,13 +30,6 @@ export interface UseCaptionsResult {
 	set: (patch: CaptionSettingsPatch) => Promise<void>;
 	setLive: (patch: CaptionSettingsPatch) => void;
 	commit: () => Promise<void>;
-	saveTranslation: (input: {
-		language: string;
-		label: string;
-		assetId: string;
-		segments: Record<string, string>;
-		model?: string;
-	}) => Promise<void>;
 	deleteTranslation: (language: string) => Promise<void>;
 }
 
@@ -85,17 +77,6 @@ export function useCaptions(): UseCaptionsResult {
 		await saveDocument(doc);
 	}, [saveDocument]);
 
-	const saveTranslation = useCallback<UseCaptionsResult["saveTranslation"]>(
-		async (input) => {
-			const doc = useProjectStore.getState().document;
-			if (!doc) return;
-			const next = putCaptionTranslation(doc, input);
-			setDocument(next);
-			await saveDocument(next);
-		},
-		[setDocument, saveDocument],
-	);
-
 	const deleteTranslation = useCallback(
 		async (language: string) => {
 			const doc = useProjectStore.getState().document;
@@ -122,7 +103,6 @@ export function useCaptions(): UseCaptionsResult {
 		set,
 		setLive,
 		commit,
-		saveTranslation,
 		deleteTranslation,
 	};
 }

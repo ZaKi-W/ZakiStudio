@@ -135,7 +135,36 @@
 		"fastModelLabel": "Rapide",
 		"fastModelHint": "Correction · Traduction",
 		"followPrimaryModel": "Suivre le modèle principal",
-		"followPrimaryShort": "Suivre principal"
+		"followPrimaryShort": "Suivre principal",
+		"transcribingShort": "Transcription",
+		"transcriptionProgressAria": "Progression de la transcription : {{status}}",
+		"transcriptionClickToQueue": "Cliquer pour voir la progression et planifier des actions",
+		"transcriptionPhaseExtracting": "Extraction audio",
+		"transcriptionPhaseLoadingModel": "Téléchargement du modèle vocal",
+		"transcriptionPhaseTranscribing": "Transcription du texte",
+		"transcriptionClipCount": "Clip {{current}} sur {{total}}",
+		"transcriptionRunningStep": "Exécution : {{step}}…",
+		"transcriptionPipelineDone": "Toutes les actions planifiées sont terminées",
+		"transcriptionPipelineDoneShort": "Terminé",
+		"transcriptionPipelineError": "Échec d’une action",
+		"transcriptionStepFailed": "Échec de {{step}}",
+		"afterTranscriptionTitle": "Après la transcription",
+		"postActionRunning": "Traitement",
+		"postActionStatusRunning": "En cours…",
+		"postActionStatusDone": "Terminé",
+		"bilingualTargetLabel": "Langue cible",
+		"transcriptionNeedAiProvider": "Configurez un fournisseur d’IA pour exécuter ces actions…",
+		"transcriptionDismiss": "Fermer",
+		"postAction": {
+			"proofread": "Correction IA",
+			"bilingual": "Sous-titres bilingues auto",
+			"smartMarkers": "Coloration intelligente auto"
+		},
+		"postActionDesc": {
+			"proofread": "Corrige automatiquement fautes et ponctuation",
+			"bilingual": "Traduit et active les sous-titres bilingues",
+			"smartMarkers": "Surligne silences et répétitions sur la timeline"
+		}
 	},
 	"aspectRatio": {
 		"label": "Format",

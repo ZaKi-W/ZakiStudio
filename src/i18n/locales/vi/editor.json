@@ -135,7 +135,36 @@
 		"fastModelLabel": "Mô hình nhanh",
 		"fastModelHint": "Hiệu đính · Dịch",
 		"followPrimaryModel": "Theo mô hình chính",
-		"followPrimaryShort": "Theo chính"
+		"followPrimaryShort": "Theo chính",
+		"transcribingShort": "Đang phiên âm",
+		"transcriptionProgressAria": "Tiến độ phiên âm: {{status}}",
+		"transcriptionClickToQueue": "Nhấn để xem tiến độ và xếp hàng thao tác sau khi phiên âm",
+		"transcriptionPhaseExtracting": "Đang trích xuất âm thanh",
+		"transcriptionPhaseLoadingModel": "Đang tải mô hình giọng nói",
+		"transcriptionPhaseTranscribing": "Đang phiên âm lời thoại",
+		"transcriptionClipCount": "Đoạn {{current}} / {{total}}",
+		"transcriptionRunningStep": "Đang chạy {{step}}…",
+		"transcriptionPipelineDone": "Đã hoàn tất tất cả thao tác sau phiên âm",
+		"transcriptionPipelineDoneShort": "Hoàn tất",
+		"transcriptionPipelineError": "Thao tác thất bại",
+		"transcriptionStepFailed": "{{step}} thất bại",
+		"afterTranscriptionTitle": "Sau khi phiên âm xong",
+		"postActionRunning": "Đang xử lý",
+		"postActionStatusRunning": "Đang chạy…",
+		"postActionStatusDone": "Hoàn tất",
+		"bilingualTargetLabel": "Ngôn ngữ đích",
+		"transcriptionNeedAiProvider": "Cấu hình nhà cung cấp AI để chạy thao tác…",
+		"transcriptionDismiss": "Đóng",
+		"postAction": {
+			"proofread": "AI Sửa lỗi chính tả",
+			"bilingual": "Tự động phụ đề song ngữ",
+			"smartMarkers": "Tự động tô màu thông minh"
+		},
+		"postActionDesc": {
+			"proofread": "Tự động sửa lỗi chính tả và dấu câu",
+			"bilingual": "Tự động dịch và bật phụ đề song ngữ",
+			"smartMarkers": "Tự động đánh dấu khoảng lặng và đoạn lặp trên timeline"
+		}
 	},
 	"aspectRatio": {
 		"label": "Tỷ lệ khung hình",

@@ -135,7 +135,36 @@
 		"fastModelLabel": "高速モデル",
 		"fastModelHint": "校正・翻訳",
 		"followPrimaryModel": "メインモデルと同じ",
-		"followPrimaryShort": "メイン準拠"
+		"followPrimaryShort": "メイン準拠",
+		"transcribingShort": "文字起こし",
+		"transcriptionProgressAria": "文字起こし進捗: {{status}}",
+		"transcriptionClickToQueue": "クリックして進捗確認や完了後の自動アクションを予約",
+		"transcriptionPhaseExtracting": "音声を抽出中",
+		"transcriptionPhaseLoadingModel": "音声モデルをダウンロード中",
+		"transcriptionPhaseTranscribing": "文字起こし中",
+		"transcriptionClipCount": "クリップ {{current}} / {{total}}",
+		"transcriptionRunningStep": "{{step}}を実行中…",
+		"transcriptionPipelineDone": "完了後の自動アクションがすべて終了しました",
+		"transcriptionPipelineDoneShort": "完了",
+		"transcriptionPipelineError": "処理に失敗",
+		"transcriptionStepFailed": "{{step}}に失敗しました",
+		"afterTranscriptionTitle": "文字起こし完了後に自動実行",
+		"postActionRunning": "処理中",
+		"postActionStatusRunning": "実行中…",
+		"postActionStatusDone": "完了",
+		"bilingualTargetLabel": "翻訳先の言語",
+		"transcriptionNeedAiProvider": "AI プロバイダーを設定してください…",
+		"transcriptionDismiss": "閉じる",
+		"postAction": {
+			"proofread": "AI 自動校正",
+			"bilingual": "自動バイリンガル字幕",
+			"smartMarkers": "自動スマートカラーリング"
+		},
+		"postActionDesc": {
+			"proofread": "誤字脱字や句読点を自動で修正",
+			"bilingual": "翻訳して二言語字幕を有効化",
+			"smartMarkers": "無音や言い直しをタイムライン上で色分け"
+		}
 	},
 	"aspectRatio": {
 		"label": "アスペクト比",

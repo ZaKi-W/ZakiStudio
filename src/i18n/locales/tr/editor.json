@@ -135,7 +135,36 @@
 		"fastModelLabel": "Hızlı Model",
 		"fastModelHint": "Düzeltme · Çeviri",
 		"followPrimaryModel": "Ana modeli takip et",
-		"followPrimaryShort": "Ana model"
+		"followPrimaryShort": "Ana model",
+		"transcribingShort": "Yazıya dökülüyor",
+		"transcriptionProgressAria": "Yazıya dökme ilerlemesi: {{status}}",
+		"transcriptionClickToQueue": "İlerlemeyi görmek ve sonraki işlemleri sıraya almak için tıklayın",
+		"transcriptionPhaseExtracting": "Ses ayrıştırılıyor",
+		"transcriptionPhaseLoadingModel": "Konuşma modeli indiriliyor",
+		"transcriptionPhaseTranscribing": "Metin yazıya dökülüyor",
+		"transcriptionClipCount": "Klip {{current}} / {{total}}",
+		"transcriptionRunningStep": "{{step}} çalıştırılıyor…",
+		"transcriptionPipelineDone": "Sıradaki tüm işlemler tamamlandı",
+		"transcriptionPipelineDoneShort": "Tamamlandı",
+		"transcriptionPipelineError": "İşlem başarısız",
+		"transcriptionStepFailed": "{{step}} başarısız oldu",
+		"afterTranscriptionTitle": "Yazıya dökme sonrası",
+		"postActionRunning": "İşleniyor",
+		"postActionStatusRunning": "Çalışıyor…",
+		"postActionStatusDone": "Tamamlandı",
+		"bilingualTargetLabel": "Hedef dil",
+		"transcriptionNeedAiProvider": "Sıradaki işlemler için yapay zeka sağlayıcısı ayarlayın…",
+		"transcriptionDismiss": "Kapat",
+		"postAction": {
+			"proofread": "Yapay Zeka Düzeltme",
+			"bilingual": "Otomatik Çift Dilli Altyazı",
+			"smartMarkers": "Otomatik Akıllı Renklendirme"
+		},
+		"postActionDesc": {
+			"proofread": "Yazım ve noktalama hatalarını otomatik düzeltir",
+			"bilingual": "Çevirir ve çift dilli altyazıyı etkinleştirir",
+			"smartMarkers": "Zaman çizelgesinde sessizlik ve tekrarları işaretler"
+		}
 	},
 	"aspectRatio": {
 		"label": "En-boy oranı",

@@ -135,7 +135,36 @@
 		"fastModelLabel": "빠른 모델",
 		"fastModelHint": "교정 · 번역",
 		"followPrimaryModel": "메인 모델 따르기",
-		"followPrimaryShort": "메인 따르기"
+		"followPrimaryShort": "메인 따르기",
+		"transcribingShort": "전사 중",
+		"transcriptionProgressAria": "전사 진행률: {{status}}",
+		"transcriptionClickToQueue": "클릭하여 진행률 확인 및 완료 후 자동 작업 예약",
+		"transcriptionPhaseExtracting": "오디오 추출 중",
+		"transcriptionPhaseLoadingModel": "음성 모델 다운로드 중",
+		"transcriptionPhaseTranscribing": "자막 전사 중",
+		"transcriptionClipCount": "클립 {{current}} / {{total}}",
+		"transcriptionRunningStep": "{{step}} 실행 중…",
+		"transcriptionPipelineDone": "예약된 후속 작업이 모두 완료되었습니다",
+		"transcriptionPipelineDoneShort": "완료",
+		"transcriptionPipelineError": "작업 실패",
+		"transcriptionStepFailed": "{{step}} 실패",
+		"afterTranscriptionTitle": "전사 완료 후 자동 실행",
+		"postActionRunning": "처리 중",
+		"postActionStatusRunning": "실행 중…",
+		"postActionStatusDone": "완료됨",
+		"bilingualTargetLabel": "번역 언어",
+		"transcriptionNeedAiProvider": "예약 작업을 실행하려면 AI 제공자를 설정하세요…",
+		"transcriptionDismiss": "닫기",
+		"postAction": {
+			"proofread": "AI 자동 교정",
+			"bilingual": "자동 이중 언어 자막",
+			"smartMarkers": "자동 스마트 컬러링"
+		},
+		"postActionDesc": {
+			"proofread": "오타와 문장 부호를 자동으로 수정",
+			"bilingual": "자막을 번역하고 이중 언어 표시 활성화",
+			"smartMarkers": "타임라인에서 무음 및 반복 구간 자동 표시"
+		}
 	},
 	"aspectRatio": {
 		"label": "화면 비율",

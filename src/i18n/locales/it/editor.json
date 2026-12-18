@@ -135,7 +135,36 @@
 		"fastModelLabel": "Veloce",
 		"fastModelHint": "Correzione · Traduzione",
 		"followPrimaryModel": "Segui modello principale",
-		"followPrimaryShort": "Segui principale"
+		"followPrimaryShort": "Segui principale",
+		"transcribingShort": "Trascrizione",
+		"transcriptionProgressAria": "Avanzamento trascrizione: {{status}}",
+		"transcriptionClickToQueue": "Clicca per vedere l’avanzamento e accodare azioni",
+		"transcriptionPhaseExtracting": "Estrazione audio",
+		"transcriptionPhaseLoadingModel": "Download modello vocale",
+		"transcriptionPhaseTranscribing": "Trascrizione testo",
+		"transcriptionClipCount": "Clip {{current}} di {{total}}",
+		"transcriptionRunningStep": "Esecuzione {{step}}…",
+		"transcriptionPipelineDone": "Tutte le azioni successive sono state completate",
+		"transcriptionPipelineDoneShort": "Completato",
+		"transcriptionPipelineError": "Azione fallita",
+		"transcriptionStepFailed": "{{step}} non riuscito",
+		"afterTranscriptionTitle": "Dopo la trascrizione",
+		"postActionRunning": "Elaborazione",
+		"postActionStatusRunning": "In corso…",
+		"postActionStatusDone": "Completato",
+		"bilingualTargetLabel": "Lingua di destinazione",
+		"transcriptionNeedAiProvider": "Configura un provider IA per eseguire le azioni…",
+		"transcriptionDismiss": "Chiudi",
+		"postAction": {
+			"proofread": "Correzione IA",
+			"bilingual": "Sottotitoli bilingue auto",
+			"smartMarkers": "Colorazione intelligente auto"
+		},
+		"postActionDesc": {
+			"proofread": "Corregge automaticamente errori e punteggiatura",
+			"bilingual": "Traduci e attiva i sottotitoli bilingue",
+			"smartMarkers": "Evidenzia silenzi e ripetizioni sulla timeline"
+		}
 	},
 	"aspectRatio": {
 		"label": "Proporzioni",

@@ -135,7 +135,36 @@
 		"fastModelLabel": "Rápido",
 		"fastModelHint": "Revisão · Tradução",
 		"followPrimaryModel": "Seguir modelo principal",
-		"followPrimaryShort": "Seguir principal"
+		"followPrimaryShort": "Seguir principal",
+		"transcribingShort": "Transcrevendo",
+		"transcriptionProgressAria": "Progresso da transcrição: {{status}}",
+		"transcriptionClickToQueue": "Clique para ver o progresso e enfileirar ações após a transcrição",
+		"transcriptionPhaseExtracting": "Extraindo áudio",
+		"transcriptionPhaseLoadingModel": "Baixando modelo de voz",
+		"transcriptionPhaseTranscribing": "Transcrevendo texto",
+		"transcriptionClipCount": "Clipe {{current}} de {{total}}",
+		"transcriptionRunningStep": "Executando {{step}}…",
+		"transcriptionPipelineDone": "Todas as ações pós-transcrição foram concluídas",
+		"transcriptionPipelineDoneShort": "Concluído",
+		"transcriptionPipelineError": "Ação falhou",
+		"transcriptionStepFailed": "Falha em {{step}}",
+		"afterTranscriptionTitle": "Após a transcrição",
+		"postActionRunning": "Processando",
+		"postActionStatusRunning": "Executando…",
+		"postActionStatusDone": "Concluído",
+		"bilingualTargetLabel": "Idioma de destino",
+		"transcriptionNeedAiProvider": "Configure um provedor de IA para executar as ações…",
+		"transcriptionDismiss": "Fechar",
+		"postAction": {
+			"proofread": "Revisão por IA",
+			"bilingual": "Legendas bilíngues automáticas",
+			"smartMarkers": "Coloração inteligente automática"
+		},
+		"postActionDesc": {
+			"proofread": "Corrige erros e pontuação automaticamente",
+			"bilingual": "Traduz e ativa legendas bilíngues",
+			"smartMarkers": "Marca silêncios e repetições na linha do tempo"
+		}
 	},
 	"aspectRatio": {
 		"label": "Proporção",

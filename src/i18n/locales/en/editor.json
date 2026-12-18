@@ -135,7 +135,36 @@
 		"fastModelLabel": "Fast",
 		"fastModelHint": "Proofread · Translate",
 		"followPrimaryModel": "Follow primary model",
-		"followPrimaryShort": "Follow primary"
+		"followPrimaryShort": "Follow primary",
+		"transcribingShort": "Transcribing",
+		"transcriptionProgressAria": "Transcription progress: {{status}}",
+		"transcriptionClickToQueue": "Click to view progress and queue actions after transcription",
+		"transcriptionPhaseExtracting": "Extracting audio",
+		"transcriptionPhaseLoadingModel": "Downloading speech model",
+		"transcriptionPhaseTranscribing": "Transcribing transcript",
+		"transcriptionClipCount": "Clip {{current}} of {{total}}",
+		"transcriptionRunningStep": "Running {{step}}…",
+		"transcriptionPipelineDone": "All queued post-transcription actions completed",
+		"transcriptionPipelineDoneShort": "All done",
+		"transcriptionPipelineError": "Action failed",
+		"transcriptionStepFailed": "{{step}} failed",
+		"afterTranscriptionTitle": "After transcription",
+		"postActionRunning": "Processing",
+		"postActionStatusRunning": "Running…",
+		"postActionStatusDone": "Completed",
+		"bilingualTargetLabel": "Target language",
+		"transcriptionNeedAiProvider": "Configure AI provider to run queued actions…",
+		"transcriptionDismiss": "Dismiss",
+		"postAction": {
+			"proofread": "AI Proofread",
+			"bilingual": "Auto Bilingual Captions",
+			"smartMarkers": "Auto Smart Coloring"
+		},
+		"postActionDesc": {
+			"proofread": "Fix typos and punctuation automatically",
+			"bilingual": "Translate and enable bilingual subtitles",
+			"smartMarkers": "Highlight silences and retakes on timeline"
+		}
 	},
 	"aspectRatio": {
 		"label": "Aspect ratio",

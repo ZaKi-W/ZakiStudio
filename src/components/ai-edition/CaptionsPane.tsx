@@ -23,16 +23,20 @@ import {
 import { type ReactNode, useMemo, useState } from "react";
 import { useScopedT } from "@/contexts/I18nContext";
 import type { CaptionTextAlign, CaptionVerticalPosition } from "@/lib/ai-edition/captions";
-import { applyProofreadCorrections, untranslatedUnits } from "@/lib/ai-edition/captions";
+import { TRANSLATION_LANGUAGES } from "@/lib/ai-edition/captions/languages";
 import { useProjectStore } from "@/lib/ai-edition/store/projectStore";
 import {
 	useTimelineTranscriptGate,
 	useTranscriptionStore,
 } from "@/lib/ai-edition/store/transcriptionStore";
 import { useCaptions } from "@/lib/ai-edition/store/useCaptions";
-import { readSttVocabulary } from "@/lib/ai-edition/transcription/promptSettings";
+import {
+	NoCaptionsError,
+	runCaptionBilingualTranslation,
+	runCaptionProofread,
+	TranscriptChangedError,
+} from "@/lib/ai-edition/transcription/postActions";
 import { progressFraction, type TranscriptionPhase } from "@/lib/ai-edition/transcription/status";
-import { nativeBridgeClient } from "@/native";
 import { ColorField } from "./ColorField";
 import styles from "./NewEditorShell.module.css";
 import { SliderCell, Toggle } from "./RightPanes";
@@ -59,40 +63,12 @@ const CAPTION_FONTS = [
 	"IBM Plex Mono",
 ] as const;
 
-/** Offered as translation targets. Codes double as the storage key. */
-const TRANSLATION_LANGUAGES: ReadonlyArray<{ code: string; label: string }> = [
-	{ code: "en", label: "English" },
-	{ code: "fr", label: "Français" },
-	{ code: "es", label: "Español" },
-	{ code: "de", label: "Deutsch" },
-	{ code: "it", label: "Italiano" },
-	{ code: "pt", label: "Português" },
-	{ code: "nl", label: "Nederlands" },
-	{ code: "pl", label: "Polski" },
-	{ code: "tr", label: "Türkçe" },
-	{ code: "ru", label: "Русский" },
-	{ code: "ar", label: "العربية" },
-	{ code: "hi", label: "हिन्दी" },
-	{ code: "ja", label: "日本語" },
-	{ code: "ko", label: "한국어" },
-	{ code: "zh", label: "中文" },
-];
-
 export function CaptionsPane() {
 	const t = useScopedT("settings");
 	const te = useScopedT("editor");
-	const {
-		settings,
-		translations,
-		hasDocument,
-		hasTranscript,
-		set,
-		setLive,
-		commit,
-		saveTranslation,
-	} = useCaptions();
+	const { settings, translations, hasDocument, hasTranscript, set, setLive, commit } =
+		useCaptions();
 	const document = useProjectStore((s) => s.document);
-	const setDocument = useProjectStore((s) => s.setDocument);
 	const saveDocument = useProjectStore((s) => s.saveDocument);
 	// Captions are a view of the transcript, and the transcript arrives on its
 	// own (transcriptionStore's background pass). The pane reads that state
@@ -134,58 +110,21 @@ export function CaptionsPane() {
 		setProofreadMessage(null);
 		setProofreadError(null);
 		try {
-			const assetIds = new Set(initialDoc.timeline.clips.map((c) => c.assetId));
-			const targetTranscripts = initialDoc.transcripts.filter(
-				(tr) => (assetIds.size === 0 || assetIds.has(tr.assetId)) && tr.segments.length > 0,
+			const count = await runCaptionProofread(initialDoc.project.id);
+			if (useProjectStore.getState().document?.project.id !== initialDoc.project.id) return;
+			setProofreadMessage(
+				count ? t("captions.aiProofreadDone", { count }) : t("captions.aiProofreadNoChanges"),
 			);
-			if (targetTranscripts.length === 0) {
-				setProofreadError(t("captions.noTranscript"));
-				return;
-			}
-
-			const vocabulary = readSttVocabulary();
-			const patches = new Map<string, Record<string, string>>();
-
-			for (const transcript of targetTranscripts) {
-				const result = await nativeBridgeClient.aiEdition.proofreadCaptions({
-					segments: transcript.segments.map((s) => ({ id: s.id, text: s.text })),
-					language: transcript.language,
-					vocabulary,
-				});
-				if (!result.success) {
-					setProofreadError(result.error ?? t("captions.aiProofreadFailed"));
-					return;
-				}
-				patches.set(transcript.assetId, result.segments);
-			}
-
-			// Keep edits made while the model was running, including manual corrections.
-			const latest = useProjectStore.getState().document;
-			if (!latest || latest.project.id !== initialDoc.project.id) return;
-			let workingDoc = latest;
-			let totalChanged = 0;
-			for (const transcript of targetTranscripts) {
-				const patch = patches.get(transcript.assetId);
-				if (!patch) continue;
-				const applied = applyProofreadCorrections(
-					workingDoc,
-					transcript.assetId,
-					patch,
-					transcript,
-				);
-				workingDoc = applied.document;
-				totalChanged += applied.changedCount;
-			}
-
-			if (totalChanged > 0) {
-				setDocument(workingDoc);
-				await saveDocument(workingDoc);
-				setProofreadMessage(t("captions.aiProofreadDone", { count: totalChanged }));
-			} else {
-				setProofreadMessage(t("captions.aiProofreadNoChanges"));
-			}
 		} catch (error) {
-			setProofreadError(error instanceof Error ? error.message : String(error));
+			if (useProjectStore.getState().document?.project.id === initialDoc.project.id) {
+				setProofreadError(
+					error instanceof NoCaptionsError
+						? t("captions.noTranscript")
+						: error instanceof Error
+							? error.message
+							: t("captions.aiProofreadFailed"),
+				);
+			}
 		} finally {
 			setProofreading(false);
 		}
@@ -210,48 +149,22 @@ export function CaptionsPane() {
 	const handleTranslate = async () => {
 		const doc = useProjectStore.getState().document;
 		if (!doc) return;
-		const label = TRANSLATION_LANGUAGES.find((l) => l.code === target)?.label ?? target;
 		setTranslating(true);
 		setTranslateError(null);
 		try {
-			// Only the assets actually on the timeline, and only the units that aren't
-			// translated yet — a re-run after adding footage costs just the new
-			// material instead of the whole video. Units, not segments: a Whisper
-			// transcript is one segment per word, and translating single words gives
-			// nonsense in any language that reorders or agrees differently.
-			const assetIds = new Set(doc.timeline.clips.map((c) => c.assetId));
-			let translatedAny = false;
-			for (const transcript of doc.transcripts) {
-				if (!assetIds.has(transcript.assetId)) continue;
-				const pending = untranslatedUnits(transcript, translations, target);
-				if (pending.length === 0) {
-					translatedAny = true;
-					continue;
-				}
-				const result = await nativeBridgeClient.aiEdition.translateCaptions({
-					segments: pending.map((s) => ({ id: s.id, text: s.text })),
-					targetLanguage: label,
-					sourceLanguage: transcript.language,
-				});
-				if (Object.keys(result.segments).length > 0) {
-					await saveTranslation({
-						language: target,
-						label,
-						assetId: transcript.assetId,
-						segments: result.segments,
-						model: result.model,
-					});
-					translatedAny = true;
-				}
-				if (!result.success) {
-					setTranslateError(result.error ?? t("captions.translateFailed"));
-					return;
-				}
-			}
-			if (translatedAny) await set({ language: target, enabled: true });
-			else setTranslateError(t("captions.noTranscript"));
+			await runCaptionBilingualTranslation(target, doc.project.id, undefined, "preserve");
 		} catch (error) {
-			setTranslateError(error instanceof Error ? error.message : String(error));
+			if (useProjectStore.getState().document?.project.id === doc.project.id) {
+				setTranslateError(
+					error instanceof NoCaptionsError
+						? t("captions.noTranscript")
+						: error instanceof TranscriptChangedError
+							? te("smartMarkers.changed")
+							: error instanceof Error
+								? error.message
+								: t("captions.translateFailed"),
+				);
+			}
 		} finally {
 			setTranslating(false);
 		}

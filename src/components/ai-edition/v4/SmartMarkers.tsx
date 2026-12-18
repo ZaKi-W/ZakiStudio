@@ -7,14 +7,15 @@ import { rippleDeleteSmartMarkers } from "@/lib/ai-edition/document/timeline";
 import type { AxcutDocument } from "@/lib/ai-edition/schema";
 import { useProjectStore } from "@/lib/ai-edition/store/projectStore";
 import {
-	buildSmartMarkerInputs,
 	dismissSmartMarker,
 	projectSmartMarkers,
 	transcriptFingerprint,
 } from "@/lib/ai-edition/timeline/smart-markers";
-
+import {
+	runSmartMarkersAnalysis,
+	TranscriptChangedError,
+} from "@/lib/ai-edition/transcription/postActions";
 import { findAssetTranscript } from "@/lib/ai-edition/transcription/status";
-import { nativeBridgeClient } from "@/native/client";
 import styles from "./EditorShellV4.module.css";
 
 function useMarkers() {
@@ -72,59 +73,19 @@ export function SmartMarkerTools({
 		try {
 			// Let the preparing state paint before scanning a long transcript.
 			await new Promise<void>((resolve) => setTimeout(resolve, 0));
-			const projectId = doc.project.id;
-			const initialFingerprint = transcriptFingerprint(doc);
-			const inputs = buildSmartMarkerInputs(doc);
-			if (inputs.length === 0) {
-				setCompleted(initialFingerprint);
-				if (marked) {
-					const latest = useProjectStore.getState().document;
-					if (latest && latest.project.id === projectId) {
-						commit({ ...latest, timeline: { ...latest.timeline, smartMarkers: [] } });
-					}
-				}
-				toast.info(t("smartMarkers.empty"));
+			const result = await runSmartMarkersAnalysis(doc.project.id, (index, total) => {
+				if (index === total) return;
+				setPhase("loading");
+				if (total > 1) setProgress(`${index + 1}/${total}`);
+			});
+			setCompleted(result.fingerprint);
+			if (!result.totalMarkers) toast.info(t("smartMarkers.empty"));
+		} catch (error) {
+			if (useProjectStore.getState().document?.project.id !== doc.project.id) return;
+			if (error instanceof TranscriptChangedError) {
+				toast.info(t("smartMarkers.changed"));
 				return;
 			}
-			setPhase("loading");
-			let totalMarkers = 0;
-			let appliedAnyClip = false;
-			for (const [i, input] of inputs.entries()) {
-				const beforeClip = useProjectStore.getState().document;
-				if (!beforeClip || beforeClip.project.id !== projectId) return;
-				if (transcriptFingerprint(beforeClip) !== initialFingerprint) {
-					toast.info(t("smartMarkers.changed"));
-					return;
-				}
-				if (inputs.length > 1) setProgress(`${i + 1}/${inputs.length}`);
-				const result = await nativeBridgeClient.aiEdition.analyzeSmartMarkers({ inputs: [input] });
-				const latest = useProjectStore.getState().document;
-				if (!latest || latest.project.id !== projectId) return;
-				if (transcriptFingerprint(latest) !== initialFingerprint) {
-					toast.info(t("smartMarkers.changed"));
-					return;
-				}
-				// Skip if the user already removed this clip while analysis was running.
-				if (!latest.timeline.clips.some((c) => c.id === input.clipId)) continue;
-				// Stream-commit each clip's markers as soon as it finishes without clobbering
-				// markers (or user edits) on other clips.
-				const otherMarkers = latest.timeline.smartMarkers.filter((m) => m.clipId !== input.clipId);
-				const nextMarkers = [...otherMarkers, ...result.markers];
-				totalMarkers += result.markers.length;
-				appliedAnyClip = true;
-				if (
-					result.markers.length > 0 ||
-					otherMarkers.length !== latest.timeline.smartMarkers.length
-				) {
-					commit({
-						...latest,
-						timeline: { ...latest.timeline, smartMarkers: nextMarkers },
-					});
-				}
-			}
-			setCompleted(initialFingerprint);
-			if (appliedAnyClip && totalMarkers === 0) toast.info(t("smartMarkers.empty"));
-		} catch {
 			toast.error(t("smartMarkers.error"), {
 				action: onOpenSettings
 					? { label: t("smartMarkers.settings"), onClick: onOpenSettings }
