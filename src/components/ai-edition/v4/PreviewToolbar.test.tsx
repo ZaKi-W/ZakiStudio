@@ -71,12 +71,12 @@ describe("PreviewToolbar", () => {
 
 	it("describes performance as a quality tradeoff instead of a 30 fps interaction cap", () => {
 		render(<PreviewToolbar canCrop onCrop={vi.fn()} />);
-		fireEvent.click(screen.getByRole("button", { name: "Preview performance" }));
-		expect(screen.getByRole("menuitemradio", { name: /Performance/ })).toHaveTextContent(
-			"Smooth 60 fps · reduced preview decoration",
-		);
-		expect(screen.getByRole("menuitemradio", { name: /Power Saving/ })).toHaveTextContent(
-			"30 fps · reduced preview decoration",
-		);
+		fireEvent.click(screen.getByRole("button", { name: "previewPerformance.label" }));
+		expect(
+			screen.getByRole("menuitemradio", { name: /previewPerformance\.performance/ }),
+		).toHaveTextContent("previewPerformance.performanceDesc");
+		expect(
+			screen.getByRole("menuitemradio", { name: /previewPerformance\.powerSaving/ }),
+		).toHaveTextContent("previewPerformance.powerSavingDesc");
 	});
 });

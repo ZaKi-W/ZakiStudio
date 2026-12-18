@@ -550,5 +550,14 @@
 			"powerSaving": "省電模式",
 			"powerSavingDesc": "30 fps · 精簡預覽裝飾"
 		}
+	},
+	"previewPerformance": {
+		"label": "預覽效能",
+		"quality": "畫質優先",
+		"qualityDesc": "流暢 60 fps · 完整預覽效果",
+		"performance": "效能優先",
+		"performanceDesc": "流暢 60 fps · 精簡預覽效果",
+		"powerSaving": "省電模式",
+		"powerSavingDesc": "30 fps · 精簡預覽效果"
 	}
 }

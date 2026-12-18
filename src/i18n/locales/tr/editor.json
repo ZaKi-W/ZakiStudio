@@ -550,5 +550,14 @@
 			"powerSaving": "Güç Tasarrufu",
 			"powerSavingDesc": "30 fps · azaltılmış önizleme efektleri"
 		}
+	},
+	"previewPerformance": {
+		"label": "Önizleme performansı",
+		"quality": "Kalite",
+		"qualityDesc": "Akıcı 60 fps · tam önizleme efektleri",
+		"performance": "Performans",
+		"performanceDesc": "Akıcı 60 fps · azaltılmış önizleme efektleri",
+		"powerSaving": "Güç Tasarrufu",
+		"powerSavingDesc": "30 fps · azaltılmış önizleme efektleri"
 	}
 }

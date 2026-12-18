@@ -550,5 +550,14 @@
 			"powerSaving": "Power Saving",
 			"powerSavingDesc": "30 fps · reduced preview decoration"
 		}
+	},
+	"previewPerformance": {
+		"label": "Preview performance",
+		"quality": "Quality",
+		"qualityDesc": "Smooth 60 fps · full preview decoration",
+		"performance": "Performance",
+		"performanceDesc": "Smooth 60 fps · reduced preview decoration",
+		"powerSaving": "Power Saving",
+		"powerSavingDesc": "30 fps · reduced preview decoration"
 	}
 }

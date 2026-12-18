@@ -550,5 +550,14 @@
 			"powerSaving": "Энергосбережение",
 			"powerSavingDesc": "30 к/с · упрощённое оформление"
 		}
+	},
+	"previewPerformance": {
+		"label": "Производительность предпросмотра",
+		"quality": "Качество",
+		"qualityDesc": "Плавные 60 fps · полные эффекты",
+		"performance": "Производительность",
+		"performanceDesc": "Плавные 60 fps · упрощённые эффекты",
+		"powerSaving": "Энергосбережение",
+		"powerSavingDesc": "30 fps · упрощённые эффекты"
 	}
 }
