@@ -36,7 +36,8 @@
 		"mosaicPixelate": "馬賽克",
 		"mosaicBlur": "模糊",
 		"mosaicSolid": "遮擋",
-		"tilt3D": "3D 傾斜"
+		"tilt3D": "3D 傾斜",
+		"effects": "效果"
 	},
 	"emptyState": {
 		"noVideo": "未載入影片",

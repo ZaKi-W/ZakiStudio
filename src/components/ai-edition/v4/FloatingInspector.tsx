@@ -79,7 +79,6 @@ import {
 	VideoAppearancePane,
 } from "../RightPanes";
 import styles from "./EditorShellV4.module.css";
-import { PreviewToolbar } from "./PreviewToolbar";
 
 type TimelineApi = ReturnType<typeof useTimeline>;
 
@@ -160,8 +159,6 @@ export function FloatingInspector({
 	onToggleOpen,
 	transcriptProps,
 	tl,
-	canCrop = false,
-	onCrop,
 }: FloatingInspectorProps) {
 	const ts = useScopedT("settings");
 	const selection = tl.selection;
@@ -183,8 +180,6 @@ export function FloatingInspector({
 							facet={visibleFacet}
 							rawFacet={facet}
 							isCameraOnly={isCameraOnly}
-							canCrop={canCrop}
-							onCrop={onCrop}
 							onCollapse={onToggleOpen}
 							transcriptProps={transcriptProps}
 							tl={tl}
@@ -217,8 +212,7 @@ export function FloatingInspector({
 									}
 								}}
 							>
-								<Icon size={16} />
-								<span className={styles.facetBtnLabel}>{label}</span>
+								<Icon size={17} />
 							</button>
 						</div>
 					);
@@ -1279,32 +1273,13 @@ function Tilt3DFacetPane({ tl }: { tl: TimelineApi }) {
 	);
 }
 
-function VisualFacetPane({
-	initialTab,
-	canCrop,
-	onCrop,
-}: {
-	initialTab: VisualSubTab;
-	canCrop: boolean;
-	onCrop?: () => void;
-}) {
+function VisualFacetPane({ initialTab }: { initialTab: VisualSubTab }) {
 	const ts = useScopedT("settings");
 	const [subTab, setSubTab] = useState<VisualSubTab>(initialTab);
 
 	return (
 		<div className={styles.inspectorPaneShell}>
-			<header className={`${styles.inspectorHeader} ${styles.inspectorHeaderWithCollapse}`}>
-				<span className={styles.inspectorHeaderIcon}>
-					<SlidersHorizontal size={14} />
-				</span>
-				<h2 className={styles.inspectorHeaderTitle}>{ts("effects.title")}</h2>
-			</header>
-			<div className={styles.inspectorSubHeader}>
-				<PreviewToolbar
-					variant="inspector"
-					canCrop={canCrop}
-					onCrop={onCrop ?? (() => undefined)}
-				/>
+			<div className={styles.inspectorSubHeader} style={{ paddingRight: 46 }}>
 				<div className={styles.inspectorSubTabs} role="tablist" aria-label={ts("effects.title")}>
 					<button
 						type="button"
@@ -1361,13 +1336,7 @@ function MotionFacetPane({
 
 	return (
 		<div className={styles.inspectorPaneShell}>
-			<header className={`${styles.inspectorHeader} ${styles.inspectorHeaderWithCollapse}`}>
-				<span className={styles.inspectorHeaderIcon}>
-					<Activity size={14} />
-				</span>
-				<h2 className={styles.inspectorHeaderTitle}>{ts("animation.title")}</h2>
-			</header>
-			<div className={styles.inspectorSubHeader}>
+			<div className={styles.inspectorSubHeader} style={{ paddingRight: 46 }}>
 				<div className={styles.inspectorSubTabs} role="tablist" aria-label={ts("animation.title")}>
 					{tabs.map((tab) => (
 						<button
@@ -1404,8 +1373,6 @@ function FacetBody({
 	facet,
 	rawFacet,
 	isCameraOnly,
-	canCrop,
-	onCrop,
 	onCollapse,
 	transcriptProps,
 	tl,
@@ -1413,8 +1380,6 @@ function FacetBody({
 	facet: Facet;
 	rawFacet: Facet;
 	isCameraOnly: boolean;
-	canCrop: boolean;
-	onCrop?: () => void;
 	onCollapse: () => void;
 	transcriptProps: TranscriptProps;
 	tl: TimelineApi;
@@ -1435,11 +1400,7 @@ function FacetBody({
 	if (facet === "effects") {
 		return wrap(
 			collapse,
-			<VisualFacetPane
-				initialTab={rawFacet === "layout" ? "layout" : "appearance"}
-				canCrop={canCrop}
-				onCrop={onCrop}
-			/>,
+			<VisualFacetPane initialTab={rawFacet === "layout" ? "layout" : "appearance"} />,
 		);
 	}
 	if (facet === "portrait") return wrap(collapse, <PortraitPane />);

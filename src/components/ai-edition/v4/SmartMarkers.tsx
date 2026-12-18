@@ -35,7 +35,7 @@ function useMarkers() {
 		const state = useProjectStore.getState();
 		if (state.document === next) return;
 		state.setDocument(next);
-		void state.saveDocument(next).catch(() => toast.error(t("errors.failedToSave")));
+		void state.saveDocument(next).catch(() => toast.error(t("project.failedToSave")));
 	}
 
 	function cut(ids: string[]) {

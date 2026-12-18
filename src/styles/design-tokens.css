@@ -166,38 +166,38 @@
 }
 
 :root[data-theme="dark"] {
-	--bg: #08090d;
-	--bg-grad: radial-gradient(ellipse at 50% 0%, #151726 0%, #08090d 62%);
-	--surface: #0d0f15;
-	--surface-1: #12151e;
-	--surface-2: #181c28;
-	--surface-3: #222738;
-	--surface-hi: #2d3348;
-	--surface-warm: #17151c;
+	--bg: #09090b;
+	--bg-grad: radial-gradient(ellipse at 50% 0%, #14151b 0%, #09090b 65%);
+	--surface: #0e0f12;
+	--surface-1: #14151a;
+	--surface-2: #1b1d24;
+	--surface-3: #242731;
+	--surface-hi: #2f3340;
+	--surface-warm: #151419;
 
 	--fg-emphasis: #ffffff;
-	--border: #222738;
-	--border-soft: #171a26;
-	--border-hi: #353c54;
-	--border-dark: #050608;
+	--border: rgba(255, 255, 255, 0.08);
+	--border-soft: rgba(255, 255, 255, 0.05);
+	--border-hi: rgba(255, 255, 255, 0.14);
+	--border-dark: #050507;
 
-	--fg: #eceef5;
-	--fg-2: #f8f9fc;
-	--muted: #949cb2;
-	--meta: #687086;
-	--dim: #1a1e2b;
+	--fg: #eceef2;
+	--fg-2: #f7f8fa;
+	--muted: #8e94a4;
+	--meta: #636877;
+	--dim: #1c1e26;
 
 	--brand: #7366ff;
-	--brand-lo: #5e50f0;
-	--brand-glow: rgba(115, 102, 255, 0.38);
-	--brand-soft: rgba(115, 102, 255, 0.15);
+	--brand-lo: #6254f2;
+	--brand-glow: rgba(115, 102, 255, 0.24);
+	--brand-soft: rgba(115, 102, 255, 0.14);
 	--accent: #7366ff;
 	--accent-on: #ffffff;
-	--accent-soft: rgba(115, 102, 255, 0.15);
-	--accent-wash: rgba(115, 102, 255, 0.08);
-	--accent-border: rgba(115, 102, 255, 0.34);
-	--accent-ring: rgba(115, 102, 255, 0.38);
-	--accent-stripe: rgba(115, 102, 255, 0.40);
+	--accent-soft: rgba(115, 102, 255, 0.14);
+	--accent-wash: rgba(115, 102, 255, 0.07);
+	--accent-border: rgba(115, 102, 255, 0.32);
+	--accent-ring: rgba(115, 102, 255, 0.34);
+	--accent-stripe: rgba(115, 102, 255, 0.36);
 
 	--danger: #f43f5e;
 	--danger-lo: #e11d48;
@@ -238,8 +238,8 @@
 	--overlay-text-2: rgba(236, 238, 245, 0.72);
 	--overlay-border: rgba(255, 255, 255, 0.08);
 
-	--elev-card: 0 1px 2px rgba(0, 0, 0, 0.42), 0 4px 12px -4px rgba(0, 0, 0, 0.52);
-	--elev-card-soft: 0 1px 2px rgba(0, 0, 0, 0.32);
-	--elev-pop: 0 8px 24px -8px rgba(0, 0, 0, 0.62);
-	--focus-ring: 0 0 0 3px rgba(115, 102, 255, 0.32);
+	--elev-card: 0 1px 2px rgba(0, 0, 0, 0.36), 0 6px 16px -6px rgba(0, 0, 0, 0.48);
+	--elev-card-soft: 0 1px 2px rgba(0, 0, 0, 0.28);
+	--elev-pop: 0 12px 32px -10px rgba(0, 0, 0, 0.72), 0 2px 6px rgba(0, 0, 0, 0.32);
+	--focus-ring: 0 0 0 2px rgba(115, 102, 255, 0.42);
 }

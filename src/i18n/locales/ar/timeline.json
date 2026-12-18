@@ -36,7 +36,8 @@
 		"mosaicPixelate": "Mosaic",
 		"mosaicBlur": "Blur",
 		"mosaicSolid": "Solid",
-		"tilt3D": "إمالة ثلاثية الأبعاد"
+		"tilt3D": "إمالة ثلاثية الأبعاد",
+		"effects": "التأثيرات"
 	},
 	"emptyState": {
 		"noVideo": "لم يتم تحميل أي فيديو",

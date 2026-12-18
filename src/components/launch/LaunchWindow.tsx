@@ -13,7 +13,6 @@ import {
 	HudCollapsedRecordingButton,
 	HudDismissButton,
 	HudDivider,
-	HudGripIndicator,
 	HudNotice,
 	HudPrimaryRecordButton,
 	HudQuickStudioButton,
@@ -1103,15 +1102,11 @@ export function LaunchWindow() {
 						/>
 					) : (
 						<>
-							<HudGripIndicator vertical={isVertical} />
-
 							<HudDismissButton
 								label={t("tooltips.hideHUD")}
 								disabled={saving}
 								onClick={sendHudOverlayHide}
 							/>
-
-							<HudDivider vertical={isVertical} />
 
 							{!portalOwnsSource && (
 								<div className={`flex items-center gap-1 ${isVertical ? "flex-col" : ""}`}>
@@ -1209,8 +1204,6 @@ export function LaunchWindow() {
 									onClick={toggleSystemAudio}
 								/>
 							</div>
-
-							<HudDivider vertical={isVertical} />
 
 							<div className={`flex items-center gap-1 ${isVertical ? "flex-col" : ""}`}>
 								<HudQuickStudioButton

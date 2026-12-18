@@ -12,6 +12,7 @@ import {
 	Pencil,
 	Plus,
 	Scissors,
+	SlidersHorizontal,
 	Sparkles,
 	Trash2,
 	Wand2,
@@ -2235,55 +2236,91 @@ export function V4Timeline({
 						>
 							<Scissors size={15} />
 						</button>
-						{isCameraOnly ? null : (
-							<button
-								type="button"
-								className={styles.tlToolBtn}
-								aria-pressed={autoFocusAll}
-								title={t(autoFocusAll ? "buttons.autoFocusAllOn" : "buttons.autoFocusAllOff")}
-								aria-label={t(autoFocusAll ? "buttons.autoFocusAllOn" : "buttons.autoFocusAllOff")}
-								onClick={() => {
-									const state = useProjectStore.getState();
-									const document = state.document;
-									if (!document) return;
-									const next = patchEditorSettings(document, { autoFocusAll: !autoFocusAll });
-									state.setDocument(next);
-									void state.saveDocument(next);
-								}}
+						<Popover>
+							<PopoverTrigger asChild>
+								<button
+									type="button"
+									className={styles.tlToolBtn}
+									data-testid="timeline-view-options-trigger"
+									title={t("toolbar.timelineTools")}
+									aria-label={t("toolbar.timelineTools")}
+								>
+									<SlidersHorizontal size={15} />
+								</button>
+							</PopoverTrigger>
+							<PopoverContent
+								align="start"
+								sideOffset={6}
+								animated={false}
+								className="w-auto border-0 bg-transparent p-0 shadow-none"
 							>
-								<Crosshair size={15} />
-							</button>
-						)}
-						<button
-							type="button"
-							className={styles.tlToolBtn}
-							data-testid="timeline-snap-toggle"
-							aria-pressed={snapEnabled}
-							title={t(snapEnabled ? "toolbar.snapOn" : "toolbar.snapOff")}
-							aria-label={t(snapEnabled ? "toolbar.snapOn" : "toolbar.snapOff")}
-							onClick={toggleSnapEnabled}
-						>
-							<Magnet size={15} />
-						</button>
-						<button
-							type="button"
-							className={styles.tlToolBtn}
-							data-testid="timeline-effect-layout-toggle"
-							aria-pressed={effectLaneLayout === "stacked"}
-							title={t(
-								effectLaneLayout === "stacked"
-									? "toolbar.separateEffectLanes"
-									: "toolbar.stackEffectLanes",
-							)}
-							aria-label={t(
-								effectLaneLayout === "stacked"
-									? "toolbar.separateEffectLanes"
-									: "toolbar.stackEffectLanes",
-							)}
-							onClick={toggleEffectLaneLayout}
-						>
-							<Layers size={15} />
-						</button>
+								<div
+									className={styles.recMenu}
+									style={{ position: "relative", bottom: "auto", width: 224 }}
+								>
+									{isCameraOnly ? null : (
+										<button
+											type="button"
+											className={styles.recMenuRow}
+											aria-pressed={autoFocusAll}
+											onClick={() => {
+												const state = useProjectStore.getState();
+												const document = state.document;
+												if (!document) return;
+												const next = patchEditorSettings(document, { autoFocusAll: !autoFocusAll });
+												state.setDocument(next);
+												void state.saveDocument(next);
+											}}
+										>
+											<Crosshair
+												size={14}
+												style={{ flexShrink: 0, color: autoFocusAll ? "var(--accent)" : undefined }}
+											/>
+											<span style={{ flex: 1 }}>
+												{t(autoFocusAll ? "buttons.autoFocusAllOn" : "buttons.autoFocusAllOff")}
+											</span>
+										</button>
+									)}
+									<button
+										type="button"
+										className={styles.recMenuRow}
+										data-testid="timeline-snap-toggle"
+										aria-pressed={snapEnabled}
+										onClick={toggleSnapEnabled}
+									>
+										<Magnet
+											size={14}
+											style={{ flexShrink: 0, color: snapEnabled ? "var(--accent)" : undefined }}
+										/>
+										<span style={{ flex: 1 }}>
+											{t(snapEnabled ? "toolbar.snapOn" : "toolbar.snapOff")}
+										</span>
+									</button>
+									<button
+										type="button"
+										className={styles.recMenuRow}
+										data-testid="timeline-effect-layout-toggle"
+										aria-pressed={effectLaneLayout === "stacked"}
+										onClick={toggleEffectLaneLayout}
+									>
+										<Layers
+											size={14}
+											style={{
+												flexShrink: 0,
+												color: effectLaneLayout === "stacked" ? "var(--accent)" : undefined,
+											}}
+										/>
+										<span style={{ flex: 1 }}>
+											{t(
+												effectLaneLayout === "stacked"
+													? "toolbar.separateEffectLanes"
+													: "toolbar.stackEffectLanes",
+											)}
+										</span>
+									</button>
+								</div>
+							</PopoverContent>
+						</Popover>
 					</div>
 				) : (
 					// Media is an ARRANGING surface: add, remove, reorder. Nothing here
@@ -2347,49 +2384,68 @@ export function V4Timeline({
 				{showLanes && (effectLaneLayout === "stacked" || !showTiltLane || !showMosaicLane) ? (
 					<div className={styles.tlLaneDock} data-testid="timeline-lane-dock">
 						{effectLaneLayout === "stacked" ? (
-							<>
-								<button
-									type="button"
-									className={`${styles.tlLaneChip} ${styles.tlLaneChipZoom}`}
-									data-testid="timeline-quick-add-zoom"
-									onClick={() =>
-										void tl.addZoom(CLICK_ZOOM_DURATION_SEC, clampedPlayheadStartSec())
-									}
+							<Popover>
+								<PopoverTrigger asChild>
+									<button
+										type="button"
+										className={`${styles.tlLaneChip}${
+											mosaicDropOver ? ` ${styles.tlLaneChipDropActive}` : ""
+										}`}
+										data-testid="timeline-quick-add-trigger"
+										onDragOver={handleMosaicDragOver}
+										onDragLeave={handleMosaicDragLeave}
+										onDrop={(event) => handleMosaicDrop(event, true)}
+									>
+										<Plus size={11} />
+										<span>{t("labels.effects")}</span>
+									</button>
+								</PopoverTrigger>
+								<PopoverContent
+									align="end"
+									sideOffset={6}
+									animated={false}
+									className="w-auto border-0 bg-transparent p-0 shadow-none"
 								>
-									<Plus size={11} />
-									<ZoomIn size={11} />
-									<span>{t("labels.zoom")}</span>
-								</button>
-								<button
-									type="button"
-									className={`${styles.tlLaneChip} ${styles.tlLaneChipTilt}`}
-									data-testid="timeline-quick-add-tilt3d"
-									onClick={() =>
-										void tl.addTilt3D(CLICK_ZOOM_DURATION_SEC, clampedPlayheadStartSec())
-									}
-								>
-									<Plus size={11} />
-									<Box size={11} />
-									<span>{t("labels.tilt3D")}</span>
-								</button>
-								<button
-									type="button"
-									className={`${styles.tlLaneChip} ${styles.tlLaneChipMosaic}${
-										mosaicDropOver ? ` ${styles.tlLaneChipDropActive}` : ""
-									}`}
-									data-testid="timeline-quick-add-mosaic"
-									onDragOver={handleMosaicDragOver}
-									onDragLeave={handleMosaicDragLeave}
-									onDrop={(event) => handleMosaicDrop(event, true)}
-									onClick={() =>
-										void tl.addMosaic(CLICK_ZOOM_DURATION_SEC, clampedPlayheadStartSec())
-									}
-								>
-									<Plus size={11} />
-									<Grid3x3 size={11} />
-									<span>{t("labels.mosaicPixelate")}</span>
-								</button>
-							</>
+									<div
+										className={styles.recMenu}
+										style={{ position: "relative", bottom: "auto", width: 176 }}
+									>
+										<button
+											type="button"
+											className={styles.recMenuRow}
+											data-testid="timeline-quick-add-zoom"
+											onClick={() =>
+												void tl.addZoom(CLICK_ZOOM_DURATION_SEC, clampedPlayheadStartSec())
+											}
+										>
+											<ZoomIn size={13} style={{ flexShrink: 0 }} />
+											<span>{t("labels.zoom")}</span>
+										</button>
+										<button
+											type="button"
+											className={styles.recMenuRow}
+											data-testid="timeline-quick-add-tilt3d"
+											onClick={() =>
+												void tl.addTilt3D(CLICK_ZOOM_DURATION_SEC, clampedPlayheadStartSec())
+											}
+										>
+											<Box size={13} style={{ flexShrink: 0 }} />
+											<span>{t("labels.tilt3D")}</span>
+										</button>
+										<button
+											type="button"
+											className={styles.recMenuRow}
+											data-testid="timeline-quick-add-mosaic"
+											onClick={() =>
+												void tl.addMosaic(CLICK_ZOOM_DURATION_SEC, clampedPlayheadStartSec())
+											}
+										>
+											<Grid3x3 size={13} style={{ flexShrink: 0 }} />
+											<span>{t("labels.mosaicPixelate")}</span>
+										</button>
+									</div>
+								</PopoverContent>
+							</Popover>
 						) : (
 							<>
 								{!showTiltLane ? (
