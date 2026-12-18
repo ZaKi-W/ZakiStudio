@@ -46,6 +46,7 @@ afterEach(() => {
 });
 
 async function selectCustom() {
+	await useLlmStore.getState().refresh();
 	render(<GlobalModelSwitcher onOpenProviderSettings={vi.fn()} />);
 	await screen.findByText("first");
 	fireEvent.click(screen.getByTestId("global-model-switcher"));
@@ -80,6 +81,7 @@ it("does not report success after a failed configuration write", async () => {
 
 it("lets local Codex choose its own default model", async () => {
 	const settings = vi.fn();
+	await useLlmStore.getState().refresh();
 	render(<GlobalModelSwitcher onOpenProviderSettings={settings} />);
 	await screen.findByText("first");
 	fireEvent.click(screen.getByTestId("global-model-switcher"));

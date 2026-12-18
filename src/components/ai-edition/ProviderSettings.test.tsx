@@ -29,6 +29,10 @@ it("rescans a draft Codex path without committing it or replacing other draft fi
 	});
 	render(<ProviderSettings open onClose={vi.fn()} />);
 	fireEvent.click(await screen.findByText("Initial probe"));
+	const advanced = screen.getByText("providerSettings.advanced");
+	expect(advanced.closest("details")?.open).toBe(false);
+	fireEvent.click(advanced);
+	expect(advanced.closest("details")?.open).toBe(true);
 	fireEvent.change(screen.getByPlaceholderText("providerSettings.proofreadModelPlaceholder"), {
 		target: { value: "draft-model" },
 	});

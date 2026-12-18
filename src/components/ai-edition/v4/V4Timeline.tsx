@@ -720,6 +720,7 @@ export function V4Timeline({
 	onEditClip: (clip: AxcutClip) => void;
 }) {
 	const t = useScopedT("timeline");
+	const te = useScopedT("editor");
 	const tracksRef = useRef<HTMLDivElement | null>(null);
 	// The transformed canvas is the true timeline coordinate frame — clips, pills
 	// and the playhead are all positioned inside it. Time↔x math must measure THIS
@@ -1054,7 +1055,7 @@ export function V4Timeline({
 			).map((p) => {
 				const label =
 					p.member.type === "motion-graphic"
-						? `✨ ${p.member.motionGraphicData?.title || p.member.content || "MG"}`
+						? `✨ ${p.member.motionGraphicData?.title || p.member.content || te("motion.label")}`
 						: p.member.textContent || p.member.content || p.member.type;
 				return {
 					id: p.ids[0],
@@ -1065,7 +1066,7 @@ export function V4Timeline({
 					sourceIds: p.ids,
 				};
 			}),
-		[tl.annotationRegions],
+		[tl.annotationRegions, te],
 	);
 	const annotationPillBySourceId = useMemo(() => {
 		const index = new Map<string, LanePill>();

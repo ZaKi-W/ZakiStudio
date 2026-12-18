@@ -240,34 +240,6 @@ export function useScreenRecorder(): UseScreenRecorderReturn {
 	const [softwareEncoderFallbackNoticeVisible, setSoftwareEncoderFallbackNoticeVisible] =
 		useState(false);
 
-	// Seed from the main-process recording-prefs SSOT on mount, so choices
-	// made in the editor's Rec-mode stage (a different renderer window) carry
-	// over instead of this hook silently reverting to its own hardcoded
-	// defaults every time startNewRecording() switches to the HUD window.
-	useEffect(() => {
-		let cancelled = false;
-		void window.electronAPI
-			?.getRecordingPrefs?.()
-			.then((prefs) => {
-				if (cancelled || !prefs) return;
-				setMicrophoneEnabled(prefs.micEnabled);
-				if (prefs.micDeviceId) setMicrophoneDeviceId(prefs.micDeviceId);
-				setWebcamEnabledState(prefs.camEnabled);
-				if (prefs.camDeviceId) setWebcamDeviceId(prefs.camDeviceId);
-				setSystemAudioEnabled(prefs.systemAudioEnabled);
-				setCursorCaptureMode(prefs.cursorCaptureMode);
-			})
-			.catch((err) => {
-				// Bare ipcRenderer.invoke — rejects if the main handler throws. Falling
-				// back to this hook's own defaults is acceptable; an unhandled rejection
-				// on every HUD mount is not.
-				console.warn("Failed to seed the recording prefs:", err);
-			});
-		return () => {
-			cancelled = true;
-		};
-	}, []);
-
 	const screenRecorder = useRef<RecorderHandle | null>(null);
 	const webcamRecorder = useRef<RecorderHandle | null>(null);
 	const nativeWindowsRecording = useRef<NativeWindowsRecordingHandle | null>(null);
@@ -303,6 +275,12 @@ export function useScreenRecorder(): UseScreenRecorderReturn {
 	const restarting = useRef(false);
 	const countdownRunId = useRef(0);
 	const [countdownActive, setCountdownActive] = useState(false);
+	// Device choices may change while the countdown is awaiting the overlay.
+	const cameraOnlyInputs = useRef({ recordingMode, webcamEnabled, microphoneEnabled });
+	cameraOnlyInputs.current = { recordingMode, webcamEnabled, microphoneEnabled };
+	const canStartCameraOnly = () =>
+		cameraOnlyInputs.current.recordingMode === "camera-only" &&
+		cameraOnlyInputs.current.webcamEnabled;
 	const webcamReady = useRef(false);
 	const webcamAcquireId = useRef(0);
 	const canPauseRecording =
@@ -1373,7 +1351,7 @@ export function useScreenRecorder(): UseScreenRecorderReturn {
 				? Promise.resolve(previewStream as MediaStream)
 				: acquireCameraOnlyStream(webcamDeviceId);
 
-			const micCapture: Promise<MediaStream | null> = microphoneEnabled
+			const micCapture: Promise<MediaStream | null> = cameraOnlyInputs.current.microphoneEnabled
 				? (async () => {
 						try {
 							return await navigator.mediaDevices.getUserMedia({
@@ -1413,13 +1391,18 @@ export function useScreenRecorder(): UseScreenRecorderReturn {
 					});
 				throw error;
 			}
-			const micMediaStream = await micCapture;
+			let micMediaStream = await micCapture;
+			if (micMediaStream && !cameraOnlyInputs.current.microphoneEnabled) {
+				micMediaStream.getTracks().forEach((track) => track.stop());
+				micMediaStream = null;
+			}
 
 			// Assigned before the cancellation checks below so teardownMedia() can
 			// stop a freshly acquired mic if the countdown was cancelled mid-capture.
 			microphoneStream.current = micMediaStream;
 
-			if (!isCountdownRunActive(countdownRunToken)) {
+			if (!isCountdownRunActive(countdownRunToken) || !canStartCameraOnly()) {
+				if (!reusePreviewStream) cameraMediaStream.getTracks().forEach((track) => track.stop());
 				teardownMedia();
 				return;
 			}
@@ -1546,7 +1529,11 @@ export function useScreenRecorder(): UseScreenRecorderReturn {
 	 *     a trustworthy t=0 for the webcam offset below.
 	 */
 	const startRecordCountdown = async () => {
-		if (countdownActive || recording) {
+		if (
+			countdownActive ||
+			recording ||
+			(recordingMode === "camera-only" && !canStartCameraOnly())
+		) {
 			return;
 		}
 
@@ -1663,7 +1650,7 @@ export function useScreenRecorder(): UseScreenRecorderReturn {
 			// Camera-only never resolves a screen source and never reaches the
 			// native helpers: both would capture a screen this take does not want.
 			if (recordingMode === "camera-only") {
-				await startCameraOnlyRecording(countdownRunToken);
+				if (canStartCameraOnly()) await startCameraOnlyRecording(countdownRunToken);
 				return;
 			}
 

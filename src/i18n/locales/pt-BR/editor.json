@@ -1,16 +1,16 @@
 {
 	"smartMarkers": {
-		"analyze": "Marcação com IA",
+		"analyze": "Pré-edição inteligente",
 		"waiting": "Aguardando as legendas",
-		"loading": "Marcando…",
+		"loading": "Pré-edição inteligente…",
 		"silence": "Silêncios",
 		"duplicate": "Repetições",
 		"cutSilence": "Cortar todos os silêncios",
 		"cutDuplicate": "Cortar todas as repetições",
 		"savings": "Cortes ({{count}}) · economize {{seconds}} s",
-		"refresh": "Marcar novamente",
-		"clear": "Limpar todas as marcações",
-		"stale": "As legendas mudaram. Faça a marcação novamente.",
+		"refresh": "Analisar novamente",
+		"clear": "Limpar sugestões",
+		"stale": "Legendas alteradas. Analise novamente.",
 		"longSilence": "Silêncio longo",
 		"retake": "Repetição",
 		"cutDuration": "Cortar {{seconds}} s",
@@ -126,12 +126,12 @@
 		"redo": "Refazer",
 		"aiModel": "Modelo de IA",
 		"aiModelUnconfigured": "Sem modelo de IA",
-		"aiModelEmptyHint": "Configure um provedor de IA para usar marcação inteligente, revisão de legendas e edição por IA.",
+		"aiModelEmptyHint": "Configure um provedor de IA para executar as ações…",
 		"manageAiProviders": "Gerenciar provedores e chaves de IA…",
 		"modelSwitched": "Modelo de IA alterado para {{provider}} · {{model}}",
 		"modelSwitchFailed": "Falha ao alterar modelo de IA",
 		"primaryModelLabel": "Principal",
-		"primaryModelHint": "Marcação · Chat",
+		"primaryModelHint": "Pré-edição inteligente · Chat",
 		"fastModelLabel": "Rápido",
 		"fastModelHint": "Revisão · Tradução",
 		"followPrimaryModel": "Seguir modelo principal",
@@ -158,7 +158,7 @@
 		"postAction": {
 			"proofread": "Revisão por IA",
 			"bilingual": "Legendas bilíngues automáticas",
-			"smartMarkers": "Coloração inteligente automática"
+			"smartMarkers": "Pré-edição inteligente"
 		},
 		"postActionDesc": {
 			"proofread": "Corrige erros e pontuação automaticamente",
@@ -178,31 +178,7 @@
 		"crop": "Recortar"
 	},
 	"rec": {
-		"source": "Fonte",
-		"systemPicker": "O sistema perguntará o que compartilhar",
-		"systemAudio": "Áudio do sistema",
-		"microphone": "Microfone",
-		"camera": "Câmera",
-		"cursorHighlight": "Destaque do cursor",
-		"on": "Ativado",
-		"off": "Desativado",
-		"loading": "Carregando…",
-		"noCameraFound": "Nenhuma câmera encontrada",
-		"cameraAccessError": "Não foi possível acessar esta câmera",
-		"startingCamera": "Iniciando câmera…",
-		"turnOnCameraHint": "Ative a câmera para ver uma pré-visualização ao vivo",
-		"entireScreen": "Tela inteira",
-		"cancel": "Cancelar",
-		"startRecording": "Iniciar gravação",
-		"startRecordingHint": "Abre o widget de gravação e fecha esta janela do editor.",
-		"sourceModal": {
-			"screens": "Telas ({{count}})",
-			"windows": "Janelas ({{count}})",
-			"loadingSources": "Carregando fontes…",
-			"noScreensFound": "Nenhuma tela encontrada",
-			"noWindowsFound": "Nenhuma janela encontrada",
-			"cancel": "Cancelar"
-		}
+		"startRecording": "Iniciar gravação"
 	},
 	"mediaStage": {
 		"openProjectFirst": "Abra um projeto primeiro",
@@ -289,7 +265,8 @@
 		"exportSrtNoCaptions": "Sem legendas",
 		"srtSaved": "Legendas salvas em:",
 		"srtFailed": "O vídeo foi salvo, mas não foi possível salvar as legendas SRT.",
-		"srtCanceled": "Exportação de legendas cancelada."
+		"srtCanceled": "Exportação de legendas cancelada.",
+		"originalOnly": "Somente as legendas originais são exportadas, sem traduções."
 	},
 	"inspector": {
 		"resetFocusPoint": "Redefinir ponto de foco",
@@ -394,9 +371,9 @@
 		"editsModeAskHint": "A IA vai sugerir alterações e pedir sua autorização antes de aplicá-las.",
 		"editsToggleFailed": "Não foi possível atualizar a permissão de edição",
 		"quickActions": {
-			"packageVideoLabel": "Adicionar animações ao vídeo inteiro",
+			"packageVideoLabel": "Design de vídeo com IA",
 			"packageVideoDesc": "Use a transcrição e a linha do tempo para animar títulos, palavras-chave e indicadores.",
-			"packageVideoPrompt": "Leia o documento e a transcrição. Use addMotionGraphics para criar e aplicar animações no estilo Remotion em todo o vídeo, com título de abertura, destaques, faixas de identificação e indicações visuais.",
+			"packageVideoPrompt": "Use a transcrição e a linha do tempo para adicionar títulos animados, palavras em destaque e cartões de dados com um estilo uniforme.",
 			"title": "O que você quer editar?",
 			"subtitle": "Escolha uma ação ou descreva as alterações com suas palavras.",
 			"trimSilencesLabel": "Remover silêncios e pausas",
@@ -528,7 +505,8 @@
 		"proofreadModelLabel": "Modelo para revisar e traduzir legendas (opcional)",
 		"proofreadModelHint": "Escolha um modelo rápido e leve como luna, Hydrogen ou sonnet. Deixe em branco para usar o modelo principal. O esforço de raciocínio é sempre baixo.",
 		"proofreadModelFollowPrimary": "Usar modelo principal",
-		"proofreadModelPlaceholder": "Deixe em branco para usar o modelo principal"
+		"proofreadModelPlaceholder": "Deixe em branco para usar o modelo principal",
+		"advanced": "Configurações avançadas"
 	},
 	"cpuCompositor": {
 		"notice": "Sem GPU compatível — a renderização ocorre na CPU, então a reprodução fica mais lenta.",
@@ -549,7 +527,8 @@
 			"performanceDesc": "60 fps suaves · prévia simplificada",
 			"powerSaving": "Economia de energia",
 			"powerSavingDesc": "30 fps · prévia simplificada"
-		}
+		},
+		"showModelSwitcher": "Mostrar seletor de modelo de IA na barra superior"
 	},
 	"previewPerformance": {
 		"label": "Desempenho da prévia",
@@ -559,5 +538,11 @@
 		"performanceDesc": "Fluido 60 fps · efeitos reduzidos",
 		"powerSaving": "Economia de energia",
 		"powerSavingDesc": "30 fps · efeitos reduzidos"
+	},
+	"motion": {
+		"label": "Animação personalizada",
+		"title": "Título",
+		"content": "Código de conteúdo",
+		"style": "Código de estilo"
 	}
 }

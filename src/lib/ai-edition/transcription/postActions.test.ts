@@ -5,7 +5,7 @@ import {
 	patchCaptionSettings,
 	putCaptionTranslation,
 } from "../captions";
-import { createEmptyDocument } from "../schema";
+import { createEmptyDocument, smartMarkerSchema } from "../schema";
 import { useProjectStore } from "../store/projectStore";
 import {
 	runCaptionBilingualTranslation,
@@ -103,4 +103,40 @@ it("signals interruption when captions change during marker analysis", async () 
 	useProjectStore.setState({ document: latest });
 	await expect(result).rejects.toBeInstanceOf(TranscriptChangedError);
 	expect(bridge.save).not.toHaveBeenCalled();
+});
+
+it("preserves the previous batch if a later clip fails and saves once on retry", async () => {
+	const { doc } = setup();
+	doc.timeline.clips.push({
+		...doc.timeline.clips[0],
+		id: "d",
+		timelineStartSec: 5,
+		timelineEndSec: 10,
+	});
+	const old = smartMarkerSchema.parse({
+		id: "old",
+		assetId: "a",
+		clipId: "c",
+		kind: "duplicate",
+		startSec: 0,
+		endSec: 1,
+		cutStartSec: 0,
+		cutEndSec: 1,
+		padStartSec: 0,
+		padEndSec: 0,
+	});
+	doc.timeline.smartMarkers = [old];
+	const first = { ...old, id: "first" };
+	const second = { ...old, id: "second", clipId: "d" };
+	bridge.analyzeSmartMarkers
+		.mockResolvedValueOnce({ markers: [first] })
+		.mockRejectedValueOnce(new Error("interrupted"))
+		.mockResolvedValueOnce({ markers: [first] })
+		.mockResolvedValueOnce({ markers: [second] });
+	await expect(runSmartMarkersAnalysis("p")).rejects.toThrow("interrupted");
+	expect(useProjectStore.getState().document?.timeline.smartMarkers).toEqual([old]);
+	expect(bridge.save).not.toHaveBeenCalled();
+	await runSmartMarkersAnalysis("p");
+	expect(useProjectStore.getState().document?.timeline.smartMarkers).toEqual([first, second]);
+	expect(bridge.save).toHaveBeenCalledOnce();
 });

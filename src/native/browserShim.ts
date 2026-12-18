@@ -18,12 +18,6 @@ function isBrowserMode(): boolean {
 	return detectBrowserMode();
 }
 
-// ponytail: RecStage's source picker + recording-prefs need something to talk
-// to in browser-mode preview too — real desktopCapturer isn't available in a
-// plain browser tab, so fake a couple of plausible screen/window entries
-// (no thumbnails; RecStage already falls back to an icon when thumbnail is
-// null). Prefs persist to localStorage, same pattern as the LLM config shim
-// below, so toggles survive a reload like the real main-process store would.
 type ShimDesktopSource = {
 	id: string;
 	name: string;
@@ -38,32 +32,6 @@ const SHIM_SOURCES: ShimDesktopSource[] = [
 	{ id: "window:101", name: "Terminal", display_id: "", thumbnail: null, appIcon: null },
 ];
 let shimSelectedSource: ShimDesktopSource | null = null;
-
-type ShimRecordingPrefs = {
-	micEnabled: boolean;
-	micDeviceId: string | null;
-	camEnabled: boolean;
-	camDeviceId: string | null;
-	systemAudioEnabled: boolean;
-	cursorCaptureMode: "editable-overlay" | "system";
-};
-const recordingPrefsStorageKey = "browser-shim-recording-prefs";
-let shimRecordingPrefs: ShimRecordingPrefs = {
-	micEnabled: false,
-	micDeviceId: null,
-	camEnabled: false,
-	camDeviceId: null,
-	systemAudioEnabled: false,
-	cursorCaptureMode: "editable-overlay",
-};
-(() => {
-	try {
-		const raw = localStorage.getItem(recordingPrefsStorageKey);
-		if (raw) shimRecordingPrefs = { ...shimRecordingPrefs, ...JSON.parse(raw) };
-	} catch {
-		// ponytail: corrupt/unavailable localStorage — start fresh.
-	}
-})();
 
 // ponytail: real file dialogs/ffmpeg probing aren't available in a plain
 // browser tab, but a hidden <input type="file"> + blob URL gets us a real,
@@ -136,7 +104,6 @@ function createShimElectronAPI() {
 		openAreaSelector: () => Promise.resolve(null),
 		confirmAreaSelection: () => undefined,
 		cancelAreaSelection: () => undefined,
-		startNewRecording: () => Promise.resolve({ success: true }),
 		openSourceSelector: (_preferredSourceKind?: "screen" | "window") =>
 			Promise.resolve({ opened: true }),
 		setHasUnsavedChanges: () => undefined,
@@ -152,17 +119,6 @@ function createShimElectronAPI() {
 		},
 		getSelectedSource: () => Promise.resolve(shimSelectedSource),
 		onSelectedSourceChanged: () => () => undefined,
-		getRecordingPrefs: () => Promise.resolve(shimRecordingPrefs),
-		setRecordingPrefs: (patch: Partial<ShimRecordingPrefs>) => {
-			shimRecordingPrefs = { ...shimRecordingPrefs, ...patch };
-			try {
-				localStorage.setItem(recordingPrefsStorageKey, JSON.stringify(shimRecordingPrefs));
-			} catch {
-				// ponytail: localStorage may be full or unavailable; silently skip
-			}
-			return Promise.resolve(shimRecordingPrefs);
-		},
-		onRecordingPrefsChanged: () => () => undefined,
 		// ponytail: the chat panel subscribes to this on mount, unconditionally.
 		// Without a stub the whole editor tree throws before it paints, so every
 		// browser-shim test fails at boot, not just the chat ones. Nothing streams

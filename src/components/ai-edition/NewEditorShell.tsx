@@ -43,7 +43,6 @@ import {
 	EditClipModal,
 	NewProjectModal,
 	OpenProjectModal,
-	type StartingPoint,
 	UnsavedChangesModal,
 	type UnsavedChoice,
 } from "./Modals";
@@ -55,7 +54,6 @@ import v4 from "./v4/EditorShellV4.module.css";
 import { type EditorMode, EditorTopBar } from "./v4/EditorTopBar";
 import { type Facet, FloatingInspector } from "./v4/FloatingInspector";
 import { MediaStage } from "./v4/MediaStage";
-import { RecStage } from "./v4/RecStage";
 import { V4Timeline } from "./v4/V4Timeline";
 
 interface SeekTarget {
@@ -141,7 +139,7 @@ export function NewEditorShell() {
 
 	const [seekTarget, setSeekTarget] = useState<SeekTarget | null>(null);
 	const [videoElement, setVideoElement] = useState<HTMLVideoElement | null>(null);
-	// v4 shell: three modes (Media / Edit / Rec), a collapsible agent (chat)
+	// v4 shell: two modes (Media / Edit), a collapsible agent (chat)
 	// column, and a floating facet inspector over the stage.
 	const [mode, setMode] = useState<EditorMode>("edit");
 	const [chatOpen, setChatOpen] = useState(false);
@@ -226,6 +224,7 @@ export function NewEditorShell() {
 	const visibleClips = useMemo(() => (document ? resolveVisibleClips(document) : []), [document]);
 	const hasProject = Boolean(document);
 	const hasAsset = projectId !== null && (document?.assets.length ?? 0) > 0;
+	const canExport = hasAsset && visibleClips.length > 0;
 	const project = document?.project
 		? {
 				id: document.project.id,
@@ -672,13 +671,11 @@ export function NewEditorShell() {
 		[loadProject],
 	);
 
-	// The dialog's starting point picks the tab the fresh project opens on:
-	// "import" → Media (browse/drop assets), "screen-recording" → Rec (capture).
 	const handleCreateProject = useCallback(
-		async (title: string, startingPoint: StartingPoint) => {
+		async (title: string) => {
 			try {
 				await createProject(title);
-				setMode(startingPoint === "screen-recording" ? "rec" : "media");
+				setMode("media");
 			} catch (err) {
 				toast.error("Could not create project", {
 					description: err instanceof Error ? err.message : String(err),
@@ -743,7 +740,7 @@ export function NewEditorShell() {
 			const { resolve } = unsavedPrompt;
 			setUnsavedPrompt(null);
 			// ponytail: resolve the action when the user picks save / discard.
-			// The "continue with action" path is handled below in handleNewRecording /
+			// The "continue with action" path is handled below in handleOpenRecordingHud /
 			// the open-project branch. We resolve the promise once the work is done
 			// (or cancelled).
 			void (async () => {
@@ -768,15 +765,6 @@ export function NewEditorShell() {
 		[saveDocument, unsavedPrompt],
 	);
 
-	const handleNewRecording = useCallback(async () => {
-		const choice = await promptUnsaved("record");
-		if (choice !== "cancel") {
-			void window.electronAPI?.startNewRecording?.().catch((err) => {
-				console.warn("[editor] failed to start a new recording:", err);
-			});
-		}
-	}, [promptUnsaved]);
-
 	const handleOpenRecordingHud = useCallback(async () => {
 		const choice = await promptUnsaved("record");
 		if (choice !== "cancel") {
@@ -786,24 +774,10 @@ export function NewEditorShell() {
 		}
 	}, [promptUnsaved]);
 
-	const handleModeChange = useCallback(
-		(nextMode: EditorMode) => {
-			if (nextMode === "rec") {
-				void handleOpenRecordingHud();
-				return;
-			}
-			setMode(nextMode);
-		},
-		[handleOpenRecordingHud],
-	);
-
 	const handleExport = useCallback(() => {
-		if (!hasAsset) {
-			toast.info("Add a video to the project before exporting.");
-			return;
-		}
+		if (!canExport) return;
 		setExportOpen(true);
-	}, [hasAsset]);
+	}, [canExport]);
 
 	const handleOpenSettings = useCallback(() => {
 		setSettingsOpen(true);
@@ -1087,7 +1061,6 @@ export function NewEditorShell() {
 		handleSeek,
 	]);
 
-	const showTimeline = mode !== "rec";
 	const timelineRow = mode === "media" ? "188px" : `${timelineHeightPx}px`;
 	const bodyColumns = mode === "edit" && chatOpen ? `${chatWidthPx}px 1fr` : "1fr";
 
@@ -1179,22 +1152,20 @@ export function NewEditorShell() {
 	};
 
 	return (
-		<div
-			className={v4.app}
-			style={{ gridTemplateRows: `58px 1fr ${showTimeline ? timelineRow : "0px"}` }}
-		>
+		<div className={v4.app} style={{ gridTemplateRows: `58px 1fr ${timelineRow}` }}>
 			{TRANSCRIPTION_FEATURE_ENABLED ? <AutoTranscriptionRuntime /> : null}
 			<NativePlaybackSync visibleClips={visibleClips} clips={clips} />
 			<EditorTopBar
 				mode={mode}
-				onModeChange={handleModeChange}
+				onModeChange={setMode}
 				projectTitle={project?.title ?? null}
 				dirty={dirty}
 				canUndo={canUndo}
 				canRedo={canRedo}
-				canExport={hasAsset}
+				canExport={canExport}
 				chatOpen={chatOpen}
 				actions={{
+					record: handleOpenRecordingHud,
 					openProject: () => setOpenProjectOpen(true),
 					newProject: () => setNewProjectOpen(true),
 					save: () => void handleSave(),
@@ -1216,7 +1187,7 @@ export function NewEditorShell() {
 				{mode === "edit" && chatOpen ? (
 					<>
 						<aside className={v4.agent} aria-label={te("shell.aiEditor")}>
-							<LeftPanel active="chat" />
+							<LeftPanel />
 						</aside>
 						<div
 							className={v4.chatResizeHandle}
@@ -1307,54 +1278,46 @@ export function NewEditorShell() {
 								transcriptProps={transcriptProps}
 							/>
 						</>
-					) : mode === "media" ? (
-						<MediaStage />
 					) : (
-						<RecStage
-							onStartRecording={() => void handleNewRecording()}
-							onClose={() => setMode("edit")}
-						/>
+						<MediaStage />
 					)}
 				</section>
 			</div>
 
-			{/* Timeline footer (hidden in Rec mode) — rebuilt from the v4 design. */}
-			{showTimeline ? (
-				<div
-					style={{
-						position: "relative",
-						gridRow: 3,
-						minHeight: 0,
-						background: "var(--bg)",
-						borderTop: "1px solid var(--border)",
-					}}
-				>
-					{mode === "edit" ? (
-						<div
-							className={v4.timelineResizeHandle}
-							role="separator"
-							aria-orientation="horizontal"
-							aria-label={te("shell.resizeTimeline")}
-							title={te("shell.resizeTimeline")}
-							onPointerDown={startTimelineResize}
-							onDoubleClick={resetTimelineHeight}
-						/>
-					) : null}
-					<V4Timeline
-						onOpenSettings={() => setProviderSettingsOpen(true)}
-						tl={tl}
-						setCurrentTime={handleTimelineSeek}
-						variant={mode === "media" ? "media" : "edit"}
-						onDropAsset={handleDropAsset}
-						videoSources={videoSources}
-						playing={playing}
-						onTogglePlay={togglePlay}
-						onPrevClip={handlePrevClip}
-						onNextClip={handleNextClip}
-						onEditClip={setEditClipTarget}
+			<div
+				style={{
+					position: "relative",
+					gridRow: 3,
+					minHeight: 0,
+					background: "var(--bg)",
+					borderTop: "1px solid var(--border)",
+				}}
+			>
+				{mode === "edit" ? (
+					<div
+						className={v4.timelineResizeHandle}
+						role="separator"
+						aria-orientation="horizontal"
+						aria-label={te("shell.resizeTimeline")}
+						title={te("shell.resizeTimeline")}
+						onPointerDown={startTimelineResize}
+						onDoubleClick={resetTimelineHeight}
 					/>
-				</div>
-			) : null}
+				) : null}
+				<V4Timeline
+					onOpenSettings={() => setProviderSettingsOpen(true)}
+					tl={tl}
+					setCurrentTime={handleTimelineSeek}
+					variant={mode === "media" ? "media" : "edit"}
+					onDropAsset={handleDropAsset}
+					videoSources={videoSources}
+					playing={playing}
+					onTogglePlay={togglePlay}
+					onPrevClip={handlePrevClip}
+					onNextClip={handleNextClip}
+					onEditClip={setEditClipTarget}
+				/>
+			</div>
 
 			{/* Modals */}
 			<OpenProjectModal
@@ -1369,6 +1332,7 @@ export function NewEditorShell() {
 				open={newProjectOpen}
 				onClose={() => setNewProjectOpen(false)}
 				onCreate={handleCreateProject}
+				onRecord={handleOpenRecordingHud}
 			/>
 			<EditClipModal
 				open={editClipTarget !== null}

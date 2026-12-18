@@ -22,6 +22,7 @@ export {
 	captionBandRect,
 	DEFAULT_CAPTION_SETTINGS,
 	getCaptionSettings,
+	getExportCaptionSettings,
 	patchCaptionSettings,
 } from "./settings";
 export { buildDocumentSrt, deriveSrtExportPath } from "./srt";

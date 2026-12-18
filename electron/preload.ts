@@ -17,7 +17,7 @@ import type { RecordingSession, StoreRecordedSessionInput } from "../src/lib/rec
 import type { ShortcutBinding } from "../src/lib/shortcuts";
 import type { AiEditionChatEvent, MatteProgressEvent } from "../src/native/contracts";
 import { NATIVE_BRIDGE_CHANNEL, type NativeBridgeRequest } from "../src/native/contracts";
-import type { RecordingPrefs } from "./ipc/handlers";
+
 import type {
 	SttStatusEvent,
 	SttTranscribeRequest,
@@ -153,9 +153,6 @@ contextBridge.exposeInMainWorld("electronAPI", {
 	switchToHud: () => {
 		return ipcRenderer.invoke("switch-to-hud");
 	},
-	startNewRecording: () => {
-		return ipcRenderer.invoke("start-new-recording");
-	},
 	openSourceSelector: (preferredSourceKind?: "screen" | "window") => {
 		return ipcRenderer.invoke("open-source-selector", preferredSourceKind);
 	},
@@ -168,17 +165,6 @@ contextBridge.exposeInMainWorld("electronAPI", {
 	getSelectedSource: () => {
 		return ipcRenderer.invoke("get-selected-source");
 	},
-	getRecordingPrefs: () => {
-		return ipcRenderer.invoke("get-recording-prefs");
-	},
-	setRecordingPrefs: (prefs: Partial<RecordingPrefs>) => {
-		return ipcRenderer.invoke("set-recording-prefs", prefs);
-	},
-	onRecordingPrefsChanged: (callback: (prefs: RecordingPrefs) => void) => {
-		const listener = (_event: unknown, prefs: RecordingPrefs) => callback(prefs);
-		ipcRenderer.on("recording-prefs-changed", listener);
-		return () => ipcRenderer.removeListener("recording-prefs-changed", listener);
-	},
 	onSelectedSourceChanged: (callback: (source: ProcessedDesktopSource) => void) => {
 		const listener = (_event: unknown, source: ProcessedDesktopSource) => callback(source);
 		ipcRenderer.on("selected-source-changed", listener);
@@ -188,11 +174,6 @@ contextBridge.exposeInMainWorld("electronAPI", {
 		const listener = () => callback();
 		ipcRenderer.on("source-selector-closed", listener);
 		return () => ipcRenderer.removeListener("source-selector-closed", listener);
-	},
-	onAutoStartRecording: (callback: () => void) => {
-		const listener = () => callback();
-		ipcRenderer.on("hud-auto-start-recording", listener);
-		return () => ipcRenderer.removeListener("hud-auto-start-recording", listener);
 	},
 	requestCameraAccess: () => {
 		return ipcRenderer.invoke("request-camera-access");

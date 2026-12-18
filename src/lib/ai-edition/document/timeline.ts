@@ -4,7 +4,11 @@
 // or a new document with updated clips.
 
 import type { AxcutClip, AxcutDocument, AxcutTranscript, AxcutTrimRange } from "../schema";
-import { clipMarker, restoreUntrimmedMarkers } from "../timeline/smart-markers";
+import {
+	clipMarker,
+	hasStaleSmartMarkers,
+	restoreUntrimmedMarkers,
+} from "../timeline/smart-markers";
 import {
 	anchoredToRawSpanSec,
 	anchorRegionsWithDerivedMs,
@@ -1141,7 +1145,7 @@ export function rippleDeleteSmartMarkers(
 	markerIds: Iterable<string>,
 ): AxcutDocument {
 	const ids = new Set(markerIds);
-	if (ids.size === 0) return document;
+	if (ids.size === 0 || hasStaleSmartMarkers(document)) return document;
 
 	const cutsByClipId = new Map<string, Interval[]>();
 	const appliedMarkerIds = new Set<string>();

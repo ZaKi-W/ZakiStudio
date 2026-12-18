@@ -107,7 +107,7 @@ class FakeMediaRecorder {
 
 function stubElectronAPI(overrides: Record<string, unknown> = {}) {
 	api = {
-		getRecordingPrefs: vi.fn(async () => null),
+		requestCameraAccess: vi.fn(async () => ({ success: true, granted: true })),
 		getPlatform: vi.fn(() => "darwin"),
 		getSelectedSource: vi.fn(async () => null),
 		isNativeWindowsCaptureAvailable: vi.fn(async () => ({ success: true, available: true })),
@@ -146,6 +146,7 @@ async function settle(ms = 0) {
 async function startCameraOnlyRecording(view: RecorderView) {
 	await act(async () => {
 		view.result.current.setRecordingMode("camera-only");
+		await view.result.current.setWebcamEnabled(true);
 	});
 	await act(async () => {
 		view.result.current.toggleRecording();
@@ -185,6 +186,59 @@ afterEach(() => {
 });
 
 describe("useScreenRecorder camera-only recording", () => {
+	it("rejects countdown and immediate starts with the camera off", async () => {
+		const { result } = renderHook(() => useScreenRecorder());
+		act(() => result.current.setRecordingMode("camera-only"));
+		await act(async () => {
+			result.current.toggleRecording();
+			await result.current.startRecordingImmediately();
+		});
+		await settle(3500);
+		expect(api.showCountdownOverlay).not.toHaveBeenCalled();
+		expect(getUserMedia).not.toHaveBeenCalled();
+		expect(recorders).toHaveLength(0);
+	});
+
+	it("does not reacquire a camera disabled during the countdown", async () => {
+		const { result } = renderHook(() => useScreenRecorder());
+		await act(async () => {
+			result.current.setRecordingMode("camera-only");
+			await result.current.setWebcamEnabled(true);
+		});
+		await act(async () => result.current.toggleRecording());
+		expect(api.showCountdownOverlay).toHaveBeenCalled();
+		await act(async () => {
+			await result.current.setWebcamEnabled(false);
+		});
+		getUserMedia.mockClear();
+		await settle(3500);
+		expect(getUserMedia).not.toHaveBeenCalled();
+		expect(recorders).toHaveLength(0);
+	});
+
+	it("drops a pending microphone stream if muted before capture starts", async () => {
+		const { result } = renderHook(() => useScreenRecorder());
+		await act(async () => {
+			result.current.setRecordingMode("camera-only");
+			await result.current.setWebcamEnabled(true);
+			result.current.setMicrophoneEnabled(true);
+		});
+		const mic = fakeTrack("audio");
+		let resolveMic!: (stream: MediaStream) => void;
+		const pendingMic = new Promise<MediaStream>((resolve) => {
+			resolveMic = resolve;
+		});
+		getUserMedia.mockReturnValueOnce(pendingMic);
+		const start = result.current.startRecordingImmediately();
+		act(() => result.current.setMicrophoneEnabled(false));
+		await act(async () => {
+			resolveMic(new MediaStream([mic]));
+			await start;
+		});
+		expect(mic.stop).toHaveBeenCalled();
+		expect(recorders[0].stream.getAudioTracks()).toHaveLength(0);
+	});
+
 	it("records the camera without touching any native screen helper", async () => {
 		const view = renderHook(() => useScreenRecorder());
 		await startCameraOnlyRecording(view);

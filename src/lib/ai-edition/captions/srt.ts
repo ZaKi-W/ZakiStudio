@@ -5,8 +5,7 @@ import { findFirstMatchSpan, prepareFirstMatchSpans } from "../timeline/interval
 import type { SpeedRegion } from "../timeline/speed";
 import { projectRegionsToSource } from "../timeline/timelineMap";
 import { type CaptionCue, deriveCaptionCues } from "./cues";
-import { getCaptionSettings } from "./settings";
-import { getCaptionTranslations } from "./translations";
+import { getExportCaptionSettings } from "./settings";
 
 /** Formats a millisecond offset as standard SRT timestamp `HH:MM:SS,mmm`. */
 export function formatSrtTimestamp(ms: number): string {
@@ -51,7 +50,7 @@ export function serializeCuesToSrt(cues: readonly CaptionCue[]): string {
 
 /**
  * Builds the exported `.srt` subtitle content for `document`, honoring trims,
- * speed regions, active language, and bilingual/translation-only settings.
+ * speed regions and the original transcript language.
  * Always derives cues even if burned-in captions are hidden on the video so
  * users can export a clean video + external `.srt` sidecar.
  */
@@ -69,9 +68,8 @@ export function buildDocumentSrt(document: AxcutDocument): { srt: string; cueCou
 			clips: visibleClips,
 		},
 	};
-	const settings = { ...getCaptionSettings(document), enabled: true };
-	const translations = getCaptionTranslations(document);
-	const rawCues = deriveCaptionCues(trimmedDoc, settings, translations);
+	const settings = { ...getExportCaptionSettings(document), enabled: true };
+	const rawCues = deriveCaptionCues(trimmedDoc, settings, {});
 	if (rawCues.length === 0) return { srt: "", cueCount: 0 };
 
 	const rawSpeedRegions = (document.legacyEditor as Record<string, unknown> | null)?.speedRegions;

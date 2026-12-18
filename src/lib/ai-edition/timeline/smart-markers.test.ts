@@ -110,6 +110,12 @@ describe("smart markers", () => {
 		const inputs = buildSmartMarkerInputs(d, { minSilenceSec: 0.6 });
 		expect(inputs.map((i) => i.silences.length)).toEqual([1, 2]);
 	});
+	it("rejects a cut if captions changed after rendering the suggestions", () => {
+		const doc = fixture();
+		doc.timeline.smartMarkers[0].transcriptFingerprint = transcriptFingerprint(doc);
+		if (doc.transcript) doc.transcript.segments[0].text = "Updated";
+		expect(rippleDeleteSmartMarkers(doc, ["2", "4"])).toBe(doc);
+	});
 	it("ripple-deletes only active markers, shrinks timeline duration, and keeps sibling clips intact", () => {
 		const d = dismissSmartMarker(fixture(), "4");
 		const result = rippleDeleteSmartMarkers(d, ["2", "4"]);
@@ -141,6 +147,12 @@ describe("smart markers", () => {
 		expect(projected).toHaveLength(1);
 		expect(projected[0].savings).toBeCloseTo(0.4);
 		expect(projected[0].span).toEqual({ start: 1, end: 2 });
+	});
+	it("rejects a cut if captions changed after rendering the suggestions", () => {
+		const doc = fixture();
+		doc.timeline.smartMarkers[0].transcriptFingerprint = transcriptFingerprint(doc);
+		if (doc.transcript) doc.transcript.segments[0].text = "Updated";
+		expect(rippleDeleteSmartMarkers(doc, ["2", "4"])).toBe(doc);
 	});
 	it("ripple-deletes multiple markers on the same clip without touching sibling clips", () => {
 		const d = fixture();

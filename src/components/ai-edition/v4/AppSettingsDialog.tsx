@@ -14,6 +14,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { ShortcutsSettingsPanel } from "@/components/video-editor/ShortcutsConfigDialog";
 import { useI18n, useScopedT } from "@/contexts/I18nContext";
 import { getAvailableLocales, getLocaleName, getLocaleShort } from "@/i18n/loader";
+import { useLlmStore } from "@/lib/ai-edition/store/llmStore";
 import {
 	type PreviewPerformanceMode,
 	usePreviewPerformanceStore,
@@ -37,6 +38,8 @@ export function AppSettingsDialog({
 	initialSection = "general",
 }: AppSettingsDialogProps) {
 	const t = useScopedT("editor");
+	const setShowModelSwitcher = useLlmStore((s) => s.setShowModelSwitcher);
+	const showModelSwitcher = useLlmStore((s) => s.showModelSwitcher);
 	const ts = useScopedT("shortcuts");
 	const tSettings = useScopedT("settings");
 	const { locale, setLocale } = useI18n();
@@ -229,6 +232,17 @@ export function AppSettingsDialog({
 										className="w-full rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-xs leading-relaxed text-slate-100 placeholder:text-slate-500 focus:border-[#7366FF]/60 focus:outline-none resize-y"
 									/>
 								</section>
+								<details className="pt-4 border-t border-white/10 text-xs text-slate-300">
+									<summary className="cursor-pointer">{t("providerSettings.advanced")}</summary>
+									<label className="mt-3 flex items-center gap-2">
+										<input
+											type="checkbox"
+											checked={showModelSwitcher}
+											onChange={(e) => setShowModelSwitcher(e.target.checked)}
+										/>
+										{t("settingsDialog.showModelSwitcher")}
+									</label>
+								</details>
 							</div>
 						) : (
 							<div className="flex flex-col flex-1 min-h-0" data-testid="settings-shortcuts-pane">

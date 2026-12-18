@@ -171,6 +171,22 @@ describe("timeline markers", () => {
 		await act(async () => finish());
 		expect(timeline().clips).toHaveLength(1);
 	});
+	it("blocks single and bulk cuts until stale suggestions are refreshed", async () => {
+		for (const marker of timeline().smartMarkers) marker.transcriptFingerprint = "old";
+		mount();
+		click("cutDuplicate");
+		click("duplicate 9.00s");
+		expect(screen.getByRole("button", { name: "smartMarkers.cut" }).hasAttribute("disabled")).toBe(
+			true,
+		);
+		click("cut");
+		expect(mocks.save).not.toHaveBeenCalled();
+		expect(timeline().clips).toHaveLength(1);
+		click("close");
+		mocks.analyzeSmartMarkers.mockResolvedValueOnce({ markers: [] });
+		click("stale");
+		await waitFor(() => expect(timeline().smartMarkers).toEqual([]));
+	});
 	it("discards stale analysis", async () => {
 		mocks.analyzeSmartMarkers.mockImplementationOnce(async () => {
 			const doc = useProjectStore.getState().document!;

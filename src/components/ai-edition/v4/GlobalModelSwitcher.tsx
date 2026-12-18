@@ -26,10 +26,6 @@ export function GlobalModelSwitcher({ onOpenProviderSettings }: GlobalModelSwitc
 	const [switching, setSwitching] = useState(false);
 	const [catalog, setCatalog] = useState<{ key: string; models: string[] } | null>(null);
 
-	useEffect(() => {
-		void refresh();
-	}, [refresh]);
-
 	const activeConfig = snapshot?.config ?? null;
 	const activeProviderId = activeConfig?.provider ?? null;
 	const activeDef = useMemo(

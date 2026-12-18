@@ -55,7 +55,7 @@ const recorderState = vi.hoisted(() => ({
 		setMicrophoneDeviceId: vi.fn(),
 		setMicrophoneDeviceName: vi.fn(),
 		webcamEnabled: false,
-		setWebcamEnabled: vi.fn(async () => true),
+		setWebcamEnabled: vi.fn(async (_enabled: boolean) => true),
 		webcamDeviceId: undefined,
 		setWebcamDeviceId: vi.fn(),
 		setWebcamDeviceName: vi.fn(),
@@ -929,6 +929,13 @@ describe("LaunchWindow camera-only mode", () => {
 		platformState.value = "darwin";
 		resetLaunchMocks();
 		cameraDevicesState.value = [{ deviceId: "cam-a", label: "Camera A", groupId: "g" }];
+		recorderState.value.setWebcamEnabled.mockImplementation(async (enabled) => {
+			recorderState.value.webcamEnabled = enabled;
+			return true;
+		});
+		recorderState.value.setMicrophoneEnabled.mockImplementation((enabled: boolean) => {
+			recorderState.value.microphoneEnabled = enabled;
+		});
 	});
 
 	afterEach(() => {
@@ -1049,6 +1056,35 @@ describe("LaunchWindow camera-only mode", () => {
 		expect(recorderState.value.toggleRecording).not.toHaveBeenCalled();
 	});
 
+	it("blocks recording when the camera is turned off even with a device present", async () => {
+		const view = await enterCameraOnly();
+		fireEvent.click(screen.getByTestId("launch-webcam-button"));
+		view.rerender(
+			<TooltipProvider>
+				<LaunchWindow />
+			</TooltipProvider>,
+		);
+		expect(screen.getByTestId("launch-record-button")).toBeDisabled();
+	});
+
+	it("keeps the microphone muted after the user turns it off", async () => {
+		micDevicesState.value = [{ deviceId: "mic-a", label: "Mic A", groupId: "g" }];
+		const view = await enterCameraOnly();
+		view.rerender(
+			<TooltipProvider>
+				<LaunchWindow />
+			</TooltipProvider>,
+		);
+		expect(recorderState.value.microphoneEnabled).toBe(true);
+		fireEvent.click(screen.getByTestId("launch-microphone-button"));
+		view.rerender(
+			<TooltipProvider>
+				<LaunchWindow />
+			</TooltipProvider>,
+		);
+		expect(recorderState.value.microphoneEnabled).toBe(false);
+	});
+
 	it("locks the system-audio control while in camera-only", async () => {
 		await enterCameraOnly();
 
@@ -1068,8 +1104,10 @@ describe("LaunchWindow camera-only mode", () => {
 	it("restores the screen-mode device toggles when switching back", async () => {
 		recorderState.value.systemAudioEnabled = true;
 		recorderState.value.webcamEnabled = true;
+		micDevicesState.value = [{ deviceId: "mic-a", label: "Mic A", groupId: "g" }];
 
 		await enterCameraOnly();
+		expect(recorderState.value.microphoneEnabled).toBe(true);
 		fireEvent.click(screen.getByTestId("launch-source-selector-button"));
 
 		await waitFor(() => {
@@ -1077,6 +1115,7 @@ describe("LaunchWindow camera-only mode", () => {
 		});
 		// The snapshot taken on entry is what gets restored, not the camera-only
 		// values the mode forced.
+		expect(recorderState.value.microphoneEnabled).toBe(false);
 		expect(recorderState.value.setSystemAudioEnabled).toHaveBeenLastCalledWith(true);
 		expect(recorderState.value.setWebcamEnabled).toHaveBeenLastCalledWith(true);
 	});

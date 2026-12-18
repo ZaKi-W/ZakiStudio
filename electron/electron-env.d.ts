@@ -36,7 +36,6 @@ interface Window {
 		getSources: (opts: Electron.SourcesOptions) => Promise<ProcessedDesktopSource[]>;
 		switchToEditor: () => Promise<void>;
 		switchToHud: () => Promise<void>;
-		startNewRecording: () => Promise<{ success: boolean; error?: string }>;
 		openSourceSelector: (preferredSourceKind?: "screen" | "window") => Promise<{
 			opened: boolean;
 			reason?: string;
@@ -54,15 +53,7 @@ interface Window {
 		selectSource: (source: ProcessedDesktopSource) => Promise<ProcessedDesktopSource | null>;
 		getSelectedSource: () => Promise<ProcessedDesktopSource | null>;
 		onSelectedSourceChanged: (callback: (source: ProcessedDesktopSource) => void) => () => void;
-		getRecordingPrefs: () => Promise<import("./ipc/handlers").RecordingPrefs>;
-		setRecordingPrefs: (
-			prefs: Partial<import("./ipc/handlers").RecordingPrefs>,
-		) => Promise<import("./ipc/handlers").RecordingPrefs>;
-		onRecordingPrefsChanged: (
-			callback: (prefs: import("./ipc/handlers").RecordingPrefs) => void,
-		) => () => void;
 		onSourceSelectorClosed: (callback: () => void) => () => void;
-		onAutoStartRecording: (callback: () => void) => () => void;
 		onAiEditionChatEvent: (
 			callback: (event: import("../src/native/contracts").AiEditionChatEvent) => void,
 		) => () => void;

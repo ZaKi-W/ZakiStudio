@@ -8,16 +8,18 @@ import {
 	Settings,
 	Undo2,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useScopedT } from "@/contexts/I18nContext";
+import { useLlmStore } from "@/lib/ai-edition/store/llmStore";
 import styles from "./EditorShellV4.module.css";
 import { GlobalModelSwitcher } from "./GlobalModelSwitcher";
 import { GlobalTranscriptionProgress } from "./GlobalTranscriptionProgress";
 
-export type EditorMode = "media" | "edit" | "rec";
+export type EditorMode = "media" | "edit";
 
 export interface TopBarActions {
 	openProject: () => void;
+	record: () => void;
 	newProject: () => void;
 	save: () => void;
 	undo: () => void;
@@ -44,7 +46,6 @@ interface EditorTopBarProps {
 const MODES: Array<{ id: EditorMode; labelKey: string }> = [
 	{ id: "media", labelKey: "topbar.modes.media" },
 	{ id: "edit", labelKey: "topbar.modes.edit" },
-	{ id: "rec", labelKey: "topbar.modes.rec" },
 ];
 
 export function EditorTopBar({
@@ -59,9 +60,16 @@ export function EditorTopBar({
 	actions,
 }: EditorTopBarProps) {
 	const t = useScopedT("editor");
+	const showModelSwitcher = useLlmStore((s) => s.showModelSwitcher);
+
+	// Transcription actions need the provider state even when the picker is hidden.
+	const refresh = useLlmStore((s) => s.refresh);
+	useEffect(() => {
+		void refresh();
+	}, [refresh]);
 
 	// ponytail: the left side panel only renders in "edit" mode (see
-	// NewEditorShell body), so its toggle is meaningless in Media/Rec —
+	// NewEditorShell body), so its toggle is meaningless in Media —
 	// hide the button (and its separator) there to keep the topbar honest.
 	const showChatToggle = mode === "edit";
 	return (
@@ -170,28 +178,34 @@ export function EditorTopBar({
 				</span>
 			</span>
 
-			<div className={styles.modeSwitch} role="tablist" aria-label={t("topbar.editorMode")}>
-				{MODES.map((m) => (
-					<button
-						key={m.id}
-						type="button"
-						role="tab"
-						aria-selected={mode === m.id}
-						// Feeds the hidden bold copy that reserves the selected width — see
-						// .modeSwitch button::before.
-						data-label={t(m.labelKey)}
-						onClick={() => onModeChange(m.id)}
-					>
-						<span className={styles.modeLabel}>{t(m.labelKey)}</span>
-					</button>
-				))}
+			<div className={styles.modeSwitch}>
+				<div style={{ display: "contents" }} role="tablist" aria-label={t("topbar.editorMode")}>
+					{MODES.map((m) => (
+						<button
+							key={m.id}
+							type="button"
+							role="tab"
+							aria-selected={mode === m.id}
+							// Feeds the hidden bold copy that reserves the selected width — see
+							// .modeSwitch button::before.
+							data-label={t(m.labelKey)}
+							onClick={() => onModeChange(m.id)}
+						>
+							<span className={styles.modeLabel}>{t(m.labelKey)}</span>
+						</button>
+					))}
+				</div>
+				<button type="button" data-label={t("topbar.modes.rec")} onClick={actions.record}>
+					<span className={styles.modeLabel}>{t("topbar.modes.rec")}</span>
+				</button>
 			</div>
 
+			{showModelSwitcher && (
+				<GlobalModelSwitcher
+					onOpenProviderSettings={actions.openProviderSettings ?? actions.openSettings}
+				/>
+			)}
 			<GlobalTranscriptionProgress
-				onOpenProviderSettings={actions.openProviderSettings ?? actions.openSettings}
-			/>
-
-			<GlobalModelSwitcher
 				onOpenProviderSettings={actions.openProviderSettings ?? actions.openSettings}
 			/>
 

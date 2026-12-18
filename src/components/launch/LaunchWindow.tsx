@@ -489,11 +489,12 @@ export function LaunchWindow() {
 		},
 		[openSourceSelector],
 	);
-	// What the screen-mode device toggles were before camera-only took them over,
-	// so switching back restores them instead of leaving the user in a
-	// configuration they never chose (camera-only forces the mic on and system
-	// audio off).
-	const screenModePrefsRef = useRef<{ systemAudio: boolean; webcam: boolean } | null>(null);
+	const screenModePrefsRef = useRef<{
+		systemAudio: boolean;
+		webcam: boolean;
+		microphone: boolean;
+	} | null>(null);
+	const pendingMicDefault = useRef(false);
 
 	const enterCameraOnlyMode = useCallback(async () => {
 		if (controlsLocked) return;
@@ -516,7 +517,9 @@ export function LaunchWindow() {
 		screenModePrefsRef.current = {
 			systemAudio: systemAudioEnabled,
 			webcam: webcamEnabled,
+			microphone: microphoneEnabled,
 		};
+		pendingMicDefault.current = !microphoneEnabled;
 		// Nothing to select: camera-only never opens the source or area picker, so
 		// any pending "record once a source is chosen" intent is stale.
 		recordAfterSourceSelectionRef.current = false;
@@ -535,6 +538,7 @@ export function LaunchWindow() {
 	}, [
 		closePopovers,
 		controlsLocked,
+		microphoneEnabled,
 		setCaptureArea,
 		setRecordingMode,
 		setSystemAudioEnabled,
@@ -546,10 +550,13 @@ export function LaunchWindow() {
 	const exitCameraOnlyMode = useCallback(() => {
 		const prefs = screenModePrefsRef.current;
 		screenModePrefsRef.current = null;
+		pendingMicDefault.current = false;
+		if (prefs) setMicrophoneEnabled(prefs.microphone);
 		setRecordingMode("screen");
 		setSystemAudioEnabled(prefs?.systemAudio ?? systemAudioEnabled);
 		void setWebcamEnabled(prefs?.webcam ?? webcamEnabled);
 	}, [
+		setMicrophoneEnabled,
 		setRecordingMode,
 		setSystemAudioEnabled,
 		setWebcamEnabled,
@@ -557,15 +564,14 @@ export function LaunchWindow() {
 		webcamEnabled,
 	]);
 
-	// Camera-only turns the microphone on as soon as a device shows up rather
-	// than at mode entry: the list is enumerated lazily, so at entry it can
-	// still be empty for reasons that have nothing to do with hardware.
+	// Wait for lazy enumeration, then apply the default only once per entry.
 	useEffect(() => {
-		if (!isCameraOnly || microphoneEnabled || micDevices.length === 0) return;
-		setMicrophoneEnabled(true);
+		if (!isCameraOnly || !pendingMicDefault.current || !micDevices.length) return;
+		pendingMicDefault.current = false;
+		if (!microphoneEnabled) setMicrophoneEnabled(true);
 	}, [isCameraOnly, microphoneEnabled, micDevices.length, setMicrophoneEnabled]);
 
-	const hasCameraDevice = cameraDevices.length > 0;
+	const cameraUnavailable = isCameraOnly && (!webcamEnabled || cameraDevices.length === 0);
 
 	const handleCameraModeClick = useCallback(() => {
 		if (controlsLocked) return;
@@ -671,90 +677,57 @@ export function LaunchWindow() {
 		setCaptureArea,
 	]);
 
-	const handleRecordButtonClick = useCallback(
-		(sourceSelectedOverride?: boolean) => {
-			if (saving) {
-				return;
-			}
-			if (isCameraOnly && !hasCameraDevice && !recording) {
-				return;
-			}
-			// Linux never detours through the in-app picker: there is nothing for
-			// it to select, and waiting for a selection that can never arrive left
-			// the record button opening a modal instead of recording.
-			// Camera-only short-circuits the same way for the same reason: the
-			// camera is the source, and asking for a screen source here would put
-			// a picker (and a Screen Recording prompt) in front of a take that
-			// never captures the screen.
-			const sourceSelected =
-				isCameraOnly || portalOwnsSource || (sourceSelectedOverride ?? hasSelectedSource);
-			if (!sourceSelected && !recording) {
-				recordAfterSourceSelectionRef.current = true;
-				void openSourceSelector()
-					.then((result) => {
-						if (result.opened) {
-							return;
-						}
-						recordAfterSourceSelectionRef.current = false;
-						// The main process is the authority on who owns the choice,
-						// and it answers synchronously. `portalOwnsSource` is resolved
-						// over IPC, so for a moment after mount it still reads false —
-						// and a Record click landing in that window used to open a
-						// selector that refused, leaving the click doing nothing at
-						// all. Honouring the refusal starts the recording instead,
-						// whatever the local state has caught up to.
-						if (result.reason === "portal-owns-selection" && !recording) {
-							toggleRecording();
-						}
-					})
-					.catch(() => {
-						recordAfterSourceSelectionRef.current = false;
-					});
-				return;
-			}
+	const handleRecordClick = useCallback(() => {
+		if (saving) {
+			return;
+		}
+		if (cameraUnavailable && !recording) {
+			return;
+		}
+		// Linux never detours through the in-app picker: there is nothing for
+		// it to select, and waiting for a selection that can never arrive left
+		// the record button opening a modal instead of recording.
+		// Camera-only short-circuits the same way for the same reason: the
+		// camera is the source, and asking for a screen source here would put
+		// a picker (and a Screen Recording prompt) in front of a take that
+		// never captures the screen.
+		const sourceSelected = isCameraOnly || portalOwnsSource || hasSelectedSource;
+		if (!sourceSelected && !recording) {
+			recordAfterSourceSelectionRef.current = true;
+			void openSourceSelector()
+				.then((result) => {
+					if (result.opened) {
+						return;
+					}
+					recordAfterSourceSelectionRef.current = false;
+					// The main process is the authority on who owns the choice,
+					// and it answers synchronously. `portalOwnsSource` is resolved
+					// over IPC, so for a moment after mount it still reads false —
+					// and a Record click landing in that window used to open a
+					// selector that refused, leaving the click doing nothing at
+					// all. Honouring the refusal starts the recording instead,
+					// whatever the local state has caught up to.
+					if (result.reason === "portal-owns-selection" && !recording) {
+						toggleRecording();
+					}
+				})
+				.catch(() => {
+					recordAfterSourceSelectionRef.current = false;
+				});
+			return;
+		}
 
-			toggleRecording();
-		},
-		[
-			hasCameraDevice,
-			hasSelectedSource,
-			isCameraOnly,
-			portalOwnsSource,
-			openSourceSelector,
-			recording,
-			saving,
-			toggleRecording,
-		],
-	);
-	const handleRecordClick = useCallback(() => handleRecordButtonClick(), [handleRecordButtonClick]);
-
-	// The editor's Rec-mode stage sends this once it hands off to the HUD
-	// (source + prefs already persisted via IPC), so the user doesn't have to
-	// click Record a second time after "Start recording" reopens this window.
-	// The auto-start signal can arrive before this window's own initial
-	// `getSelectedSource` round-trip has resolved, so `hasSelectedSource` may
-	// still be stale — fetch a fresh value here instead of trusting it, otherwise
-	// auto-start can wrongly fall through to opening the source selector.
-	const handleRecordButtonClickRef = useRef(handleRecordButtonClick);
-	handleRecordButtonClickRef.current = handleRecordButtonClick;
-	const hasSelectedSourceRef = useRef(hasSelectedSource);
-	hasSelectedSourceRef.current = hasSelectedSource;
-	useEffect(() => {
-		return window.electronAPI?.onAutoStartRecording?.(() => {
-			void (async () => {
-				let sourceSelected = hasSelectedSourceRef.current;
-				try {
-					const source = await window.electronAPI?.getSelectedSource?.();
-					sourceSelected = !!source;
-					applySelectedSource(source ?? null);
-				} catch (error) {
-					console.warn("Failed to refresh selected source before auto-start:", error);
-				}
-				handleRecordButtonClickRef.current(sourceSelected);
-			})();
-		});
-	}, [applySelectedSource]);
-
+		toggleRecording();
+	}, [
+		cameraUnavailable,
+		hasSelectedSource,
+		isCameraOnly,
+		portalOwnsSource,
+		openSourceSelector,
+		recording,
+		saving,
+		toggleRecording,
+	]);
 	const sendHudOverlayHide = useCallback(() => {
 		window.electronAPI?.hudOverlayHide?.();
 	}, []);
@@ -879,7 +852,10 @@ export function LaunchWindow() {
 			})
 			.then((result) => {
 				if (result?.action === "select") handleChooseMicDevice(result.id);
-				if (result?.action === "disable") setMicrophoneEnabled(false);
+				if (result?.action === "disable") {
+					pendingMicDefault.current = false;
+					setMicrophoneEnabled(false);
+				}
 			})
 			.catch((error) => {
 				console.warn("Failed to open the native microphone menu:", error);
@@ -909,6 +885,7 @@ export function LaunchWindow() {
 	const toggleMicrophone = useCallback(() => {
 		if (controlsLocked) return;
 		closePopovers();
+		pendingMicDefault.current = false;
 		setMicrophoneEnabled(!microphoneEnabled);
 	}, [closePopovers, controlsLocked, microphoneEnabled, setMicrophoneEnabled]);
 
@@ -1253,7 +1230,7 @@ export function LaunchWindow() {
 
 							<HudPrimaryRecordButton
 								label={editorT("rec.startRecording")}
-								disabled={controlsLocked || (isCameraOnly && !hasCameraDevice)}
+								disabled={controlsLocked || cameraUnavailable}
 								compact={isVertical}
 								onClick={handleRecordClick}
 							/>
