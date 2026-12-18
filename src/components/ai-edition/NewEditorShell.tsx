@@ -54,6 +54,7 @@ import v4 from "./v4/EditorShellV4.module.css";
 import { type EditorMode, EditorTopBar } from "./v4/EditorTopBar";
 import { type Facet, FloatingInspector } from "./v4/FloatingInspector";
 import { MediaStage } from "./v4/MediaStage";
+import { PreviewToolbar } from "./v4/PreviewToolbar";
 import { V4Timeline } from "./v4/V4Timeline";
 
 interface SeekTarget {
@@ -1152,7 +1153,7 @@ export function NewEditorShell() {
 	};
 
 	return (
-		<div className={v4.app} style={{ gridTemplateRows: `58px 1fr ${timelineRow}` }}>
+		<div className={v4.app} style={{ gridTemplateRows: `48px 1fr ${timelineRow}` }}>
 			{TRANSCRIPTION_FEATURE_ENABLED ? <AutoTranscriptionRuntime /> : null}
 			<NativePlaybackSync visibleClips={visibleClips} clips={clips} />
 			<EditorTopBar
@@ -1203,15 +1204,16 @@ export function NewEditorShell() {
 				<section className={v4.stage} aria-label={te("shell.previewStage")}>
 					{mode === "edit" ? (
 						<>
+							<PreviewToolbar variant="bar" canCrop={clips.length > 0} onCrop={handleOpenCrop} />
 							<div
 								style={{
 									position: "absolute",
 									inset: 0,
-									// Right padding reserves the docked inspector footprint (64px facet rail,
+									// Right padding reserves the docked inspector footprint (46px facet rail,
 									// plus 320px inspector drawer when open or when a timeline region is selected)
 									// so the video smoothly resizes into the remaining space instead of sitting
 									// underneath the panel.
-									padding: `16px ${inspectorOpen || tl.selection !== null ? 396 : 76}px 16px 16px`,
+									padding: `54px ${inspectorOpen || tl.selection !== null ? 378 : 58}px 16px 16px`,
 									transition: "padding-right var(--motion-base) var(--ease)",
 									boxSizing: "border-box",
 								}}

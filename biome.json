@@ -3,7 +3,13 @@
 	"vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
 	"files": {
 		"ignoreUnknown": false,
-		"includes": ["**", "!**/*.css", "!**/design/**", "!**/.worktrees/**"]
+		"includes": [
+			"**",
+			"!**/*.css",
+			"!**/design/**",
+			"!**/.worktrees/**",
+			"!**/skills/impeccable/**"
+		]
 	},
 	"formatter": {
 		"enabled": true,

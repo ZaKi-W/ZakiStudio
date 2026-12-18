@@ -788,7 +788,8 @@
 .transport {
 	display: flex;
 	align-items: center;
-	gap: 4px;
+	justify-content: center;
+	gap: 5px;
 	flex: 1;
 	min-width: 0;
 }
@@ -821,10 +822,11 @@
 }
 .transport .time {
 	font-family: var(--font-mono);
-	font-size: var(--fs-app-sm);
+	font-variant-numeric: tabular-nums;
+	font-size: 11.5px;
 	color: var(--fg);
-	letter-spacing: 0.02em;
-	min-width: 90px;
+	letter-spacing: 0.01em;
+	min-width: 88px;
 	text-align: center;
 	flex-shrink: 0;
 }

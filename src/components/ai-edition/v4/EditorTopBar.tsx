@@ -9,6 +9,7 @@ import {
 	Undo2,
 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useScopedT } from "@/contexts/I18nContext";
 import { useLlmStore } from "@/lib/ai-edition/store/llmStore";
 import styles from "./EditorShellV4.module.css";
@@ -61,6 +62,7 @@ export function EditorTopBar({
 }: EditorTopBarProps) {
 	const t = useScopedT("editor");
 	const showModelSwitcher = useLlmStore((s) => s.showModelSwitcher);
+	const [projectMenuOpen, setProjectMenuOpen] = useState(false);
 
 	// Transcription actions need the provider state even when the picker is hidden.
 	const refresh = useLlmStore((s) => s.refresh);
@@ -94,29 +96,53 @@ export function EditorTopBar({
 				) : null}
 			</span>
 			<ProjectNameField title={projectTitle} onRename={actions.renameProject} />
-			<span className={styles.sep} aria-hidden />
+			<Popover open={projectMenuOpen} onOpenChange={setProjectMenuOpen}>
+				<PopoverTrigger asChild>
+					<button
+						type="button"
+						className={styles.iconBtn}
+						title={t("topbar.openProject")}
+						aria-label={t("topbar.openProject")}
+					>
+						<FolderOpen size={16} />
+					</button>
+				</PopoverTrigger>
+				<PopoverContent
+					align="start"
+					sideOffset={6}
+					animated={false}
+					className="w-auto border-0 bg-transparent p-0 shadow-none"
+				>
+					<div className={styles.aspectRatioMenu} style={{ width: 176 }}>
+						<button
+							type="button"
+							className={styles.aspectRatioItem}
+							onClick={() => {
+								setProjectMenuOpen(false);
+								actions.openProject();
+							}}
+						>
+							<FolderOpen size={14} />
+							<span>{t("topbar.openProject")}</span>
+						</button>
+						<button
+							type="button"
+							className={styles.aspectRatioItem}
+							onClick={() => {
+								setProjectMenuOpen(false);
+								actions.newProject();
+							}}
+						>
+							<FolderPlus size={14} />
+							<span>{t("topbar.newProject")}</span>
+						</button>
+					</div>
+				</PopoverContent>
+			</Popover>
 			<button
 				type="button"
 				className={styles.iconBtn}
-				title={t("topbar.openProject")}
-				aria-label={t("topbar.openProject")}
-				onClick={actions.openProject}
-			>
-				<FolderOpen size={16} />
-			</button>
-			<button
-				type="button"
-				className={styles.iconBtn}
-				title={t("topbar.newProject")}
-				aria-label={t("topbar.newProject")}
-				onClick={actions.newProject}
-			>
-				<FolderPlus size={16} />
-			</button>
-			<button
-				type="button"
-				className={styles.iconBtn}
-				title={t("topbar.saveProject")}
+				title={`${t("topbar.saveProject")} (${dirty ? t("topbar.unsaved") : t("topbar.saved")})`}
 				aria-label={t("topbar.saveProject")}
 				onClick={actions.save}
 				style={{ position: "relative" }}
@@ -158,25 +184,6 @@ export function EditorTopBar({
 			>
 				<Redo2 size={16} />
 			</button>
-			<span className={styles.sep} aria-hidden />
-			{/* Both states are always rendered, stacked in one grid cell, so the slot
-			    keeps the width of the longer label and the bar doesn't twitch every
-			    time the document goes dirty. The inactive one is visibility:hidden,
-			    which also takes it out of the accessibility tree. */}
-			<span className={styles.saved}>
-				<span className={styles.savedState} data-on={!dirty}>
-					<span className={styles.dot} aria-hidden />
-					{t("topbar.saved")}
-				</span>
-				<span className={styles.savedState} data-on={dirty}>
-					<span
-						className={styles.dot}
-						aria-hidden
-						style={{ background: "var(--warn)", boxShadow: "0 0 0 3px var(--warn-soft)" }}
-					/>
-					{t("topbar.unsaved")}
-				</span>
-			</span>
 
 			<div className={styles.modeSwitch}>
 				<div style={{ display: "contents" }} role="tablist" aria-label={t("topbar.editorMode")}>

@@ -36,7 +36,8 @@
 		"mosaicPixelate": "Mosaic",
 		"mosaicBlur": "Blur",
 		"mosaicSolid": "Solid",
-		"tilt3D": "Nghiêng 3D"
+		"tilt3D": "Nghiêng 3D",
+		"effects": "Hiệu ứng"
 	},
 	"emptyState": {
 		"noVideo": "Chưa tải video",

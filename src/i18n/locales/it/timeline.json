@@ -36,7 +36,8 @@
 		"mosaicPixelate": "Mosaic",
 		"mosaicBlur": "Blur",
 		"mosaicSolid": "Solid",
-		"tilt3D": "Inclinazione 3D"
+		"tilt3D": "Inclinazione 3D",
+		"effects": "Effetti"
 	},
 	"emptyState": {
 		"noVideo": "Nessun video caricato",

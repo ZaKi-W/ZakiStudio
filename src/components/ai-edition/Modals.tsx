@@ -1223,14 +1223,17 @@ export function UnsavedChangesModal({
 	const td = useScopedT("dialogs");
 	const tc = useScopedT("common");
 	const titleKeys: Record<UnsavedChangesModalProps["action"], string> = {
-		close: "modal.closeTitle",
-		new: "modal.newTitle",
-		open: "modal.openTitle",
-		record: "modal.recordTitle",
+		close: "unsavedChanges.modal.closeTitle",
+		new: "unsavedChanges.modal.newTitle",
+		open: "unsavedChanges.modal.openTitle",
+		record: "unsavedChanges.modal.recordTitle",
 	};
 	const copy = {
 		title: td(titleKeys[action]),
-		body: action === "close" ? td("modal.closeBody") : td("modal.sharedBody"),
+		body:
+			action === "close"
+				? td("unsavedChanges.modal.closeBody")
+				: td("unsavedChanges.modal.sharedBody"),
 	};
 	return (
 		<ModalShell open={open} onClose={onClose} title={copy.title} subtitle={copy.body}>
@@ -1254,7 +1257,7 @@ export function UnsavedChangesModal({
 						color: "var(--fg-2)",
 					}}
 				>
-					{td("modal.notSavedYet")}
+					{td("unsavedChanges.modal.notSavedYet")}
 				</div>
 			</div>
 			<div
@@ -1280,7 +1283,7 @@ export function UnsavedChangesModal({
 					onClick={() => onChoose("discard")}
 					disabled={busy}
 				>
-					{td("modal.discard")}
+					{td("unsavedChanges.modal.discard")}
 				</button>
 				<button
 					type="button"
@@ -1288,7 +1291,7 @@ export function UnsavedChangesModal({
 					onClick={() => onChoose("save")}
 					disabled={busy}
 				>
-					{busy ? td("modal.saving") : td("modal.saveAndContinue")}
+					{busy ? td("unsavedChanges.modal.saving") : td("unsavedChanges.modal.saveAndContinue")}
 				</button>
 			</div>
 		</ModalShell>

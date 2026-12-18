@@ -7,20 +7,19 @@ import {
 	Clock,
 	Copy,
 	Loader2,
-	Minimize2,
-	Pencil,
+	MoreHorizontal,
 	Plus,
 	RotateCcw,
 	Settings,
 	ShieldCheck,
 	Sparkles,
-	Trash2,
 	Wrench,
 	X,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { toast } from "sonner";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useScopedT } from "@/contexts/I18nContext";
 import { ensureDocument } from "@/lib/ai-edition/schema";
 import { useLlmStore } from "@/lib/ai-edition/store/llmStore";
@@ -1046,64 +1045,30 @@ export function LeftPanel() {
 								<ChevronDown size={11} aria-hidden="true" />
 							</button>
 						)}
-						{activeSessionId && editingSessionId !== activeSessionId ? (
-							<div className={styles.chatSessionInlineBtns}>
-								<button
-									type="button"
-									className={styles.chatIconBtn}
-									title={t("chat.renameConversation")}
-									aria-label={t("chat.renameConversation")}
-									onClick={() => {
-										if (currentSession) beginEditTitle(activeSessionId, currentSession.title);
-									}}
-								>
-									<Pencil size={12} />
-								</button>
-								<button
-									type="button"
-									className={styles.chatIconBtn}
-									title={t("chat.deleteConversation")}
-									aria-label={t("chat.deleteConversation")}
-									onClick={() => {
-										if (!currentSession) return;
-										if (
-											window.confirm(
-												t("chat.confirmDeleteConversation", { title: currentSession.title }),
-											)
-										) {
-											void handleDelete(activeSessionId);
-										}
-									}}
-								>
-									<Trash2 size={12} />
-								</button>
-							</div>
-						) : null}
 					</div>
 
 					<div className={styles.chatTopBarActions}>
-						{messages.length > 0 ? (
-							<span
+						{messages.length >= 4 || budget.ratio >= 0.7 ? (
+							<button
+								type="button"
 								className={styles.ctxPill}
-								title={t("chat.contextTooltip", {
+								style={{
+									cursor: activeSessionId && !compactNowPending ? "pointer" : "default",
+									border: 0,
+								}}
+								title={`${t("chat.compactContext")} · ${t("chat.contextTooltip", {
 									usedTokens: budget.usedTokens,
 									budgetTokens: budget.budgetTokens,
-								})}
+								})}`}
+								aria-label={t("chat.compactContext")}
+								onClick={() => {
+									if (activeSessionId && !compactNowPending && messages.length >= 4) {
+										void compactNow();
+									}
+								}}
 							>
 								<span className={styles.d} aria-hidden />
 								{Math.min(100, Math.round(budget.ratio * 100))}%
-							</span>
-						) : null}
-						{messages.length >= 4 ? (
-							<button
-								type="button"
-								className={styles.chatIconBtn}
-								title={t("chat.compactContext")}
-								aria-label={t("chat.compactContext")}
-								onClick={() => void compactNow()}
-								disabled={!activeSessionId || compactNowPending}
-							>
-								<Minimize2 size={13} />
 							</button>
 						) : null}
 						<button
@@ -1115,6 +1080,70 @@ export function LeftPanel() {
 						>
 							<Plus size={14} />
 						</button>
+						{activeSessionId && currentSession ? (
+							<Popover>
+								<PopoverTrigger asChild>
+									<button
+										type="button"
+										className={styles.chatIconBtn}
+										title={t("chat.history")}
+										aria-label={t("chat.history")}
+									>
+										<MoreHorizontal size={13} />
+									</button>
+								</PopoverTrigger>
+								<PopoverContent
+									align="end"
+									sideOffset={6}
+									animated={false}
+									className="w-auto p-1"
+									style={{
+										background: "var(--surface-1)",
+										border: "1px solid var(--border-hi)",
+										borderRadius: 10,
+										minWidth: 148,
+									}}
+								>
+									<button
+										type="button"
+										className={styles.chatIconBtn}
+										style={{
+											width: "100%",
+											justifyContent: "flex-start",
+											padding: "6px 10px",
+											height: "auto",
+											fontSize: 12,
+										}}
+										onClick={() => beginEditTitle(activeSessionId, currentSession.title)}
+									>
+										{t("chat.renameConversation")}
+									</button>
+									<button
+										type="button"
+										className={styles.chatIconBtn}
+										style={{
+											width: "100%",
+											justifyContent: "flex-start",
+											padding: "6px 10px",
+											height: "auto",
+											fontSize: 12,
+											color: "var(--danger)",
+										}}
+										onClick={() => {
+											if (
+												window.confirm(
+													t("chat.confirmDeleteConversation", { title: currentSession.title }),
+												)
+											) {
+												void handleDelete(activeSessionId);
+											}
+										}}
+									>
+										{t("chat.deleteConversation")}
+									</button>
+								</PopoverContent>
+							</Popover>
+						) : null}
 						<button
 							type="button"
 							className={styles.chatIconBtn}

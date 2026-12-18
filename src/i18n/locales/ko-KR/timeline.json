@@ -36,7 +36,8 @@
 		"mosaicPixelate": "Mosaic",
 		"mosaicBlur": "Blur",
 		"mosaicSolid": "Solid",
-		"tilt3D": "3D 틸트"
+		"tilt3D": "3D 틸트",
+		"effects": "효과"
 	},
 	"emptyState": {
 		"noVideo": "불러온 비디오 없음",

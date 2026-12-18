@@ -593,6 +593,7 @@ describe("V4Timeline stacked & collapsible effect lanes", () => {
 		useProjectStore.setState({ currentTimeSec: 42 });
 		const { tl } = renderTimeline();
 
+		fireEvent.click(screen.getByTestId("timeline-quick-add-trigger"));
 		fireEvent.click(screen.getByTestId("timeline-quick-add-tilt3d"));
 		expect(tl.addTilt3D).toHaveBeenCalledWith(1, 42);
 
@@ -604,6 +605,7 @@ describe("V4Timeline stacked & collapsible effect lanes", () => {
 		localStorage.removeItem("os-editor-timeline-effect-layout");
 		renderTimeline();
 
+		fireEvent.click(screen.getByTestId("timeline-view-options-trigger"));
 		fireEvent.click(screen.getByTestId("timeline-effect-layout-toggle"));
 
 		expect(screen.getByTestId("timeline-zoom-lane")).toBeInTheDocument();
@@ -738,6 +740,7 @@ describe("V4Timeline magnetic snapping", () => {
 		localStorage.removeItem("os-editor-timeline-snap");
 		renderTimeline();
 
+		fireEvent.click(screen.getByTestId("timeline-view-options-trigger"));
 		const toggle = screen.getByTestId("timeline-snap-toggle");
 		expect(toggle).toHaveAttribute("aria-pressed", "true");
 
