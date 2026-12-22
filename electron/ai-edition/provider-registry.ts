@@ -126,6 +126,16 @@ export const PROVIDER_DEFINITIONS: ProviderDefinition[] = [
 		setupHint: "Use MINIMAX_TOKEN_PLAN_API_KEY or paste a MiniMax token-plan API key.",
 	},
 	{
+		id: "antigravity-cli",
+		label: "Antigravity CLI (Local)",
+		defaultModel: "gemini-4-neon-medium",
+		authKind: "local-cli",
+		supportsReasoningEffort: true,
+		envKeys: [],
+		setupHint:
+			"Connects to your local `agy` (Antigravity CLI) using your signed-in Antigravity account. Powers chat, captions, and full autonomous AI VFX Packaging with no API key required.",
+	},
+	{
 		id: "codex-cli",
 		label: "Codex CLI (Local)",
 		defaultModel: "",
@@ -206,6 +216,14 @@ export function normalizeProviderId(provider?: string): string | undefined {
 	if (normalized === "gemini") return "google";
 	if (normalized === "codex" || normalized === "codex-app-server" || normalized === "local-codex") {
 		return "codex-cli";
+	}
+	if (
+		normalized === "antigravity" ||
+		normalized === "agy" ||
+		normalized === "agy-cli" ||
+		normalized === "local-antigravity"
+	) {
+		return "antigravity-cli";
 	}
 	const def = PROVIDER_DEFINITIONS.find((p) => p.id === normalized);
 	return def?.id;

@@ -251,7 +251,7 @@ function ProviderList({
 		const summary = summaryById.get(def.id);
 		const subtitle =
 			def.authKind === "local-cli"
-				? (summary?.detail ?? te("providerSettings.localCliDefaultModel"))
+				? (summary?.detail ?? (def.defaultModel || te("providerSettings.localCliDefaultModel")))
 				: def.defaultModel || "—";
 
 		return (
@@ -597,7 +597,13 @@ function ProviderForm({
 			{isLocalCli ? (
 				<>
 					<Field
-						label={te("providerSettings.localCliStatusLabel")}
+						label={
+							def.id === "antigravity-cli"
+								? "Antigravity CLI (agy)"
+								: def.id === "codex-cli"
+									? "Codex CLI (codex)"
+									: te("providerSettings.localCliStatusLabel")
+						}
 						hint={detectedExecutablePath ?? undefined}
 					>
 						<div
@@ -640,7 +646,9 @@ function ProviderForm({
 						<input
 							type="text"
 							value={config?.executablePath ?? ""}
-							placeholder={detectedExecutablePath ?? "codex"}
+							placeholder={
+								detectedExecutablePath ?? (def.id === "antigravity-cli" ? "agy" : "codex")
+							}
 							onChange={(e) =>
 								setConfig({
 									...(config ?? { provider: def.id, model: def.defaultModel }),

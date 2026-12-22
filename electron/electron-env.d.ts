@@ -57,6 +57,9 @@ interface Window {
 		onAiEditionChatEvent: (
 			callback: (event: import("../src/native/contracts").AiEditionChatEvent) => void,
 		) => () => void;
+		onAiEditionVfxEvent: (
+			callback: (event: import("../src/native/contracts").AiEditionVfxEvent) => void,
+		) => () => void;
 		/** Portrait matte generation progress, pushed per helper tick while a job runs. */
 		onMatteProgress: (
 			callback: (event: import("../src/native/contracts").MatteProgressEvent) => void,

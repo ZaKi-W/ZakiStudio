@@ -140,6 +140,17 @@ export async function translateCaptionSegments(
 				binaryPath: options.executablePath,
 				signal: options.signal,
 			});
+	} else if (options.provider === "antigravity-cli") {
+		const { runAntigravityTextCompletion } = await import("./antigravity-cli");
+		invokeBatch = (userPrompt) =>
+			runAntigravityTextCompletion({
+				systemPrompt: SYSTEM_PROMPT,
+				userPrompt,
+				model: options.model,
+				reasoningEffort: options.reasoningEffort,
+				executablePath: options.executablePath,
+				signal: options.signal,
+			});
 	} else {
 		// Built once, not per batch: a long transcript is a lot of batches and the
 		// model object is reusable across all of them.

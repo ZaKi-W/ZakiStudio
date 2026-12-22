@@ -119,7 +119,8 @@
 		"modes": {
 			"media": "Medya",
 			"edit": "Düzenle",
-			"rec": "Kayıt"
+			"rec": "Kayıt",
+			"vfx": "AI VFX"
 		},
 		"recordScreen": "Kaydet",
 		"undo": "Geri al",
@@ -495,10 +496,10 @@
 		"save": "Kaydet",
 		"saveAndUse": "Kaydet ve kullan",
 		"pillLocalCli": "Yerel CLI",
-		"localCliDefaultModel": "Varsayılan (Codex CLI)",
-		"localCliStatusLabel": "Yerel Codex CLI",
+		"localCliDefaultModel": "Varsayılan (Yerel CLI)",
+		"localCliStatusLabel": "Yerel CLI",
 		"localCliRescan": "Yeniden tara",
-		"executablePathLabel": "Codex yürütülebilir dosya yolu (isteğe bağlı)",
+		"executablePathLabel": "CLI yürütülebilir dosya yolu (isteğe bağlı)",
 		"executablePathHint": "PATH, Homebrew, nvm veya fnm üzerinden otomatik algılama için boş bırakın.",
 		"sectionLocalCli": "Yerel yapay zekâ (API anahtarı gerekmez)",
 		"sectionCloudApi": "Bulut API anahtarları",

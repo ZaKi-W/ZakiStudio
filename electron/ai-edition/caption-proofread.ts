@@ -143,6 +143,17 @@ export async function proofreadCaptionSegments(
 				binaryPath: options.executablePath,
 				signal: options.signal,
 			});
+	} else if (options.provider === "antigravity-cli") {
+		const { runAntigravityTextCompletion } = await import("./antigravity-cli");
+		invokeBatch = (userPrompt) =>
+			runAntigravityTextCompletion({
+				systemPrompt: SYSTEM_PROMPT,
+				userPrompt,
+				model: options.model,
+				reasoningEffort: options.reasoningEffort,
+				executablePath: options.executablePath,
+				signal: options.signal,
+			});
 	} else {
 		let model: Awaited<ReturnType<typeof createOpenScreenChatModel>>;
 		try {

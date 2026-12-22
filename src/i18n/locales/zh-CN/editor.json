@@ -119,7 +119,8 @@
 		"modes": {
 			"media": "媒体",
 			"edit": "编辑",
-			"rec": "录制"
+			"rec": "录制",
+			"vfx": "AI 特效包装"
 		},
 		"recordScreen": "录屏",
 		"undo": "撤销",
@@ -495,10 +496,10 @@
 		"save": "保存",
 		"saveAndUse": "保存并使用",
 		"pillLocalCli": "本地 CLI",
-		"localCliDefaultModel": "默认（跟随 Codex CLI）",
-		"localCliStatusLabel": "本机 Codex CLI 状态",
+		"localCliDefaultModel": "默认（跟随本地 CLI）",
+		"localCliStatusLabel": "本机 CLI 状态",
 		"localCliRescan": "重新扫描",
-		"executablePathLabel": "Codex 可执行文件路径（可选）",
+		"executablePathLabel": "CLI 可执行文件路径（可选）",
 		"executablePathHint": "留空将自动从 PATH、Homebrew、nvm 或 fnm 探测。",
 		"sectionLocalCli": "本机 AI（订阅额度 / 免 Key）",
 		"sectionCloudApi": "云端 API Key",

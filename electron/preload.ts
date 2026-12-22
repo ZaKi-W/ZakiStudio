@@ -15,7 +15,11 @@ import type { NativeMacRecordingRequest } from "../src/lib/nativeMacRecording";
 import type { NativeWindowsRecordingRequest } from "../src/lib/nativeWindowsRecording";
 import type { RecordingSession, StoreRecordedSessionInput } from "../src/lib/recordingSession";
 import type { ShortcutBinding } from "../src/lib/shortcuts";
-import type { AiEditionChatEvent, MatteProgressEvent } from "../src/native/contracts";
+import type {
+	AiEditionChatEvent,
+	AiEditionVfxEvent,
+	MatteProgressEvent,
+} from "../src/native/contracts";
 import { NATIVE_BRIDGE_CHANNEL, type NativeBridgeRequest } from "../src/native/contracts";
 
 import type {
@@ -444,6 +448,11 @@ contextBridge.exposeInMainWorld("electronAPI", {
 		const listener = (_e: unknown, payload: AiEditionChatEvent) => callback(payload);
 		ipcRenderer.on("ai-edition.chat-event", listener);
 		return () => ipcRenderer.removeListener("ai-edition.chat-event", listener);
+	},
+	onAiEditionVfxEvent: (callback: (event: AiEditionVfxEvent) => void) => {
+		const listener = (_e: unknown, payload: AiEditionVfxEvent) => callback(payload);
+		ipcRenderer.on("ai-edition.vfx-event", listener);
+		return () => ipcRenderer.removeListener("ai-edition.vfx-event", listener);
 	},
 	onMatteProgress: (callback: (event: MatteProgressEvent) => void) => {
 		const listener = (_e: unknown, payload: MatteProgressEvent) => callback(payload);

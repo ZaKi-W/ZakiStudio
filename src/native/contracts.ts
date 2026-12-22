@@ -318,7 +318,12 @@ export interface AiEditionLlmConfig {
 	allowAgentEdits?: boolean;
 }
 
-export type AiEditionLlmCredentialKind = "api-key" | "codex" | "github-device" | "github-pat";
+export type AiEditionLlmCredentialKind =
+	| "api-key"
+	| "codex"
+	| "antigravity"
+	| "github-device"
+	| "github-pat";
 
 export interface AiEditionLlmSnapshot {
 	providerConfigs?: Record<string, AiEditionLlmConfig>;
@@ -738,6 +743,75 @@ export type NativeBridgeRequest =
 	  }
 	| {
 			domain: "aiEdition";
+			action: "vfx.getState";
+			payload: { projectId: string; document: unknown };
+			requestId?: string;
+	  }
+	| {
+			domain: "aiEdition";
+			action: "vfx.prepareBaseCut";
+			payload: { projectId: string; document: unknown; force?: boolean };
+			requestId?: string;
+	  }
+	| {
+			domain: "aiEdition";
+			action: "vfx.run";
+			payload: {
+				projectId: string;
+				document: unknown;
+				prompt: string;
+				engine: AiEditionVfxEngineId;
+				model?: string;
+				reasoningEffort?: string;
+				newConversation?: boolean;
+				freeformMode?: boolean;
+			};
+			requestId?: string;
+	  }
+	| {
+			domain: "aiEdition";
+			action: "vfx.cancel";
+			payload: { projectId: string };
+			requestId?: string;
+	  }
+	| {
+			domain: "aiEdition";
+			action: "vfx.selectVersion";
+			payload: { projectId: string; document: unknown; versionId: string | null };
+			requestId?: string;
+	  }
+	| {
+			domain: "aiEdition";
+			action: "vfx.deleteVersion";
+			payload: { projectId: string; document: unknown; versionId: string };
+			requestId?: string;
+	  }
+	| {
+			domain: "aiEdition";
+			action: "vfx.resetSession";
+			payload: { projectId: string; document: unknown };
+			requestId?: string;
+	  }
+	| {
+			domain: "aiEdition";
+			action: "vfx.exportVersion";
+			payload: { projectId: string; versionId: string | null; defaultFileName?: string };
+			requestId?: string;
+	  }
+	| {
+			domain: "aiEdition";
+			action: "vfx.cancelExport";
+			payload: { projectId: string };
+			requestId?: string;
+	  }
+	| {
+			domain: "aiEdition";
+			action: "vfx.openWorkspace";
+			payload: { projectId: string };
+			requestId?: string;
+	  }
+	| {
+			domain: "aiEdition";
 			action: "chat.compactNow";
 			payload: { projectId: string; sessionId: string };
 			requestId?: string;
@@ -942,6 +1016,91 @@ export type AiEditionChatEvent =
 	| { kind: "toolStart"; sessionId: string; name: string; args: unknown }
 	| { kind: "toolEnd"; sessionId: string; name: string; ok: boolean; summary?: string }
 	| { kind: "error"; sessionId: string; message: string };
+
+export type AiEditionVfxEngineId = "antigravity-cli" | "codex-cli";
+
+export interface AiEditionVfxToolLogEntry {
+	name: string;
+	ok: boolean;
+	summary?: string;
+}
+
+export interface AiEditionVfxChatMessage {
+	id: string;
+	role: "user" | "assistant";
+	content: string;
+	createdAt: string;
+	engine?: AiEditionVfxEngineId;
+	model?: string;
+	thinking?: string;
+	toolCalls?: AiEditionVfxToolLogEntry[];
+	versionId?: string;
+	durationMs?: number;
+	error?: string;
+}
+
+export interface AiEditionVfxBaseCutInfo {
+	filePath: string;
+	editFingerprint: string;
+	bakedAt: string;
+	durationSec: number;
+	width: number;
+	height: number;
+	fps: number;
+	hasAudio: boolean;
+	fileSizeBytes: number;
+}
+
+export interface AiEditionVfxPackagedVersion {
+	id: string;
+	label: string;
+	kind: "scene" | "video";
+	filePath: string;
+	createdAt: string;
+	prompt: string;
+	summary: string;
+	engine: AiEditionVfxEngineId;
+	model: string;
+	editFingerprint: string;
+	conversationId: string | null;
+	durationSec: number;
+	fileSizeBytes: number;
+}
+
+export interface AiEditionVfxProjectState {
+	projectId: string;
+	workspaceDir: string;
+	baseCut: AiEditionVfxBaseCutInfo | null;
+	baseCutStale: boolean;
+	currentEditFingerprint: string;
+	versions: AiEditionVfxPackagedVersion[];
+	activeVersionId: string | null;
+	messages: AiEditionVfxChatMessage[];
+	conversationId: string | null;
+	engine: AiEditionVfxEngineId;
+	model: string;
+	running: boolean;
+}
+
+export type AiEditionVfxEvent =
+	| {
+			kind: "stage";
+			projectId: string;
+			stage: "baking" | "running" | "archiving" | "exporting" | "done";
+			message: string;
+	  }
+	| {
+			kind: "exportProgress";
+			projectId: string;
+			frame: number;
+			totalFrames: number;
+			percent: number;
+	  }
+	| { kind: "text"; projectId: string; delta: string }
+	| { kind: "thinking"; projectId: string; delta: string }
+	| { kind: "toolStart"; projectId: string; name: string; args: unknown }
+	| { kind: "toolEnd"; projectId: string; name: string; ok: boolean; summary?: string }
+	| { kind: "error"; projectId: string; message: string };
 
 export interface NativeBridgeEvent<TPayload = unknown> {
 	name: NativeBridgeEventName;

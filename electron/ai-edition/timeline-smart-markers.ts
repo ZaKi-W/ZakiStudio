@@ -305,6 +305,18 @@ async function createCompletion(options: Options, systemPrompt: string) {
 				signal,
 			});
 	}
+	if (options.provider === "antigravity-cli") {
+		const { runAntigravityTextCompletion } = await import("./antigravity-cli");
+		return (userPrompt: string, signal: AbortSignal) =>
+			runAntigravityTextCompletion({
+				systemPrompt,
+				userPrompt,
+				model: options.model,
+				reasoningEffort: options.reasoningEffort,
+				executablePath: options.executablePath,
+				signal,
+			});
+	}
 	const { createOpenScreenChatModel, messageContentToText } = await import(
 		"./deep-agent/chat-model"
 	);

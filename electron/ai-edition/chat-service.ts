@@ -408,23 +408,35 @@ export async function runChat(
 					editsAllowed,
 					cursor: env.cursor,
 				})
-			: await (await import("./deep-agent/service")).invokeOpenScreenAgent({
-					document: workingDocument ?? emptyDocumentForTextOnly(projectId),
-					model: {
-						provider: config.provider,
+			: def.id === "antigravity-cli"
+				? await (await import("./antigravity-agent")).invokeAntigravityAgent({
+						document: workingDocument ?? emptyDocumentForTextOnly(projectId),
 						model: config.model,
-						apiKey: apiKey ?? undefined,
-						baseUrl: config.baseUrl,
+						executablePath: config.executablePath,
 						reasoningEffort: config.reasoningEffort,
-					},
-					history,
-					userMessage: message,
-					sink: agentSink,
-					editsAllowed,
-					cursor: env.cursor,
-				});
+						history,
+						userMessage: message,
+						sink: agentSink,
+						editsAllowed,
+						cursor: env.cursor,
+					})
+				: await (await import("./deep-agent/service")).invokeOpenScreenAgent({
+						document: workingDocument ?? emptyDocumentForTextOnly(projectId),
+						model: {
+							provider: config.provider,
+							model: config.model,
+							apiKey: apiKey ?? undefined,
+							baseUrl: config.baseUrl,
+							reasoningEffort: config.reasoningEffort,
+						},
+						history,
+						userMessage: message,
+						sink: agentSink,
+						editsAllowed,
+						cursor: env.cursor,
+					});
 
-	if (!result.text || (def.id === "codex-cli" && result.reason)) {
+	if (!result.text || ((def.id === "codex-cli" || def.id === "antigravity-cli") && result.reason)) {
 		// ponytail: surface the deep-agent's diagnostic so the user can see
 		// *why* the model produced no text (e.g. MiniMax streaming only
 		// thinking blocks, or a non-text content shape that our extractor
@@ -777,6 +789,15 @@ async function tryCompactSession(opts: {
 				model,
 				reasoningEffort,
 				binaryPath: opts.executablePath,
+			});
+		} else if (provider === "antigravity-cli") {
+			const { runAntigravityTextCompletion } = await import("./antigravity-cli");
+			summary = await runAntigravityTextCompletion({
+				systemPrompt: COMPACTION_SYSTEM_PROMPT,
+				userPrompt: prompt,
+				model,
+				reasoningEffort,
+				executablePath: opts.executablePath,
 			});
 		} else {
 			const { createOpenScreenChatModel, messageContentToText } = await import(

@@ -124,6 +124,7 @@ function createShimElectronAPI() {
 		// browser-shim test fails at boot, not just the chat ones. Nothing streams
 		// in shim mode; the unsubscribe is what the effect's cleanup returns.
 		onAiEditionChatEvent: () => () => undefined,
+		onAiEditionVfxEvent: () => () => undefined,
 		// Same reason as the chat stub above: the portrait pane subscribes on mount, so a
 		// missing stub would take the whole editor tree down in browser-shim tests.
 		onMatteProgress: () => () => undefined,

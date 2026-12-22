@@ -119,7 +119,8 @@
 		"modes": {
 			"media": "미디어",
 			"edit": "편집",
-			"rec": "녹화"
+			"rec": "녹화",
+			"vfx": "AI VFX"
 		},
 		"recordScreen": "녹화",
 		"undo": "실행 취소",
@@ -495,10 +496,10 @@
 		"save": "저장",
 		"saveAndUse": "저장 후 사용",
 		"pillLocalCli": "로컬 CLI",
-		"localCliDefaultModel": "기본값(Codex CLI)",
-		"localCliStatusLabel": "로컬 Codex CLI",
+		"localCliDefaultModel": "기본값 (로컬 CLI)",
+		"localCliStatusLabel": "로컬 CLI",
 		"localCliRescan": "다시 검색",
-		"executablePathLabel": "Codex 실행 파일 경로(선택 사항)",
+		"executablePathLabel": "CLI 실행 파일 경로 (선택)",
 		"executablePathHint": "비워 두면 PATH, Homebrew, nvm 또는 fnm에서 자동으로 찾습니다.",
 		"sectionLocalCli": "로컬 AI(API 키 불필요)",
 		"sectionCloudApi": "클라우드 API 키",

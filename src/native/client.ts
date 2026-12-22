@@ -14,6 +14,9 @@ import {
 	type AiEditionLlmProviderModelsResult,
 	type AiEditionLlmSnapshot,
 	type AiEditionProjectSummary,
+	type AiEditionVfxEngineId,
+	type AiEditionVfxPackagedVersion,
+	type AiEditionVfxProjectState,
 	type CursorCapabilities,
 	type CursorRecordingData,
 	type CursorTelemetryPoint,
@@ -374,6 +377,85 @@ export const nativeBridgeClient = {
 				domain: "aiEdition",
 				action: "captions.proofread",
 				payload: input,
+			}),
+		vfxGetState: (projectId: string, document: unknown) =>
+			requireNativeBridgeData<AiEditionVfxProjectState>({
+				domain: "aiEdition",
+				action: "vfx.getState",
+				payload: { projectId, document },
+			}),
+		vfxPrepareBaseCut: (projectId: string, document: unknown, force?: boolean) =>
+			requireNativeBridgeData<AiEditionVfxProjectState>({
+				domain: "aiEdition",
+				action: "vfx.prepareBaseCut",
+				payload: { projectId, document, force },
+			}),
+		vfxRun: (payload: {
+			projectId: string;
+			document: unknown;
+			prompt: string;
+			engine: AiEditionVfxEngineId;
+			model?: string;
+			reasoningEffort?: string;
+			newConversation?: boolean;
+			freeformMode?: boolean;
+		}) =>
+			requireNativeBridgeData<{
+				success: boolean;
+				state: AiEditionVfxProjectState;
+				version?: AiEditionVfxPackagedVersion;
+				error?: string;
+			}>({
+				domain: "aiEdition",
+				action: "vfx.run",
+				payload,
+			}),
+		vfxCancel: (projectId: string) =>
+			requireNativeBridgeData<{ cancelled: boolean }>({
+				domain: "aiEdition",
+				action: "vfx.cancel",
+				payload: { projectId },
+			}),
+		vfxSelectVersion: (projectId: string, document: unknown, versionId: string | null) =>
+			requireNativeBridgeData<AiEditionVfxProjectState>({
+				domain: "aiEdition",
+				action: "vfx.selectVersion",
+				payload: { projectId, document, versionId },
+			}),
+		vfxDeleteVersion: (projectId: string, document: unknown, versionId: string) =>
+			requireNativeBridgeData<AiEditionVfxProjectState>({
+				domain: "aiEdition",
+				action: "vfx.deleteVersion",
+				payload: { projectId, document, versionId },
+			}),
+		vfxResetSession: (projectId: string, document: unknown) =>
+			requireNativeBridgeData<AiEditionVfxProjectState>({
+				domain: "aiEdition",
+				action: "vfx.resetSession",
+				payload: { projectId, document },
+			}),
+		vfxExportVersion: (projectId: string, versionId: string | null, defaultFileName?: string) =>
+			requireNativeBridgeData<{
+				success: boolean;
+				canceled?: boolean;
+				outputPath?: string;
+				error?: string;
+			}>({
+				domain: "aiEdition",
+				action: "vfx.exportVersion",
+				payload: { projectId, versionId, defaultFileName },
+			}),
+		vfxCancelExport: (projectId: string) =>
+			requireNativeBridgeData<{ cancelled: boolean }>({
+				domain: "aiEdition",
+				action: "vfx.cancelExport",
+				payload: { projectId },
+			}),
+		vfxOpenWorkspace: (projectId: string) =>
+			requireNativeBridgeData<{ success: boolean; path: string }>({
+				domain: "aiEdition",
+				action: "vfx.openWorkspace",
+				payload: { projectId },
 			}),
 	},
 };

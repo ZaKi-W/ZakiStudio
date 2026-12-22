@@ -119,7 +119,8 @@
 		"modes": {
 			"media": "الوسائط",
 			"edit": "تحرير",
-			"rec": "تسجيل"
+			"rec": "تسجيل",
+			"vfx": "AI VFX"
 		},
 		"recordScreen": "تسجيل",
 		"undo": "تراجع",
@@ -495,10 +496,10 @@
 		"save": "حفظ",
 		"saveAndUse": "حفظ واستخدام",
 		"pillLocalCli": "واجهة أوامر محلية",
-		"localCliDefaultModel": "الافتراضي (Codex CLI)",
-		"localCliStatusLabel": "واجهة Codex CLI المحلية",
+		"localCliDefaultModel": "افتراضي (CLI محلي)",
+		"localCliStatusLabel": "CLI محلي",
 		"localCliRescan": "إعادة البحث",
-		"executablePathLabel": "مسار ملف Codex التنفيذي (اختياري)",
+		"executablePathLabel": "مسار ملف CLI التنفيذي (اختياري)",
 		"executablePathHint": "اتركه فارغًا للبحث تلقائيًا في PATH أو Homebrew أو nvm أو fnm.",
 		"sectionLocalCli": "ذكاء اصطناعي محلي (بدون مفتاح API)",
 		"sectionCloudApi": "مفاتيح API السحابية",
