@@ -119,7 +119,8 @@
 		"modes": {
 			"media": "Media",
 			"edit": "Chỉnh sửa",
-			"rec": "Ghi hình"
+			"rec": "Ghi hình",
+			"vfx": "AI VFX"
 		},
 		"recordScreen": "Ghi hình",
 		"undo": "Hoàn tác",
@@ -495,10 +496,10 @@
 		"save": "Lưu",
 		"saveAndUse": "Lưu và dùng",
 		"pillLocalCli": "CLI cục bộ",
-		"localCliDefaultModel": "Mặc định (Codex CLI)",
-		"localCliStatusLabel": "Codex CLI cục bộ",
+		"localCliDefaultModel": "Mặc định (CLI cục bộ)",
+		"localCliStatusLabel": "CLI cục bộ",
 		"localCliRescan": "Quét lại",
-		"executablePathLabel": "Đường dẫn tệp thực thi Codex (không bắt buộc)",
+		"executablePathLabel": "Đường dẫn tệp thực thi CLI (tùy chọn)",
 		"executablePathHint": "Để trống để tự động tìm qua PATH, Homebrew, nvm hoặc fnm.",
 		"sectionLocalCli": "AI cục bộ (không cần khóa API)",
 		"sectionCloudApi": "Khóa API đám mây",

@@ -119,7 +119,8 @@
 		"modes": {
 			"media": "Media",
 			"edit": "Edit",
-			"rec": "Rec"
+			"rec": "Rec",
+			"vfx": "AI VFX"
 		},
 		"recordScreen": "Record",
 		"undo": "Undo",
@@ -495,10 +496,10 @@
 		"save": "Save",
 		"saveAndUse": "Save & use",
 		"pillLocalCli": "Local CLI",
-		"localCliDefaultModel": "Default (Codex CLI)",
-		"localCliStatusLabel": "Local Codex CLI",
+		"localCliDefaultModel": "Default (Local CLI)",
+		"localCliStatusLabel": "Local CLI",
 		"localCliRescan": "Rescan",
-		"executablePathLabel": "Codex executable path (optional)",
+		"executablePathLabel": "CLI executable path (optional)",
 		"executablePathHint": "Leave blank to auto-detect from PATH, Homebrew, nvm, or fnm.",
 		"sectionLocalCli": "Local AI (No API Key)",
 		"sectionCloudApi": "Cloud API Keys",

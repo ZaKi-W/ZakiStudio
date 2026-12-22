@@ -1,5 +1,6 @@
-import { ipcMain } from "electron";
-import type { AiEditionChatEvent } from "../../src/native/contracts";
+import { app, dialog, ipcMain, shell } from "electron";
+import { documentSchema } from "../../src/lib/ai-edition/schema";
+import type { AiEditionChatEvent, AiEditionVfxEvent } from "../../src/native/contracts";
 import {
 	NATIVE_BRIDGE_CHANNEL,
 	NATIVE_BRIDGE_VERSION,
@@ -12,6 +13,7 @@ import {
 } from "../../src/native/contracts";
 import type { ChatEventSink } from "../ai-edition/chat-service";
 import type { DocumentService } from "../ai-edition/document-service";
+import { type VfxEventSink, VfxPackagingService } from "../ai-edition/vfx-packaging-service";
 import {
 	type CursorTelemetryLoadResult,
 	TelemetryCursorAdapter,
@@ -196,11 +198,44 @@ function buildChatEventSink(sender: Electron.WebContents, sessionId: string): Ch
 	};
 }
 
+function buildVfxEventSink(sender: Electron.WebContents, projectId: string): VfxEventSink {
+	const send = (payload: AiEditionVfxEvent) => {
+		try {
+			sender.send("ai-edition.vfx-event", payload);
+		} catch {
+			// webContents gone — keep the loop running silently.
+		}
+	};
+	return {
+		stage: (stage, message) => send({ kind: "stage", projectId, stage, message }),
+		exportProgress: (progress) =>
+			send({
+				kind: "exportProgress",
+				projectId,
+				frame: progress.frame,
+				totalFrames: progress.totalFrames,
+				percent: progress.percent,
+			}),
+		text: (delta) => send({ kind: "text", projectId, delta }),
+		thinking: (delta) => send({ kind: "thinking", projectId, delta }),
+		toolStart: (name, args) => send({ kind: "toolStart", projectId, name, args }),
+		toolEnd: (name, ok, summary) => send({ kind: "toolEnd", projectId, name, ok, summary }),
+		error: (message) => send({ kind: "error", projectId, message }),
+	};
+}
+
 export function registerNativeBridgeHandlers(context: NativeBridgeContext) {
 	ipcMain.removeHandler(NATIVE_BRIDGE_CHANNEL);
 
 	const platform = normalizePlatform(context.getPlatform());
 	const store = createNativeBridgeState(platform);
+	let vfxServiceInstance: VfxPackagingService | null = null;
+	const getVfxService = () => {
+		if (!vfxServiceInstance) {
+			vfxServiceInstance = new VfxPackagingService(app.getPath("userData"));
+		}
+		return vfxServiceInstance;
+	};
 	const projectService = new ProjectService({
 		store,
 		getCurrentProjectPath: context.getCurrentProjectPath,
@@ -678,6 +713,118 @@ export function registerNativeBridgeHandlers(context: NativeBridgeContext) {
 									request.payload.sessionId,
 								),
 							);
+						case "vfx.getState": {
+							const doc = documentSchema.parse(request.payload.document);
+							return createSuccessResponse(
+								requestId,
+								await getVfxService().getState(request.payload.projectId, doc),
+							);
+						}
+						case "vfx.prepareBaseCut": {
+							const doc = documentSchema.parse(request.payload.document);
+							const sink = buildVfxEventSink(event.sender, request.payload.projectId);
+							await getVfxService().prepareBaseCut(request.payload.projectId, doc, {
+								force: request.payload.force,
+								sink,
+							});
+							return createSuccessResponse(
+								requestId,
+								await getVfxService().getState(request.payload.projectId, doc),
+							);
+						}
+						case "vfx.run": {
+							const doc = documentSchema.parse(request.payload.document);
+							const sink = buildVfxEventSink(event.sender, request.payload.projectId);
+							let executablePath: string | undefined;
+							try {
+								const snapshot = await aiEditionService.llmGetSnapshot();
+								executablePath =
+									snapshot.providerConfigs?.[request.payload.engine]?.executablePath ??
+									snapshot.credentialSummary.find((c) => c.providerId === request.payload.engine)
+										?.executablePath ??
+									undefined;
+							} catch {
+								// Fall back to default binary discovery
+							}
+							return createSuccessResponse(
+								requestId,
+								await getVfxService().runPackagingTurn({
+									projectId: request.payload.projectId,
+									document: doc,
+									prompt: request.payload.prompt,
+									engine: request.payload.engine,
+									model: request.payload.model,
+									executablePath,
+									reasoningEffort: request.payload.reasoningEffort,
+									newConversation: request.payload.newConversation,
+									freeformMode: request.payload.freeformMode,
+									sink,
+								}),
+							);
+						}
+						case "vfx.cancel":
+							return createSuccessResponse(requestId, {
+								cancelled: getVfxService().cancelRun(request.payload.projectId),
+							});
+						case "vfx.selectVersion": {
+							const doc = documentSchema.parse(request.payload.document);
+							return createSuccessResponse(
+								requestId,
+								await getVfxService().selectVersion(
+									request.payload.projectId,
+									doc,
+									request.payload.versionId,
+								),
+							);
+						}
+						case "vfx.deleteVersion": {
+							const doc = documentSchema.parse(request.payload.document);
+							return createSuccessResponse(
+								requestId,
+								await getVfxService().deleteVersion(
+									request.payload.projectId,
+									doc,
+									request.payload.versionId,
+								),
+							);
+						}
+						case "vfx.resetSession": {
+							const doc = documentSchema.parse(request.payload.document);
+							return createSuccessResponse(
+								requestId,
+								await getVfxService().resetSession(request.payload.projectId, doc),
+							);
+						}
+						case "vfx.exportVersion": {
+							const defaultName = request.payload.defaultFileName?.trim() || "packaged-video.mp4";
+							const saveRes = await dialog.showSaveDialog({
+								title: "导出 AI 特效包装成片",
+								defaultPath: defaultName.endsWith(".mp4") ? defaultName : `${defaultName}.mp4`,
+								filters: [{ name: "MP4 Video", extensions: ["mp4"] }],
+							});
+							if (saveRes.canceled || !saveRes.filePath) {
+								return createSuccessResponse(requestId, { success: false, canceled: true });
+							}
+							const sink = buildVfxEventSink(event.sender, request.payload.projectId);
+							return createSuccessResponse(
+								requestId,
+								await getVfxService().exportVersionToPath(
+									request.payload.projectId,
+									request.payload.versionId,
+									saveRes.filePath,
+									sink,
+								),
+							);
+						}
+						case "vfx.cancelExport":
+							return createSuccessResponse(requestId, {
+								cancelled: getVfxService().cancelExport(request.payload.projectId),
+							});
+						case "vfx.openWorkspace": {
+							const dir = getVfxService().getWorkspaceDir(request.payload.projectId);
+							await shell.openPath(dir);
+							return createSuccessResponse(requestId, { success: true, path: dir });
+						}
 						case "chat.compactNow":
 							return createSuccessResponse(
 								requestId,

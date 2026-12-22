@@ -162,7 +162,7 @@ describe("ProjectNameField (issue #180)", () => {
 
 it("opens recording as an action rather than switching the editor tab", () => {
 	const { onRecord } = renderTopBar("Demo");
-	expect(screen.getAllByRole("tab")).toHaveLength(2);
+	expect(screen.getAllByRole("tab")).toHaveLength(3);
 	fireEvent.click(screen.getByRole("button", { name: "topbar.modes.rec" }));
 	expect(onRecord).toHaveBeenCalledOnce();
 });

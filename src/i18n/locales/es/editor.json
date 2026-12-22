@@ -119,7 +119,8 @@
 		"modes": {
 			"media": "Multimedia",
 			"edit": "Editar",
-			"rec": "Grabar"
+			"rec": "Grabar",
+			"vfx": "VFX IA"
 		},
 		"recordScreen": "Grabar",
 		"undo": "Deshacer",
@@ -495,10 +496,10 @@
 		"save": "Guardar",
 		"saveAndUse": "Guardar y usar",
 		"pillLocalCli": "CLI local",
-		"localCliDefaultModel": "Predeterminado (Codex CLI)",
-		"localCliStatusLabel": "CLI de Codex local",
+		"localCliDefaultModel": "Predeterminado (CLI local)",
+		"localCliStatusLabel": "CLI local",
 		"localCliRescan": "Volver a buscar",
-		"executablePathLabel": "Ruta del ejecutable de Codex (opcional)",
+		"executablePathLabel": "Ruta del ejecutable CLI (opcional)",
 		"executablePathHint": "Deja el campo vacío para buscar en PATH, Homebrew, nvm o fnm.",
 		"sectionLocalCli": "IA local (sin clave de API)",
 		"sectionCloudApi": "Claves de API en la nube",

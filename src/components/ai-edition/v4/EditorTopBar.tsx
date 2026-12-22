@@ -16,7 +16,7 @@ import styles from "./EditorShellV4.module.css";
 import { GlobalModelSwitcher } from "./GlobalModelSwitcher";
 import { GlobalTranscriptionProgress } from "./GlobalTranscriptionProgress";
 
-export type EditorMode = "media" | "edit";
+export type EditorMode = "media" | "edit" | "vfx";
 
 export interface TopBarActions {
 	openProject: () => void;
@@ -47,6 +47,7 @@ interface EditorTopBarProps {
 const MODES: Array<{ id: EditorMode; labelKey: string }> = [
 	{ id: "media", labelKey: "topbar.modes.media" },
 	{ id: "edit", labelKey: "topbar.modes.edit" },
+	{ id: "vfx", labelKey: "topbar.modes.vfx" },
 ];
 
 export function EditorTopBar({

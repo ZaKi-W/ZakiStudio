@@ -184,6 +184,23 @@ export class AiEditionService {
 				});
 				continue;
 			}
+			if (def.authKind === "local-cli" && def.id === "antigravity-cli") {
+				const { probeAntigravityStatus } = await import("../../ai-edition/antigravity-cli");
+				const customPath = providerConfigs["antigravity-cli"]?.executablePath;
+				const status = await probeAntigravityStatus(probeCodexPath ?? customPath, {
+					bypassCache: probeCodexPath !== undefined,
+				});
+				if (status.connected) connectedProviders.push(def.id);
+				credentialSummary.push({
+					providerId: def.id,
+					connected: status.connected,
+					authKind: def.authKind,
+					credentialKind: status.connected ? "antigravity" : null,
+					detail: status.detail,
+					executablePath: status.executablePath,
+				});
+				continue;
+			}
 			const resolved = llmConfig.getCredential(def.id, def.envKeys);
 			const connected = Boolean(resolved);
 			if (connected) connectedProviders.push(def.id);
@@ -213,6 +230,10 @@ export class AiEditionService {
 			if (config.provider === "codex-cli") {
 				const { clearCodexStatusCache } = await import("../../ai-edition/codex-app-server");
 				clearCodexStatusCache();
+			}
+			if (config.provider === "antigravity-cli") {
+				const { clearAntigravityStatusCache } = await import("../../ai-edition/antigravity-cli");
+				clearAntigravityStatusCache();
 			}
 			return { success: true };
 		} catch (error) {
@@ -273,6 +294,12 @@ export class AiEditionService {
 				const { listCodexModels } = await import("../../ai-edition/codex-app-server");
 				const customPath = config?.provider === "codex-cli" ? config.executablePath : undefined;
 				return { models: await listCodexModels(executablePath ?? customPath) };
+			}
+			if (providerId === "antigravity-cli") {
+				const { listAntigravityModels } = await import("../../ai-edition/antigravity-cli");
+				const customPath =
+					config?.provider === "antigravity-cli" ? config.executablePath : undefined;
+				return { models: await listAntigravityModels(executablePath ?? customPath) };
 			}
 			const cred = llmConfig.getCredential(providerId, def.envKeys);
 			if (!cred) return { models: [], error: "Not connected" };

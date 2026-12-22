@@ -119,7 +119,8 @@
 		"modes": {
 			"media": "メディア",
 			"edit": "編集",
-			"rec": "録画"
+			"rec": "録画",
+			"vfx": "AI VFX"
 		},
 		"recordScreen": "録画",
 		"undo": "元に戻す",
@@ -495,10 +496,10 @@
 		"save": "保存",
 		"saveAndUse": "保存して使用",
 		"pillLocalCli": "ローカル CLI",
-		"localCliDefaultModel": "デフォルト（Codex CLI）",
-		"localCliStatusLabel": "ローカルの Codex CLI",
+		"localCliDefaultModel": "デフォルト (ローカル CLI)",
+		"localCliStatusLabel": "ローカル CLI",
 		"localCliRescan": "再スキャン",
-		"executablePathLabel": "Codex 実行ファイルのパス（任意）",
+		"executablePathLabel": "CLI 実行ファイルパス（任意）",
 		"executablePathHint": "空欄にすると PATH、Homebrew、nvm、fnm から自動検出します。",
 		"sectionLocalCli": "ローカル AI（API キー不要）",
 		"sectionCloudApi": "クラウド API キー",

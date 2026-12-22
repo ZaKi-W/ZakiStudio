@@ -119,7 +119,8 @@
 		"modes": {
 			"media": "Медиа",
 			"edit": "Редактирование",
-			"rec": "Запись"
+			"rec": "Запись",
+			"vfx": "AI VFX"
 		},
 		"recordScreen": "Запись",
 		"undo": "Отменить",
@@ -495,10 +496,10 @@
 		"save": "Сохранить",
 		"saveAndUse": "Сохранить и использовать",
 		"pillLocalCli": "Локальный CLI",
-		"localCliDefaultModel": "По умолчанию (Codex CLI)",
-		"localCliStatusLabel": "Локальный Codex CLI",
+		"localCliDefaultModel": "По умолчанию (локальный CLI)",
+		"localCliStatusLabel": "Локальный CLI",
 		"localCliRescan": "Искать снова",
-		"executablePathLabel": "Путь к исполняемому файлу Codex (необязательно)",
+		"executablePathLabel": "Путь к исполняемому файлу CLI (необязательно)",
 		"executablePathHint": "Оставьте поле пустым для автоматического поиска в PATH, Homebrew, nvm или fnm.",
 		"sectionLocalCli": "Локальный ИИ (без ключа API)",
 		"sectionCloudApi": "Ключи облачных API",

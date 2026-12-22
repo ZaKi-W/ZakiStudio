@@ -216,7 +216,8 @@
 .modeSwitch {
 	margin: 0 auto;
 	display: inline-grid;
-	grid-template-columns: repeat(3, minmax(0, 1fr));
+	grid-auto-flow: column;
+	grid-auto-columns: minmax(0, auto);
 	align-items: center;
 	gap: 2px;
 	padding: 2px;
@@ -224,9 +225,8 @@
 	border: 1px solid var(--border);
 	border-radius: 9px;
 	/* The only shrinkable item in the bar (everything else is flex-shrink: 0), so
-	   a verbose locale — fr "Enregistrement" is nearly twice "Médias" — narrows
-	   this control instead of shoving Export off the edge of a 1200px window. The
-	   columns stay equal to each other while it happens; only the labels clip. */
+	   a verbose locale narrows this control instead of shoving Export off the edge
+	   of a 1200px window. */
 	flex-shrink: 1;
 	min-width: 0;
 }

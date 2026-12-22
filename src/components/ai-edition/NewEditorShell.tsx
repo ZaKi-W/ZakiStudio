@@ -56,6 +56,7 @@ import { type Facet, FloatingInspector } from "./v4/FloatingInspector";
 import { MediaStage } from "./v4/MediaStage";
 import { PreviewToolbar } from "./v4/PreviewToolbar";
 import { V4Timeline } from "./v4/V4Timeline";
+import { VfxPackagingStage } from "./v4/VfxPackagingStage";
 
 interface SeekTarget {
 	previewEndSec?: number;
@@ -1062,7 +1063,7 @@ export function NewEditorShell() {
 		handleSeek,
 	]);
 
-	const timelineRow = mode === "media" ? "188px" : `${timelineHeightPx}px`;
+	const timelineRow = mode === "vfx" ? "0px" : mode === "media" ? "188px" : `${timelineHeightPx}px`;
 	const bodyColumns = mode === "edit" && chatOpen ? `${chatWidthPx}px 1fr` : "1fr";
 
 	// Drag the top edge of the timeline footer to resize it vertically; double-click
@@ -1280,46 +1281,50 @@ export function NewEditorShell() {
 								transcriptProps={transcriptProps}
 							/>
 						</>
+					) : mode === "vfx" ? (
+						<VfxPackagingStage onOpenProviderSettings={() => setProviderSettingsOpen(true)} />
 					) : (
 						<MediaStage />
 					)}
 				</section>
 			</div>
 
-			<div
-				style={{
-					position: "relative",
-					gridRow: 3,
-					minHeight: 0,
-					background: "var(--bg)",
-					borderTop: "1px solid var(--border)",
-				}}
-			>
-				{mode === "edit" ? (
-					<div
-						className={v4.timelineResizeHandle}
-						role="separator"
-						aria-orientation="horizontal"
-						aria-label={te("shell.resizeTimeline")}
-						title={te("shell.resizeTimeline")}
-						onPointerDown={startTimelineResize}
-						onDoubleClick={resetTimelineHeight}
+			{mode !== "vfx" ? (
+				<div
+					style={{
+						position: "relative",
+						gridRow: 3,
+						minHeight: 0,
+						background: "var(--bg)",
+						borderTop: "1px solid var(--border)",
+					}}
+				>
+					{mode === "edit" ? (
+						<div
+							className={v4.timelineResizeHandle}
+							role="separator"
+							aria-orientation="horizontal"
+							aria-label={te("shell.resizeTimeline")}
+							title={te("shell.resizeTimeline")}
+							onPointerDown={startTimelineResize}
+							onDoubleClick={resetTimelineHeight}
+						/>
+					) : null}
+					<V4Timeline
+						onOpenSettings={() => setProviderSettingsOpen(true)}
+						tl={tl}
+						setCurrentTime={handleTimelineSeek}
+						variant={mode === "media" ? "media" : "edit"}
+						onDropAsset={handleDropAsset}
+						videoSources={videoSources}
+						playing={playing}
+						onTogglePlay={togglePlay}
+						onPrevClip={handlePrevClip}
+						onNextClip={handleNextClip}
+						onEditClip={setEditClipTarget}
 					/>
-				) : null}
-				<V4Timeline
-					onOpenSettings={() => setProviderSettingsOpen(true)}
-					tl={tl}
-					setCurrentTime={handleTimelineSeek}
-					variant={mode === "media" ? "media" : "edit"}
-					onDropAsset={handleDropAsset}
-					videoSources={videoSources}
-					playing={playing}
-					onTogglePlay={togglePlay}
-					onPrevClip={handlePrevClip}
-					onNextClip={handleNextClip}
-					onEditClip={setEditClipTarget}
-				/>
-			</div>
+				</div>
+			) : null}
 
 			{/* Modals */}
 			<OpenProjectModal
