@@ -453,6 +453,13 @@ export async function runAntigravityTurn(
 		const onAbort = () => {
 			try {
 				child.kill("SIGTERM");
+				setTimeout(() => {
+					try {
+						if (!child.killed) child.kill("SIGKILL");
+					} catch {
+						// ignore
+					}
+				}, 1200).unref();
 			} catch {
 				// ignore
 			}

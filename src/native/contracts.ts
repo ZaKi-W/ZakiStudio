@@ -812,6 +812,30 @@ export type NativeBridgeRequest =
 	  }
 	| {
 			domain: "aiEdition";
+			action: "vfx.distillStyle";
+			payload: {
+				presetName: string;
+				existingPrompt: string;
+				feedbackMessages: string[];
+				engine: AiEditionVfxEngineId;
+				model?: string;
+			};
+			requestId?: string;
+	  }
+	| {
+			domain: "aiEdition";
+			action: "vfx.evaluateLiveRules";
+			payload: {
+				presetName: string;
+				currentRules: AiEditionVfxLiveRuleItem[];
+				latestUserMessage: string;
+				engine: AiEditionVfxEngineId;
+				model?: string;
+			};
+			requestId?: string;
+	  }
+	| {
+			domain: "aiEdition";
 			action: "chat.compactNow";
 			payload: { projectId: string; sessionId: string };
 			requestId?: string;
@@ -1080,6 +1104,47 @@ export interface AiEditionVfxProjectState {
 	engine: AiEditionVfxEngineId;
 	model: string;
 	running: boolean;
+}
+
+export interface AiEditionVfxStyleDistillAddition {
+	id: string;
+	title: string;
+	rule: string;
+	reason: string;
+}
+
+export interface AiEditionVfxStyleDistillConflict {
+	id: string;
+	title: string;
+	existingRule: string;
+	newRule: string;
+	resolution: string;
+	reason: string;
+}
+
+export interface AiEditionVfxStyleDistillResult {
+	success: boolean;
+	additions: AiEditionVfxStyleDistillAddition[];
+	conflicts: AiEditionVfxStyleDistillConflict[];
+	ignoredSummary: string[];
+	suggestedMergedPrompt: string;
+	error?: string;
+}
+
+export interface AiEditionVfxLiveRuleItem {
+	id: string;
+	text: string;
+	status: "existing" | "added" | "removed";
+	conflictGroup?: number;
+	reason?: string;
+}
+
+export interface AiEditionVfxLiveRuleEvalResult {
+	success: boolean;
+	changed: boolean;
+	rules: AiEditionVfxLiveRuleItem[];
+	note?: string;
+	error?: string;
 }
 
 export type AiEditionVfxEvent =

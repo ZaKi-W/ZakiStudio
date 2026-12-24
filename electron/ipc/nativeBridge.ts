@@ -14,6 +14,7 @@ import {
 import type { ChatEventSink } from "../ai-edition/chat-service";
 import type { DocumentService } from "../ai-edition/document-service";
 import { type VfxEventSink, VfxPackagingService } from "../ai-edition/vfx-packaging-service";
+import { distillVfxStyleFeedback, evaluateLiveStyleRules } from "../ai-edition/vfx-style-distill";
 import {
 	type CursorTelemetryLoadResult,
 	TelemetryCursorAdapter,
@@ -824,6 +825,54 @@ export function registerNativeBridgeHandlers(context: NativeBridgeContext) {
 							const dir = getVfxService().getWorkspaceDir(request.payload.projectId);
 							await shell.openPath(dir);
 							return createSuccessResponse(requestId, { success: true, path: dir });
+						}
+						case "vfx.distillStyle": {
+							let executablePath: string | undefined;
+							try {
+								const snapshot = await aiEditionService.llmGetSnapshot();
+								executablePath =
+									snapshot.providerConfigs?.[request.payload.engine]?.executablePath ??
+									snapshot.credentialSummary.find((c) => c.providerId === request.payload.engine)
+										?.executablePath ??
+									undefined;
+							} catch {
+								// Fall back to default binary discovery
+							}
+							return createSuccessResponse(
+								requestId,
+								await distillVfxStyleFeedback({
+									presetName: request.payload.presetName,
+									existingPrompt: request.payload.existingPrompt,
+									feedbackMessages: request.payload.feedbackMessages,
+									engine: request.payload.engine,
+									model: request.payload.model,
+									executablePath,
+								}),
+							);
+						}
+						case "vfx.evaluateLiveRules": {
+							let executablePath: string | undefined;
+							try {
+								const snapshot = await aiEditionService.llmGetSnapshot();
+								executablePath =
+									snapshot.providerConfigs?.[request.payload.engine]?.executablePath ??
+									snapshot.credentialSummary.find((c) => c.providerId === request.payload.engine)
+										?.executablePath ??
+									undefined;
+							} catch {
+								// Fall back to default binary discovery
+							}
+							return createSuccessResponse(
+								requestId,
+								await evaluateLiveStyleRules({
+									presetName: request.payload.presetName,
+									currentRules: request.payload.currentRules,
+									latestUserMessage: request.payload.latestUserMessage,
+									engine: request.payload.engine,
+									model: request.payload.model,
+									executablePath,
+								}),
+							);
 						}
 						case "chat.compactNow":
 							return createSuccessResponse(

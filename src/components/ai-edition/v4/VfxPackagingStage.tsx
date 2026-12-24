@@ -1,31 +1,44 @@
 import {
-	AlertTriangle,
+	ArrowRight,
+	ArrowUp,
+	Check,
 	CheckCircle2,
-	Download,
-	Film,
+	ChevronDown,
+	ChevronRight,
+	Copy,
+	FlaskConical,
 	FolderOpen,
 	Loader2,
-	Lock,
 	Pause,
 	Play,
 	RefreshCw,
 	RotateCcw,
-	Send,
 	Settings,
+	SlidersHorizontal,
 	Sparkles,
 	Square,
-	Trash2,
 	Volume2,
 	VolumeX,
-	Wand2,
+	X,
 	XCircle,
-	Zap,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { toFileUrl } from "@/components/video-editor/projectPersistence";
 import { useLlmStore } from "@/lib/ai-edition/store/llmStore";
 import { useProjectStore } from "@/lib/ai-edition/store/projectStore";
+import {
+	composeVfxPrompt,
+	loadSelectedVfxStylePresetId,
+	loadVfxStylePresets,
+	saveSelectedVfxStylePresetId,
+	saveVfxStylePresets,
+	serializeLiveRulesToPrompt,
+	splitPromptToLiveRules,
+	type VfxLiveRule,
+	type VfxStylePreset,
+} from "@/lib/ai-edition/store/vfxStylePresets";
 import { nativeBridgeClient } from "@/native";
 import type {
 	AiEditionVfxEngineId,
@@ -33,60 +46,145 @@ import type {
 	AiEditionVfxProjectState,
 	AiEditionVfxToolLogEntry,
 } from "@/native/contracts";
+import { VfxChatMarkdown } from "./VfxChatMarkdown";
+import { VfxDebugRulesPanel } from "./VfxDebugRulesPanel";
 import styles from "./VfxPackagingStage.module.css";
+import { VfxStylePresetsModal } from "./VfxStylePresetsModal";
+
+export interface VfxExportBridge {
+	canExport: boolean;
+	exporting: boolean;
+	exportPercent: number;
+	triggerExport: () => void;
+	cancelExport: () => void;
+}
 
 interface VfxPackagingStageProps {
 	onOpenProviderSettings: () => void;
+	onExportBridgeChange?: (bridge: VfxExportBridge | null) => void;
 }
 
-const DIRECTOR_PRESETS = [
-	{
-		id: "pure-freeform",
-		title: "直接让 AI 自由包装（零提示词干涉）",
-		desc: "不加任何审美约束与风格指导，完全由 AI 凭自身审美理解视频并自由发挥。",
-		prompt: "请直接对这条视频进行特效包装。",
-		freeform: true,
-	},
-	{
-		id: "keynote",
-		title: "Apple Keynote 极简高级包装",
-		desc: "实时预览 · 克制留白、高级动态排版、平滑镜头推拉与章节转场，改完秒看。",
-		prompt:
-			"请为这条视频制作 Apple Keynote 风格的实时特效包装：先看关键帧理解色调与构图，结合口播字幕规划章节片头、金句动态排版、重点画面平滑推拉聚焦与细腻转场，克制高级。",
-		freeform: false,
-	},
-	{
-		id: "cinema-story",
-		title: "电影感叙事与转场精修",
-		desc: "实时预览 · 胶片色调微调、呼吸感慢推运镜、杂志编辑风标题卡与丝滑转场。",
-		prompt:
-			"请为这条视频制作电影感实时特效包装：先看帧分析色彩与情绪，加入克制的电影级调色与暗角、呼吸感镜头运镜、杂志编辑风开场与章节标题卡、顺滑遮罩转场。",
-		freeform: false,
-	},
-	{
-		id: "knowledge",
-		title: "知识口播信息可视化包装",
-		desc: "实时预览 · 提炼核心观点做动态卡片、关键词高亮弹出、避让人物主体与字幕区。",
-		prompt:
-			"请为这条知识口播视频制作实时信息可视化包装：先看关键帧确认人物站位与安全区，根据 transcript.json 提炼核心观点，制作清晰美观的信息卡片、要点列表与高亮提示，严格避让人物面部。",
-		freeform: false,
-	},
-] as const;
+type VfxReasoningEffort = "low" | "medium" | "high" | "xhigh";
 
-function formatBytes(bytes: number): string {
-	if (!Number.isFinite(bytes) || bytes <= 0) return "0 KB";
-	if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
-	return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+const EFFORT_STORAGE_KEY = "zakistudio.vfx.reasoningEffort.v1";
+const RAIL_WIDTH_STORAGE_KEY = "zakistudio.vfx.railWidthPx.v1";
+const RULES_WIDTH_STORAGE_KEY = "zakistudio.vfx.rulesWidthPx.v1";
+
+function loadPersistedWidth(key: string, fallback: number, min: number, max: number): number {
+	try {
+		const raw = Number(localStorage.getItem(key));
+		if (Number.isFinite(raw) && raw >= min && raw <= max) return Math.round(raw);
+	} catch {
+		// ignore
+	}
+	return fallback;
+}
+const EFFORT_OPTIONS: Array<{ id: VfxReasoningEffort; label: string }> = [
+	{ id: "low", label: "Low" },
+	{ id: "medium", label: "Medium" },
+	{ id: "high", label: "High" },
+	{ id: "xhigh", label: "Extra High" },
+];
+
+interface GroupedModelFamily {
+	familyId: string;
+	displayName: string;
+	/** Maps effort tier -> concrete model id when the CLI exposes per-tier ids
+	 *  (e.g. `gemini-4-neon-medium`). When empty, `defaultModelId` is used with `--effort`. */
+	variants: Partial<Record<VfxReasoningEffort, string>>;
+	defaultModelId: string;
 }
 
-function formatDuration(sec: number): string {
-	if (!Number.isFinite(sec) || sec < 0) return "0:00";
-	const mins = Math.floor(sec / 60);
-	const rem = Math.floor(sec % 60);
-	return `${mins}:${String(rem).padStart(2, "0")}`;
+const EFFORT_SUFFIX_RE = /^(.+)-(low|medium|high|xhigh)$/i;
+
+function formatFamilyDisplayName(rawId: string): string {
+	return rawId
+		.replace(/^gemini-4-/, "Gemini 4 ")
+		.replace(/^gemini-pro-orchestrator-neon$/, "Orchestrator (Neon)")
+		.replace(/^gemini-pro-orchestrator$/, "Orchestrator (Carbon)")
+		.replace(/^claude-opus-/, "Claude Opus ")
+		.replace(/^claude-sonnet-/, "Claude Sonnet ")
+		.replace(/-(\d)/g, " $1")
+		.replace(/\b([a-z])/g, (m) => m.toUpperCase());
 }
 
-export function VfxPackagingStage({ onOpenProviderSettings }: VfxPackagingStageProps) {
+/**
+ * Groups per-effort model variants (e.g. `gemini-4-neon-low/medium/high/xhigh`)
+ * into clean Antigravity-style families so the user picks Model -> Thinking effort.
+ */
+function groupModelFamilies(models: string[]): GroupedModelFamily[] {
+	const map = new Map<string, GroupedModelFamily>();
+	for (const id of models) {
+		const m = EFFORT_SUFFIX_RE.exec(id);
+		if (m) {
+			const base = m[1];
+			const tier = m[2].toLowerCase() as VfxReasoningEffort;
+			let entry = map.get(base);
+			if (!entry) {
+				entry = {
+					familyId: base,
+					displayName: formatFamilyDisplayName(base),
+					variants: {},
+					defaultModelId: id,
+				};
+				map.set(base, entry);
+			}
+			entry.variants[tier] = id;
+			if (tier === "medium") entry.defaultModelId = id;
+		} else if (!map.has(id)) {
+			map.set(id, {
+				familyId: id,
+				displayName: id.startsWith("gpt-") ? id : formatFamilyDisplayName(id),
+				variants: {},
+				defaultModelId: id,
+			});
+		}
+	}
+	return Array.from(map.values());
+}
+
+function getModelFamilyId(modelId: string): string {
+	const m = EFFORT_SUFFIX_RE.exec(modelId);
+	return m ? m[1] : modelId;
+}
+
+function loadVfxReasoningEffort(): VfxReasoningEffort {
+	try {
+		const raw = localStorage.getItem(EFFORT_STORAGE_KEY);
+		if (raw === "low" || raw === "medium" || raw === "high" || raw === "xhigh") return raw;
+	} catch {
+		// ignore
+	}
+	return "medium";
+}
+
+function formatTimecode(sec: number): string {
+	if (!Number.isFinite(sec) || sec < 0) return "00:00";
+	const total = Math.floor(sec);
+	const mins = Math.floor(total / 60);
+	const rem = total % 60;
+	return `${String(mins).padStart(2, "0")}:${String(rem).padStart(2, "0")}`;
+}
+
+function formatDurationMinSec(sec: number): string {
+	if (!Number.isFinite(sec) || sec < 0) return "00分00秒";
+	const total = Math.floor(sec);
+	const mins = Math.floor(total / 60);
+	const rem = total % 60;
+	return `${String(mins).padStart(2, "0")}分${String(rem).padStart(2, "0")}秒`;
+}
+
+function shortModelName(model: string, engine: AiEditionVfxEngineId): string {
+	if (!model) return engine === "antigravity-cli" ? "Antigravity" : "Codex";
+	const base = getModelFamilyId(model);
+	if (base.startsWith("gpt-")) return base;
+	return formatFamilyDisplayName(base);
+}
+
+export function VfxPackagingStage({
+	onOpenProviderSettings,
+	onExportBridgeChange,
+}: VfxPackagingStageProps) {
 	const document = useProjectStore((s) => s.document);
 	const projectId = useProjectStore((s) => s.projectId);
 	const llmSnapshot = useLlmStore((s) => s.snapshot);
@@ -97,30 +195,70 @@ export function VfxPackagingStage({ onOpenProviderSettings }: VfxPackagingStageP
 	const [baking, setBaking] = useState(false);
 	const [running, setRunning] = useState(false);
 	const [exporting, setExporting] = useState(false);
-	const [exportPercent, setExportPercent] = useState<number>(0);
-	const [stageLabel, setStageLabel] = useState<string>("");
+	const [exportPercent, setExportPercent] = useState(0);
+	const [stageLabel, setStageLabel] = useState("");
 	const [liveThinking, setLiveThinking] = useState("");
 	const [liveText, setLiveText] = useState("");
 	const [liveTools, setLiveTools] = useState<
 		Array<AiEditionVfxToolLogEntry & { pending?: boolean }>
 	>([]);
 	const [prompt, setPrompt] = useState("");
-	const [freeformMode, setFreeformMode] = useState(true);
+	const [pendingUserPrompt, setPendingUserPrompt] = useState<string | null>(null);
+	const [runElapsedSec, setRunElapsedSec] = useState(0);
+	const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null);
+	const [stylePresets, setStylePresets] = useState<VfxStylePreset[]>(() => loadVfxStylePresets());
+	const [selectedPresetId, setSelectedPresetId] = useState<string | null>(() =>
+		loadSelectedVfxStylePresetId(),
+	);
+	const [styleMenuOpen, setStyleMenuOpen] = useState(false);
+	const [presetsModalOpen, setPresetsModalOpen] = useState(false);
+	const [debugMode, setDebugMode] = useState(false);
+	const [liveRules, setLiveRules] = useState<VfxLiveRule[]>(() => {
+		const presets = loadVfxStylePresets();
+		const selId = loadSelectedVfxStylePresetId();
+		const sel = selId ? presets.find((p) => p.id === selId) : null;
+		return sel ? splitPromptToLiveRules(sel.prompt) : [];
+	});
+	const [liveRulesDirty, setLiveRulesDirty] = useState(false);
+	const [evaluatingRules, setEvaluatingRules] = useState(false);
+	const [liveRulesNote, setLiveRulesNote] = useState<string | null>(null);
+	const [railWidthPx, setRailWidthPx] = useState(() =>
+		loadPersistedWidth(RAIL_WIDTH_STORAGE_KEY, 340, 260, 520),
+	);
+	const [rulesWidthPx, setRulesWidthPx] = useState(() =>
+		loadPersistedWidth(RULES_WIDTH_STORAGE_KEY, 284, 220, 460),
+	);
+	const [draggingSplitter, setDraggingSplitter] = useState<"rail" | "rules" | null>(null);
 	const [engine, setEngine] = useState<AiEditionVfxEngineId>("antigravity-cli");
-	const [model, setModel] = useState<string>("gemini-4-neon-medium");
+	const [model, setModel] = useState("gemini-4-neon-medium");
+	const [reasoningEffort, setReasoningEffort] = useState<VfxReasoningEffort>(() =>
+		loadVfxReasoningEffort(),
+	);
 	const [modelsByEngine, setModelsByEngine] = useState<Record<string, string[]>>({});
+	const [modelMenuOpen, setModelMenuOpen] = useState(false);
+	const [hoveredFamilyId, setHoveredFamilyId] = useState<string | null>(null);
+	const [subMenuTopPx, setSubMenuTopPx] = useState<number>(68);
+	const modelMenuRef = useRef<HTMLDivElement | null>(null);
 	const [previewSource, setPreviewSource] = useState<"packaged" | "base">("packaged");
 
-	// Real-time scene iframe playback state
 	const [scenePlaying, setScenePlaying] = useState(false);
 	const [sceneMuted, setSceneMuted] = useState(false);
 	const [sceneTime, setSceneTime] = useState(0);
 	const [sceneDuration, setSceneDuration] = useState(0);
 
+	const rootRef = useRef<HTMLDivElement | null>(null);
 	const videoRef = useRef<HTMLVideoElement | null>(null);
 	const iframeRef = useRef<HTMLIFrameElement | null>(null);
 	const streamRef = useRef<HTMLDivElement | null>(null);
+	const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+	const isComposingRef = useRef(false);
+	const lastCompositionEndAtRef = useRef(0);
+	const userScrolledUpRef = useRef(false);
 	const pendingSeekRef = useRef<number | null>(null);
+	const runSeqRef = useRef(0);
+	const evalSeqRef = useRef(0);
+	const liveRulesRef = useRef<VfxLiveRule[]>(liveRules);
+	liveRulesRef.current = liveRules;
 
 	const agyConnected = Boolean(llmSnapshot?.connectedProviders.includes("antigravity-cli"));
 	const codexConnected = Boolean(llmSnapshot?.connectedProviders.includes("codex-cli"));
@@ -188,7 +326,7 @@ export function VfxPackagingStage({ onOpenProviderSettings }: VfxPackagingStageP
 					});
 				}
 			} catch {
-				// Keep fallback model value
+				// Keep fallback model
 			}
 		};
 		void loadModels();
@@ -197,7 +335,6 @@ export function VfxPackagingStage({ onOpenProviderSettings }: VfxPackagingStageP
 		};
 	}, [engine, modelsByEngine]);
 
-	// Listen for real-time iframe playback messages from `scene-runtime.js`
 	useEffect(() => {
 		const onMessage = (event: MessageEvent) => {
 			const data = event.data;
@@ -224,7 +361,6 @@ export function VfxPackagingStage({ onOpenProviderSettings }: VfxPackagingStageP
 		return () => window.removeEventListener("message", onMessage);
 	}, [sendToScene]);
 
-	// Subscribe to real-time VFX streaming events from main process
 	useEffect(() => {
 		const bridge = window.electronAPI;
 		if (!bridge?.onAiEditionVfxEvent || !projectId) return;
@@ -232,7 +368,9 @@ export function VfxPackagingStage({ onOpenProviderSettings }: VfxPackagingStageP
 			if (evt.projectId !== projectId) return;
 			switch (evt.kind) {
 				case "stage":
-					setStageLabel(evt.message);
+					if (evt.stage !== "done") {
+						setStageLabel(evt.message);
+					}
 					break;
 				case "exportProgress":
 					setExportPercent(evt.percent);
@@ -268,12 +406,36 @@ export function VfxPackagingStage({ onOpenProviderSettings }: VfxPackagingStageP
 		});
 	}, [projectId]);
 
-	const scrollSignal = `${vfxState?.messages.length ?? 0}:${liveText.length}:${liveThinking.length}:${liveTools.length}`;
+	// Live elapsed seconds ticker while AI is actively working
+	useEffect(() => {
+		if (!running) {
+			setRunElapsedSec(0);
+			return;
+		}
+		const startedAt = Date.now();
+		setRunElapsedSec(0);
+		const timer = window.setInterval(() => {
+			setRunElapsedSec(Math.floor((Date.now() - startedAt) / 1000));
+		}, 1000);
+		return () => window.clearInterval(timer);
+	}, [running]);
+
+	const scrollSignal = `${vfxState?.messages.length ?? 0}:${pendingUserPrompt ? 1 : 0}:${liveText.length}:${liveThinking.length}:${liveTools.length}`;
 	useEffect(() => {
 		const el = streamRef.current;
-		if (!el || !scrollSignal) return;
+		if (!el || !scrollSignal || userScrolledUpRef.current) return;
 		el.scrollTop = el.scrollHeight;
 	}, [scrollSignal]);
+
+	// Auto-resize composer textarea smoothly like Codex / Antigravity
+	useEffect(() => {
+		void prompt;
+		const el = textareaRef.current;
+		if (!el) return;
+		el.style.height = "auto";
+		const nextHeight = Math.min(160, Math.max(56, el.scrollHeight));
+		el.style.height = `${nextHeight}px`;
+	}, [prompt]);
 
 	const activeVersion = useMemo(() => {
 		if (!vfxState) return null;
@@ -328,11 +490,11 @@ export function VfxPackagingStage({ onOpenProviderSettings }: VfxPackagingStageP
 	const handlePrepareBaseCut = useCallback(
 		async (force = false) => {
 			if (!projectId || !document || !hasClips) {
-				toast.error("请先在「剪辑」阶段放置并完成至少一个视频片段。");
+				toast.error("请先在「编辑」阶段完成至少一个视频片段。");
 				return;
 			}
 			setBaking(true);
-			setStageLabel("正在锁定并生成只读剪辑母带…");
+			setStageLabel("正在生成只读剪辑母带…");
 			try {
 				const next = await nativeBridgeClient.aiEdition.vfxPrepareBaseCut(
 					projectId,
@@ -341,7 +503,7 @@ export function VfxPackagingStage({ onOpenProviderSettings }: VfxPackagingStageP
 				);
 				setVfxState(next);
 				if (next.versions.length === 0) setPreviewSource("base");
-				toast.success("只读剪辑母带已就绪，原剪辑已受保护。");
+				toast.success("只读剪辑母带已同步。");
 			} catch (err) {
 				toast.error(err instanceof Error ? err.message : "生成剪辑母带失败");
 			} finally {
@@ -352,66 +514,361 @@ export function VfxPackagingStage({ onOpenProviderSettings }: VfxPackagingStageP
 		[projectId, document, hasClips],
 	);
 
+	const selectedPreset = useMemo(
+		() => (selectedPresetId ? (stylePresets.find((p) => p.id === selectedPresetId) ?? null) : null),
+		[selectedPresetId, stylePresets],
+	);
+
+	const handleSelectEffort = useCallback((next: VfxReasoningEffort) => {
+		setReasoningEffort(next);
+		try {
+			localStorage.setItem(EFFORT_STORAGE_KEY, next);
+		} catch {
+			// ignore
+		}
+	}, []);
+
+	const handleSelectPreset = useCallback(
+		(id: string | null) => {
+			setSelectedPresetId(id);
+			saveSelectedVfxStylePresetId(id);
+			evalSeqRef.current += 1;
+			setEvaluatingRules(false);
+			const nextPreset = id ? (stylePresets.find((p) => p.id === id) ?? null) : null;
+			setLiveRules(nextPreset ? splitPromptToLiveRules(nextPreset.prompt) : []);
+			setLiveRulesDirty(false);
+			setLiveRulesNote(null);
+		},
+		[stylePresets],
+	);
+
+	const handleToggleDebugMode = useCallback(() => {
+		setDebugMode((prev) => {
+			const next = !prev;
+			if (next && !liveRulesDirty) {
+				setLiveRules(selectedPreset ? splitPromptToLiveRules(selectedPreset.prompt) : []);
+				setLiveRulesNote(null);
+			}
+			return next;
+		});
+	}, [liveRulesDirty, selectedPreset]);
+
+	const handleResetLiveRules = useCallback(() => {
+		evalSeqRef.current += 1;
+		setEvaluatingRules(false);
+		setLiveRules(selectedPreset ? splitPromptToLiveRules(selectedPreset.prompt) : []);
+		setLiveRulesDirty(false);
+		setLiveRulesNote(null);
+	}, [selectedPreset]);
+
+	const userHistoryMessages = useMemo(
+		() =>
+			(vfxState?.messages ?? []).filter((m) => m.role === "user" && m.content.trim().length > 0),
+		[vfxState?.messages],
+	);
+
+	const handleBackfillFromChat = useCallback(async () => {
+		if (evaluatingRules || userHistoryMessages.length === 0) return;
+		const recent = userHistoryMessages.slice(-20);
+		const transcript = [
+			"【以下是用户本次会话从早到晚的全部修改指令，请按时间顺序综合判定：后面的要求若推翻或修正前面的要求（如先加后删），只保留最终确认的偏好；过滤掉废话与仅针对单条视频的一次性细节，把长期风格规则补录到规则列表，并将互相冲突的规则标注为同一 conflictGroup】",
+			...recent.map((m, idx) => `[第 ${idx + 1} 轮] ${m.content.trim().slice(0, 1200)}`),
+		].join("\n\n");
+
+		const evalSeq = ++evalSeqRef.current;
+		setEvaluatingRules(true);
+		setLiveRulesNote(`正在分析 ${recent.length} 条历史对话并补录规则…`);
+		try {
+			const evalRes = await nativeBridgeClient.aiEdition.vfxEvaluateLiveRules({
+				presetName: selectedPreset?.name ?? "自由调试",
+				currentRules: liveRulesRef.current,
+				latestUserMessage: transcript,
+				engine,
+				model: model || undefined,
+			});
+			if (evalSeqRef.current !== evalSeq) return;
+			if (!evalRes.success) {
+				toast.error(evalRes.error || "从对话补录规则失败");
+				setLiveRulesNote(null);
+				return;
+			}
+			if (evalRes.changed) {
+				setLiveRules(evalRes.rules);
+				setLiveRulesDirty(true);
+				toast.success("已从历史对话补录规则，请检查后点击保存");
+			} else {
+				toast.info(evalRes.note || "未在历史对话中发现需要新增或变更的长期规则");
+			}
+			setLiveRulesNote(evalRes.note || "历史对话补录完成");
+		} catch (err) {
+			if (evalSeqRef.current === evalSeq) {
+				toast.error(err instanceof Error ? err.message : "从对话补录规则失败");
+				setLiveRulesNote(null);
+			}
+		} finally {
+			if (evalSeqRef.current === evalSeq) {
+				setEvaluatingRules(false);
+			}
+		}
+	}, [evaluatingRules, userHistoryMessages, selectedPreset?.name, engine, model]);
+
+	const handleSaveLiveRules = useCallback(
+		(newPresetName?: string) => {
+			const nextPrompt = serializeLiveRulesToPrompt(liveRules);
+			if (!nextPrompt) {
+				toast.error("至少保留一条有效规则后再保存");
+				return;
+			}
+			if (selectedPreset) {
+				const updated = stylePresets.map((item) =>
+					item.id === selectedPreset.id ? { ...item, prompt: nextPrompt } : item,
+				);
+				setStylePresets(updated);
+				saveVfxStylePresets(updated);
+				setLiveRules(splitPromptToLiveRules(nextPrompt));
+				setLiveRulesDirty(false);
+				setLiveRulesNote("已将最新规则保存到当前风格预设");
+				toast.success(`已更新「${selectedPreset.name}」风格规则`);
+				return;
+			}
+			const trimmedName = (newPresetName ?? "").trim();
+			if (!trimmedName) return;
+			const firstRule = liveRules.find((r) => r.status !== "removed" && r.text.trim())?.text ?? "";
+			const created: VfxStylePreset = {
+				id: `custom-${Date.now().toString(36)}`,
+				name: trimmedName,
+				summary: firstRule.slice(0, 38),
+				prompt: nextPrompt,
+				builtIn: false,
+			};
+			const updated = [...stylePresets, created];
+			setStylePresets(updated);
+			saveVfxStylePresets(updated);
+			setSelectedPresetId(created.id);
+			saveSelectedVfxStylePresetId(created.id);
+			setLiveRules(splitPromptToLiveRules(nextPrompt));
+			setLiveRulesDirty(false);
+			setLiveRulesNote(`已存为新风格「${trimmedName}」`);
+			toast.success(`已创建新风格预设「${trimmedName}」`);
+		},
+		[liveRules, selectedPreset, stylePresets],
+	);
+
+	const handleStartResize = useCallback(
+		(target: "rail" | "rules", e: React.PointerEvent<HTMLDivElement>) => {
+			e.preventDefault();
+			const startX = e.clientX;
+			const startRail = railWidthPx;
+			const startRules = rulesWidthPx;
+			const totalWidth = rootRef.current?.getBoundingClientRect().width ?? window.innerWidth;
+			const minStageWidth = 320;
+			let latestWidth = target === "rail" ? startRail : startRules;
+
+			setDraggingSplitter(target);
+			window.document.body.style.cursor = "col-resize";
+			window.document.body.style.userSelect = "none";
+
+			const onMove = (ev: PointerEvent) => {
+				const dx = ev.clientX - startX;
+				if (target === "rail") {
+					const maxRail = Math.min(540, totalWidth - (debugMode ? startRules : 0) - minStageWidth);
+					latestWidth = Math.round(Math.max(260, Math.min(Math.max(260, maxRail), startRail + dx)));
+					setRailWidthPx(latestWidth);
+				} else {
+					const maxRules = Math.min(480, totalWidth - startRail - minStageWidth);
+					latestWidth = Math.round(
+						Math.max(220, Math.min(Math.max(220, maxRules), startRules + dx)),
+					);
+					setRulesWidthPx(latestWidth);
+				}
+			};
+
+			const onUp = () => {
+				setDraggingSplitter(null);
+				window.document.body.style.cursor = "";
+				window.document.body.style.userSelect = "";
+				try {
+					localStorage.setItem(
+						target === "rail" ? RAIL_WIDTH_STORAGE_KEY : RULES_WIDTH_STORAGE_KEY,
+						String(latestWidth),
+					);
+				} catch {
+					// ignore
+				}
+				window.removeEventListener("pointermove", onMove);
+				window.removeEventListener("pointerup", onUp);
+				window.removeEventListener("pointercancel", onUp);
+			};
+
+			window.addEventListener("pointermove", onMove);
+			window.addEventListener("pointerup", onUp);
+			window.addEventListener("pointercancel", onUp);
+		},
+		[railWidthPx, rulesWidthPx, debugMode],
+	);
+
+	const handleSavePresets = useCallback(
+		(next: VfxStylePreset[], selectId?: string | null) => {
+			setStylePresets(next);
+			saveVfxStylePresets(next);
+			if (selectId !== undefined) {
+				const validSelect = selectId && next.some((p) => p.id === selectId) ? selectId : null;
+				if (selectedPresetId && !next.some((p) => p.id === selectedPresetId)) {
+					setSelectedPresetId(validSelect);
+					saveSelectedVfxStylePresetId(validSelect);
+				}
+			}
+			// Refresh live rules if currently viewing a preset that was edited in modal
+			if (selectedPresetId && !liveRulesDirty) {
+				const refreshed = next.find((p) => p.id === selectedPresetId);
+				if (refreshed) setLiveRules(splitPromptToLiveRules(refreshed.prompt));
+			}
+			toast.success("风格预设已保存");
+		},
+		[selectedPresetId, liveRulesDirty],
+	);
+
 	const handleRunPackaging = useCallback(
-		async (overridePrompt?: string, overrideFreeform?: boolean) => {
-			const effectiveFreeform = overrideFreeform ?? freeformMode;
-			const rawText = (overridePrompt ?? prompt).trim();
-			const text = rawText || (effectiveFreeform ? "请直接对这条视频进行特效包装。" : "");
-			if (!text || !projectId || !document || running) return;
+		async (overrideInput?: string, overridePreset?: VfxStylePreset | null) => {
+			const effectivePreset = overridePreset !== undefined ? overridePreset : selectedPreset;
+			const rawInput = overrideInput !== undefined ? overrideInput : prompt;
+			const trimmedInput = rawInput.trim();
+			const isFollowUpEdit =
+				overridePreset === undefined &&
+				Boolean(trimmedInput) &&
+				(vfxState?.messages.length ?? 0) > 0;
+
+			// For follow-up adjustments inside an ongoing session, send the user's surgical
+			// instruction directly instead of re-wrapping the entire preset prompt every turn.
+			const composed = isFollowUpEdit
+				? {
+						prompt: trimmedInput,
+						displayMessage: trimmedInput,
+						freeformMode: !effectivePreset,
+					}
+				: composeVfxPrompt(effectivePreset, rawInput);
+
+			if (!composed.prompt || !projectId || !document || running) return;
 			if (!hasClips) {
-				toast.error("当前时间轴为空，请先在「剪辑」阶段完成基础剪辑。");
+				toast.error("时间轴为空，请先在「编辑」阶段剪辑视频。");
 				return;
 			}
 
+			// In Debug Mode, evaluate whether the user's latest adjustment should add/remove
+			// durable style rules or highlight conflicts — runs in parallel so it never blocks video edits.
+			if (debugMode && trimmedInput) {
+				const evalSeq = ++evalSeqRef.current;
+				setEvaluatingRules(true);
+				void nativeBridgeClient.aiEdition
+					.vfxEvaluateLiveRules({
+						presetName: effectivePreset?.name ?? "自由调试",
+						currentRules: liveRulesRef.current,
+						latestUserMessage: trimmedInput,
+						engine,
+						model: model || undefined,
+					})
+					.then((evalRes) => {
+						if (evalSeqRef.current !== evalSeq) return;
+						if (evalRes.success) {
+							if (evalRes.changed) {
+								setLiveRules(evalRes.rules);
+								setLiveRulesDirty(true);
+							}
+							if (evalRes.note) setLiveRulesNote(evalRes.note);
+						}
+					})
+					.catch(() => {
+						// Never disrupt video editing on background rule evaluation failure
+					})
+					.finally(() => {
+						if (evalSeqRef.current === evalSeq) {
+							setEvaluatingRules(false);
+						}
+					});
+			}
+
+			const seq = ++runSeqRef.current;
 			setRunning(true);
+			userScrolledUpRef.current = false;
+			setPendingUserPrompt(composed.displayMessage);
 			setLiveThinking("");
 			setLiveText("");
 			setLiveTools([]);
 			setStageLabel(
-				effectiveFreeform ? "正在以纯自由模式启动 AI 包装…" : "正在启动 AI 特效包装导演…",
+				isFollowUpEdit
+					? "正在根据你的指令局部调整特效…"
+					: effectivePreset
+						? `正在按「${effectivePreset.name}」风格编写特效…`
+						: "正在分析视频并自由创作特效…",
 			);
-			if (!overridePrompt) setPrompt("");
+			if (overrideInput === undefined) setPrompt("");
 
 			try {
 				const res = await nativeBridgeClient.aiEdition.vfxRun({
 					projectId,
 					document,
-					prompt: text,
+					prompt: composed.prompt,
 					engine,
 					model: model || undefined,
-					freeformMode: effectiveFreeform,
+					reasoningEffort,
+					freeformMode: composed.freeformMode,
 				});
+				if (runSeqRef.current !== seq) {
+					setVfxState(res.state);
+					return;
+				}
 				setVfxState(res.state);
 				if (res.version) {
 					setScenePlaying(false);
 					setSceneTime(0);
 					setPreviewSource("packaged");
-					toast.success(
-						res.version.kind === "scene"
-							? `实时特效 ${res.version.label} 已生成，可立即播放预览！`
-							: `AI 特效包装 ${res.version.label} 已生成！`,
-					);
-				} else if (!res.success && res.error) {
+					toast.success(`已生成 ${res.version.label}，可立即预览。`);
+				} else if (!res.success && res.error && !/cancelled/i.test(res.error)) {
 					toast.error(res.error);
 				}
 			} catch (err) {
-				toast.error(err instanceof Error ? err.message : "AI 特效包装执行失败");
+				if (runSeqRef.current === seq) {
+					toast.error(err instanceof Error ? err.message : "AI 特效包装执行失败");
+				}
 			} finally {
-				setRunning(false);
-				setStageLabel("");
-				setLiveThinking("");
-				setLiveText("");
-				setLiveTools([]);
+				if (runSeqRef.current === seq) {
+					setRunning(false);
+					setPendingUserPrompt(null);
+					setStageLabel("");
+					setLiveThinking("");
+					setLiveText("");
+					setLiveTools([]);
+				}
 			}
 		},
-		[prompt, freeformMode, projectId, document, running, hasClips, engine, model],
+		[
+			selectedPreset,
+			prompt,
+			vfxState?.messages.length,
+			debugMode,
+			projectId,
+			document,
+			running,
+			hasClips,
+			engine,
+			model,
+			reasoningEffort,
+		],
 	);
 
 	const handleCancel = useCallback(async () => {
 		if (!projectId) return;
+		runSeqRef.current += 1;
+		setRunning(false);
+		setPendingUserPrompt(null);
+		setStageLabel("");
+		setLiveThinking("");
+		setLiveText("");
+		setLiveTools([]);
 		await nativeBridgeClient.aiEdition.vfxCancel(projectId);
-		toast.info("已中止当前 AI 特效包装任务");
-	}, [projectId]);
+		toast.info("已中止当前制作");
+		void loadState();
+	}, [projectId, loadState]);
 
 	const handleSelectVersion = useCallback(
 		async (versionId: string) => {
@@ -444,7 +901,6 @@ export function VfxPackagingStage({ onOpenProviderSettings }: VfxPackagingStageP
 			);
 			setVfxState(next);
 			if (next.versions.length === 0) setPreviewSource("base");
-			toast.success("已删除该包装版本");
 		},
 		[projectId, document],
 	);
@@ -453,7 +909,7 @@ export function VfxPackagingStage({ onOpenProviderSettings }: VfxPackagingStageP
 		if (!projectId || !document || running) return;
 		const next = await nativeBridgeClient.aiEdition.vfxResetSession(projectId, document);
 		setVfxState(next);
-		toast.success("已开启新的 AI 特效包装对话（历史版本已保留）");
+		toast.success("已开启新对话");
 	}, [projectId, document, running]);
 
 	const handleExportPackaged = useCallback(async () => {
@@ -472,7 +928,7 @@ export function VfxPackagingStage({ onOpenProviderSettings }: VfxPackagingStageP
 				return;
 			}
 			if (res.success && res.outputPath) {
-				toast.success(`特效成片已导出：${res.outputPath}`);
+				toast.success(`成片已导出：${res.outputPath}`);
 			} else {
 				toast.error(res.error || "导出失败");
 			}
@@ -495,402 +951,900 @@ export function VfxPackagingStage({ onOpenProviderSettings }: VfxPackagingStageP
 		await nativeBridgeClient.aiEdition.vfxOpenWorkspace(projectId);
 	}, [projectId]);
 
+	const handleSeekPreview = useCallback(
+		(seconds: number) => {
+			const clamped = Math.max(0, seconds);
+			if (isLiveScenePreview) {
+				setSceneTime(clamped);
+				sendToScene({ type: "seek", time: clamped });
+			} else if (videoRef.current) {
+				videoRef.current.currentTime = Math.min(clamped, videoRef.current.duration || clamped);
+			}
+		},
+		[isLiveScenePreview, sendToScene],
+	);
+
+	const handleCopyMessage = useCallback(async (id: string, content: string) => {
+		try {
+			await navigator.clipboard.writeText(content);
+			setCopiedMsgId(id);
+			window.setTimeout(() => {
+				setCopiedMsgId((curr) => (curr === id ? null : curr));
+			}, 1500);
+		} catch {
+			// ignore clipboard failures
+		}
+	}, []);
+
+	// Expose export state + handlers to the single TopBar Export CTA so we never
+	// render two competing Export buttons on screen.
+	useEffect(() => {
+		if (!onExportBridgeChange) return;
+		onExportBridgeChange({
+			canExport: Boolean(activeVersion) && !running,
+			exporting,
+			exportPercent,
+			triggerExport: () => void handleExportPackaged(),
+			cancelExport: () => void handleCancelExport(),
+		});
+		return () => onExportBridgeChange(null);
+	}, [
+		onExportBridgeChange,
+		activeVersion,
+		running,
+		exporting,
+		exportPercent,
+		handleExportPackaged,
+		handleCancelExport,
+	]);
+
 	const availableModels = modelsByEngine[engine] ?? (model ? [model] : []);
+	const modelFamilies = useMemo(() => groupModelFamilies(availableModels), [availableModels]);
+	const activeFamilyId = getModelFamilyId(model);
+	const focusedFamily = useMemo(
+		() =>
+			hoveredFamilyId ? (modelFamilies.find((f) => f.familyId === hoveredFamilyId) ?? null) : null,
+		[modelFamilies, hoveredFamilyId],
+	);
+	const currentEffortLabel =
+		EFFORT_OPTIONS.find((e) => e.id === reasoningEffort)?.label ?? "Medium";
 	const engineConnected = engine === "antigravity-cli" ? agyConnected : codexConnected;
-	const aspectRatio =
+	const videoAspectRatio =
 		vfxState?.baseCut && vfxState.baseCut.width > 0 && vfxState.baseCut.height > 0
-			? `${vfxState.baseCut.width} / ${vfxState.baseCut.height}`
-			: "16 / 9";
+			? vfxState.baseCut.width / vfxState.baseCut.height
+			: 16 / 9;
+	const totalDuration = sceneDuration || vfxState?.baseCut?.durationSec || 0;
 
 	return (
-		<div className={styles.root}>
-			{/* ─── LEFT: AI VFX DIRECTOR CONSOLE ─── */}
-			<aside className={styles.directorCol}>
-				<div className={styles.directorHeader}>
-					<div className={styles.titleRow}>
-						<div className={styles.titleGroup}>
-							<span className={styles.titleIcon}>
-								<Wand2 size={15} />
-							</span>
-							<h2 className={styles.title}>AI 特效包装导演</h2>
-						</div>
+		<div ref={rootRef} className={styles.root}>
+			{/* ─── LEFT: CALM DIRECTOR RAIL ─── */}
+			<aside className={styles.rail} style={{ width: railWidthPx }}>
+				<div className={styles.railHeader}>
+					<div
+						className={styles.protectionBadge}
+						title={
+							vfxState?.baseCut
+								? `原剪辑只读保护 · ${vfxState.baseCut.width}×${vfxState.baseCut.height} · ${formatTimecode(vfxState.baseCut.durationSec)}`
+								: "原剪辑只读保护，特效包装绝不修改时间轴"
+						}
+					>
 						<span
-							className={styles.lockPill}
-							title="特效包装运行在完全隔离的工作区中，原始剪辑工程与时间轴100%只读受保护"
-						>
-							<Lock size={11} />
-							剪辑底座已锁保护
+							className={`${styles.statusDot} ${
+								vfxState?.baseCutStale && vfxState.baseCut
+									? styles.statusDotWarn
+									: vfxState?.baseCut
+										? ""
+										: styles.statusDotIdle
+							}`}
+						/>
+						<span className={styles.protectionText}>
+							{vfxState?.baseCutStale && vfxState.baseCut
+								? "剪辑已变更"
+								: vfxState?.baseCut
+									? `原剪辑已锁定 · ${formatTimecode(vfxState.baseCut.durationSec)}`
+									: "原剪辑只读保护"}
 						</span>
 					</div>
 
-					<div className={styles.engineRow}>
-						<select
-							className={styles.select}
-							aria-label="AI 包装引擎"
-							value={engine}
-							disabled={running}
-							onChange={(e) => setEngine(e.target.value as AiEditionVfxEngineId)}
-						>
-							<option value="antigravity-cli">Antigravity {agyConnected ? "●" : "○"}</option>
-							<option value="codex-cli">Codex CLI {codexConnected ? "●" : "○"}</option>
-						</select>
-
-						<select
-							className={styles.select}
-							aria-label="模型选择"
-							value={model}
-							disabled={running || availableModels.length === 0}
-							onChange={(e) => setModel(e.target.value)}
-						>
-							{availableModels.length === 0 ? (
-								<option value="">默认模型</option>
-							) : (
-								availableModels.map((m) => (
-									<option key={m} value={m}>
-										{m}
-									</option>
-								))
-							)}
-						</select>
-
-						<button
-							type="button"
-							className={styles.smallBtn}
-							title="配置 AI 引擎"
-							onClick={onOpenProviderSettings}
-						>
-							<Settings size={13} />
-						</button>
-					</div>
-
-					{!engineConnected ? (
-						<div className={styles.staleBanner}>
-							<span>
-								{engine === "antigravity-cli"
-									? "未检测到已登录的 Antigravity CLI (agy)"
-									: "未检测到已登录的 Codex CLI"}
-							</span>
-							<button type="button" className={styles.smallBtn} onClick={onOpenProviderSettings}>
-								去配置
-							</button>
-						</div>
-					) : null}
-
-					{vfxState?.baseCutStale && hasClips ? (
-						<div className={styles.staleBanner}>
-							<span className={styles.baseCutMeta}>
-								<AlertTriangle size={13} />
-								{vfxState.baseCut ? "检测到剪辑已更新，建议同步母带" : "尚未生成只读剪辑母带"}
-							</span>
+					<div className={styles.railHeaderActions}>
+						{hasClips && vfxState?.baseCutStale ? (
 							<button
 								type="button"
-								className={styles.smallBtn}
+								className={styles.ghostBtn}
 								disabled={baking || running}
+								title="同步最新剪辑母带"
 								onClick={() => void handlePrepareBaseCut(true)}
 							>
 								<RefreshCw size={12} className={baking ? "animate-spin" : undefined} />
-								{vfxState.baseCut ? "同步母带" : "锁定母带"}
+								{vfxState.baseCut ? "同步" : "锁定母带"}
 							</button>
-						</div>
-					) : vfxState?.baseCut ? (
-						<div className={styles.baseCutBanner}>
-							<span className={styles.baseCutMeta}>
-								<CheckCircle2 size={13} color="#34d399" />
-								剪辑母带已同步 · {vfxState.baseCut.width}×{vfxState.baseCut.height} ·{" "}
-								{formatDuration(vfxState.baseCut.durationSec)}
-							</span>
-							<button
-								type="button"
-								className={styles.smallBtn}
-								disabled={baking || running}
-								title="重新烘焙只读剪辑母带"
-								onClick={() => void handlePrepareBaseCut(true)}
-							>
-								<RefreshCw size={11} className={baking ? "animate-spin" : undefined} />
-							</button>
-						</div>
-					) : null}
+						) : null}
+						<button
+							type="button"
+							role="switch"
+							aria-checked={debugMode}
+							className={`${styles.debugSwitchBtn}${debugMode ? ` ${styles.debugSwitchBtnOn}` : ""}`}
+							title="开启/关闭风格调试模式：展开规则面板，对话中自动判定规则增删与冲突"
+							onClick={handleToggleDebugMode}
+						>
+							<FlaskConical size={11} />
+							<span>{debugMode ? "调试中" : "调试"}</span>
+						</button>
+						<button
+							type="button"
+							className={styles.ghostIconBtn}
+							disabled={running || !vfxState?.messages.length}
+							title="新对话（保留历史版本）"
+							aria-label="新对话"
+							onClick={() => void handleResetSession()}
+						>
+							<RotateCcw size={13} />
+						</button>
+					</div>
 				</div>
 
-				{/* Stream / Messages */}
-				<div ref={streamRef} className={styles.stream}>
-					{!vfxState || vfxState.messages.length === 0 ? (
-						<div className={styles.emptyBrief}>
-							<p className={styles.emptyIntro}>
-								<strong>实时特效预览，改完秒看</strong>：AI 写完特效代码后无需等待 FFmpeg
-								编码，右侧直接实时播放对比；全部调满意后点「导出特效成片」才一次性渲染 MP4，且
-								<strong>绝不影响原剪辑</strong>。
-							</p>
-							<div className={styles.presetGrid}>
-								{DIRECTOR_PRESETS.map((preset) => (
+				{!engineConnected ? (
+					<div className={styles.inlineNotice}>
+						<span>
+							{engine === "antigravity-cli" ? "Antigravity CLI 未连接" : "Codex CLI 未连接"}
+						</span>
+						<button type="button" className={styles.ghostBtn} onClick={onOpenProviderSettings}>
+							配置
+						</button>
+					</div>
+				) : null}
+
+				{/* Conversation stream */}
+				<div
+					ref={streamRef}
+					className={styles.stream}
+					onScroll={() => {
+						const el = streamRef.current;
+						if (!el) return;
+						const distFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+						userScrolledUpRef.current = distFromBottom > 48;
+					}}
+				>
+					{(!vfxState || vfxState.messages.length === 0) && !pendingUserPrompt ? (
+						<div className={styles.emptyPane}>
+							<div className={styles.emptyHero}>
+								<h2 className={styles.emptyTitle}>交给 AI 包装这条视频</h2>
+								<p className={styles.emptyLead}>
+									实时预览、改完秒看，满意后再导出 MP4。原剪辑始终只读受保护。
+								</p>
+							</div>
+
+							<div className={styles.quickList}>
+								<button
+									type="button"
+									className={`${styles.quickRow} ${styles.quickRowFeatured}`}
+									disabled={running || !hasClips}
+									onClick={() => {
+										handleSelectPreset(null);
+										void handleRunPackaging("", null);
+									}}
+								>
+									<span className={styles.quickRowBody}>
+										<span className={styles.quickRowTitle}>
+											<Sparkles size={12} color="var(--accent)" />
+											自由包装（无风格预设）
+										</span>
+										<span className={styles.quickRowHint}>
+											零提示词干涉，完全交由 AI 原生审美发挥
+										</span>
+									</span>
+									<ArrowRight size={13} className={styles.quickRowArrow} />
+								</button>
+
+								{stylePresets.map((item) => (
 									<button
-										key={preset.id}
+										key={item.id}
 										type="button"
-										className={styles.presetCard}
+										className={styles.quickRow}
 										disabled={running || !hasClips}
 										onClick={() => {
-											setFreeformMode(preset.freeform);
-											void handleRunPackaging(preset.prompt, preset.freeform);
+											handleSelectPreset(item.id);
+											void handleRunPackaging("", item);
 										}}
 									>
-										<span className={styles.presetTitle}>
-											<Sparkles size={13} color="var(--accent)" />
-											{preset.title}
+										<span className={styles.quickRowBody}>
+											<span className={styles.quickRowTitle}>{item.name}</span>
+											<span className={styles.quickRowHint}>
+												{item.summary || item.prompt.slice(0, 40)}
+											</span>
 										</span>
-										<span className={styles.presetDesc}>{preset.desc}</span>
+										<ArrowRight size={13} className={styles.quickRowArrow} />
 									</button>
 								))}
 							</div>
 						</div>
 					) : (
-						vfxState.messages.map((msg) =>
-							msg.role === "user" ? (
-								<div key={msg.id} className={styles.msgUser}>
-									{msg.content}
-								</div>
-							) : (
+						(vfxState?.messages ?? []).map((msg) => {
+							if (msg.role === "user") {
+								return (
+									<div key={msg.id} className={styles.msgUser}>
+										{msg.content}
+									</div>
+								);
+							}
+							const linkedVersion = msg.versionId
+								? vfxState?.versions.find((v) => v.id === msg.versionId)
+								: null;
+							const isLinkedActive =
+								Boolean(linkedVersion) &&
+								linkedVersion?.id === activeVersion?.id &&
+								previewSource === "packaged";
+
+							return (
 								<div key={msg.id} className={styles.msgAssistant}>
-									<div className={styles.msgMeta}>
-										<span>
-											{msg.engine === "codex-cli" ? "Codex" : "Antigravity"}
-											{msg.model ? ` · ${msg.model}` : ""}
-										</span>
-										<span>
-											{msg.versionId ? "已产出实时版本" : ""}
-											{msg.durationMs ? ` · ${(msg.durationMs / 1000).toFixed(1)}s` : ""}
+									<div className={styles.msgHead}>
+										<span>{shortModelName(msg.model ?? "", msg.engine ?? "antigravity-cli")}</span>
+										<span className={styles.msgHeadRight}>
+											{msg.durationMs ? (
+												<span className={styles.msgMetaMono}>
+													{formatDurationMinSec(msg.durationMs / 1000)}
+												</span>
+											) : null}
+											<button
+												type="button"
+												className={styles.copyBtn}
+												title="复制回复"
+												aria-label="复制回复"
+												onClick={() => void handleCopyMessage(msg.id, msg.content)}
+											>
+												{copiedMsgId === msg.id ? <Check size={11} /> : <Copy size={11} />}
+											</button>
 										</span>
 									</div>
 
-									{msg.thinking ? (
-										<details className={styles.thinkingBox}>
-											<summary>导演思考过程</summary>
-											<pre className={styles.thinkingPre}>{msg.thinking}</pre>
+									{msg.thinking || (msg.toolCalls && msg.toolCalls.length > 0) ? (
+										<details className={styles.foldout}>
+											<summary>
+												<ChevronRight size={12} />
+												<span>
+													{msg.toolCalls?.length
+														? `执行了 ${msg.toolCalls.length} 个步骤`
+														: "查看思考过程"}
+												</span>
+											</summary>
+											<div className={styles.foldoutBody}>
+												{msg.thinking ? (
+													<pre className={styles.thinkingPre}>{msg.thinking}</pre>
+												) : null}
+												{msg.toolCalls?.slice(-12).map((tc, idx) => (
+													<div key={`${msg.id}-t-${idx}`} className={styles.toolRow}>
+														{tc.ok ? (
+															<CheckCircle2 size={11} color="var(--success)" />
+														) : (
+															<XCircle size={11} color="var(--danger)" />
+														)}
+														<span>{tc.name}</span>
+														{tc.summary ? (
+															<span className={styles.toolSummary}>{tc.summary}</span>
+														) : null}
+													</div>
+												))}
+											</div>
 										</details>
 									) : null}
 
-									{msg.toolCalls && msg.toolCalls.length > 0 ? (
-										<div className={styles.toolList}>
-											{msg.toolCalls.slice(-10).map((tc, idx) => (
-												<div key={`${msg.id}-t-${idx}`} className={styles.toolItem}>
-													{tc.ok ? (
-														<CheckCircle2 size={11} color="#34d399" />
-													) : (
-														<XCircle size={11} color="#f87171" />
-													)}
-													<span>{tc.name}</span>
-													{tc.summary ? (
-														<span className={styles.toolSummary}>— {tc.summary}</span>
-													) : null}
-												</div>
-											))}
+									<div className={styles.msgBody}>
+										<VfxChatMarkdown
+											content={msg.content}
+											onSeekTime={handleSeekPreview}
+											onOpenWorkspace={() => void handleOpenWorkspace()}
+										/>
+									</div>
+
+									{linkedVersion ? (
+										<div className={styles.msgVersionRow}>
+											<button
+												type="button"
+												className={`${styles.msgVersionChip}${isLinkedActive ? ` ${styles.msgVersionChipActive}` : ""}`}
+												onClick={() => void handleSelectVersion(linkedVersion.id)}
+											>
+												<Sparkles size={11} color="var(--accent)" />
+												<span>
+													{linkedVersion.label} · {isLinkedActive ? "预览中" : "查看此版"}
+												</span>
+											</button>
 										</div>
 									) : null}
 
-									<div className={styles.msgBody}>{msg.content}</div>
-
 									{msg.error ? <div className={styles.msgError}>{msg.error}</div> : null}
 								</div>
-							),
-						)
+							);
+						})
 					)}
+
+					{pendingUserPrompt ? <div className={styles.msgUser}>{pendingUserPrompt}</div> : null}
 
 					{running ? (
 						<div className={styles.msgAssistant}>
-							<div className={styles.liveBanner}>
-								<Loader2 size={14} className="animate-spin" />
-								<span>{stageLabel || "AI 正在编写实时特效包装…"}</span>
+							<div className={styles.liveCard}>
+								<div className={styles.liveStatusBar}>
+									<div className={styles.liveStatusLeft}>
+										<span className={styles.liveOrb} aria-hidden>
+											<span className={styles.liveOrbRing} />
+											<span className={styles.liveOrbCore} />
+										</span>
+										<span className={styles.liveStatusText}>
+											{stageLabel || "正在分析视频并编写实时特效…"}
+										</span>
+									</div>
+									<span className={styles.liveElapsed}>{formatDurationMinSec(runElapsedSec)}</span>
+								</div>
+								<div className={styles.liveBeamTrack} aria-hidden>
+									<span className={styles.liveBeam} />
+								</div>
 							</div>
 
 							{liveThinking ? (
-								<details className={styles.thinkingBox} open>
-									<summary>实时思考中…</summary>
-									<pre className={styles.thinkingPre}>{liveThinking}</pre>
+								<details className={styles.foldout}>
+									<summary>
+										<ChevronRight size={12} />
+										<span>思考过程</span>
+									</summary>
+									<div className={styles.foldoutBody}>
+										<pre className={styles.thinkingPre}>{liveThinking}</pre>
+									</div>
 								</details>
 							) : null}
 
 							{liveTools.length > 0 ? (
-								<div className={styles.toolList}>
-									{liveTools.slice(-8).map((tc, idx) => (
-										<div key={`live-t-${idx}`} className={styles.toolItem}>
+								<div className={styles.foldoutBody}>
+									{liveTools.slice(-6).map((tc, idx) => (
+										<div key={`live-t-${idx}`} className={styles.toolRow}>
 											{tc.pending ? (
 												<Loader2 size={11} className="animate-spin" />
 											) : tc.ok ? (
-												<CheckCircle2 size={11} color="#34d399" />
+												<CheckCircle2 size={11} color="var(--success)" />
 											) : (
-												<XCircle size={11} color="#f87171" />
+												<XCircle size={11} color="var(--danger)" />
 											)}
 											<span>{tc.name}</span>
-											{tc.summary ? (
-												<span className={styles.toolSummary}>— {tc.summary}</span>
-											) : null}
+											{tc.summary ? <span className={styles.toolSummary}>{tc.summary}</span> : null}
 										</div>
 									))}
 								</div>
 							) : null}
 
-							{liveText ? <div className={styles.msgBody}>{liveText}</div> : null}
+							{liveText ? (
+								<div className={styles.msgBody}>
+									<VfxChatMarkdown
+										content={liveText}
+										onSeekTime={handleSeekPreview}
+										onOpenWorkspace={() => void handleOpenWorkspace()}
+									/>
+								</div>
+							) : null}
 						</div>
 					) : null}
 				</div>
 
-				{/* Composer */}
-				<div className={styles.composer}>
-					<textarea
-						className={styles.textarea}
-						placeholder={
-							vfxState?.messages.length
-								? "继续微调特效（写完立刻实时预览，例如：第 5 秒标题放大一点、换成冷蓝科技光效）…"
-								: "描述你想要的特效包装风格、运镜、动效或转场（实时预览，满意后再导出）…"
-						}
-						value={prompt}
-						disabled={running}
-						onChange={(e) => setPrompt(e.target.value)}
-						onKeyDown={(e) => {
-							if (e.key === "Enter" && !e.shiftKey) {
-								e.preventDefault();
-								void handleRunPackaging();
-							}
-						}}
-					/>
-					<div className={styles.composerFooter}>
-						<div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-							<button
-								type="button"
-								className={styles.smallBtn}
-								disabled={running || !vfxState?.messages.length}
-								title="清空对话并开启新导演会话（历史包装版本会保留）"
-								onClick={() => void handleResetSession()}
-							>
-								<RotateCcw size={12} />
-								新对话
-							</button>
-							<label
-								style={{
-									display: "inline-flex",
-									alignItems: "center",
-									gap: 5,
-									fontSize: 11.5,
-									color: freeformMode ? "var(--accent)" : "var(--muted)",
-									cursor: "pointer",
-									userSelect: "none",
-								}}
-								title="开启后不注入任何审美或风格提示词，100% 释放 AI 自身原生审美与创造力"
-							>
-								<input
-									type="checkbox"
-									checked={freeformMode}
+				{/* Integrated Antigravity-style Composer */}
+				<div className={styles.composerWrap}>
+					{/* Style preset + Debug row neatly above the input so bottom bar stays spacious */}
+					<div className={styles.composerTopRow}>
+						<Popover open={styleMenuOpen} onOpenChange={setStyleMenuOpen}>
+							<PopoverTrigger asChild>
+								<button
+									type="button"
+									className={`${styles.freeformToggle}${selectedPreset ? ` ${styles.freeformToggleActive}` : ""}`}
 									disabled={running}
-									onChange={(e) => setFreeformMode(e.target.checked)}
-								/>
-								零提示词干涉
-							</label>
-						</div>
+									title="选择或自定义视频风格预设提示词"
+								>
+									<Sparkles size={11} />
+									<span className={styles.modelTriggerLabel} style={{ maxWidth: 180 }}>
+										{selectedPreset ? selectedPreset.name : "无风格 · 自由发挥"}
+									</span>
+									<ChevronDown size={11} />
+								</button>
+							</PopoverTrigger>
+							<PopoverContent
+								align="start"
+								side="top"
+								sideOffset={8}
+								animated={false}
+								className="w-auto border-0 bg-transparent p-0 shadow-none"
+							>
+								<div className={styles.popoverMenu}>
+									<div className={styles.popoverScroll}>
+										<button
+											type="button"
+											className={`${styles.popoverItem}${!selectedPreset ? ` ${styles.popoverItemActive}` : ""}`}
+											onClick={() => {
+												handleSelectPreset(null);
+												setStyleMenuOpen(false);
+											}}
+										>
+											<span className={styles.modelTriggerLabel}>无风格（自由发挥）</span>
+											{!selectedPreset ? <Check size={12} /> : null}
+										</button>
 
-						{running ? (
-							<button
-								type="button"
-								className={styles.dangerBtn}
-								onClick={() => void handleCancel()}
-							>
-								<Square size={12} />
-								停止制作
-							</button>
-						) : (
-							<button
-								type="button"
-								className={styles.primaryBtn}
-								disabled={(!prompt.trim() && !freeformMode) || !hasClips}
-								onClick={() => void handleRunPackaging()}
-							>
-								<Send size={12} />
-								{vfxState?.messages.length
-									? "继续精修"
-									: freeformMode && !prompt.trim()
-										? "一键自由包装"
-										: "开始 AI 包装"}
-							</button>
-						)}
+										<div className={styles.popoverDivider} />
+
+										{stylePresets.map((item) => {
+											const active = item.id === selectedPreset?.id;
+											return (
+												<button
+													key={item.id}
+													type="button"
+													className={`${styles.popoverItem}${active ? ` ${styles.popoverItemActive}` : ""}`}
+													title={item.summary || item.prompt}
+													onClick={() => {
+														handleSelectPreset(item.id);
+														setStyleMenuOpen(false);
+													}}
+												>
+													<span className={styles.modelTriggerLabel}>{item.name}</span>
+													{active ? <Check size={12} /> : null}
+												</button>
+											);
+										})}
+									</div>
+
+									<div className={styles.popoverDivider} />
+									<button
+										type="button"
+										className={styles.popoverItem}
+										onClick={() => {
+											setStyleMenuOpen(false);
+											setPresetsModalOpen(true);
+										}}
+									>
+										<span>管理 / 自定义风格预设…</span>
+										<SlidersHorizontal size={12} />
+									</button>
+								</div>
+							</PopoverContent>
+						</Popover>
+					</div>
+
+					<div className={styles.composerBox}>
+						<textarea
+							ref={textareaRef}
+							className={styles.textarea}
+							placeholder={
+								vfxState?.messages.length
+									? selectedPreset
+										? `按「${selectedPreset.name}」继续调整，或补充具体细节…`
+										: "继续调整特效细节…"
+									: selectedPreset
+										? `已选「${selectedPreset.name}」，可直接发送开始，或补充要求…`
+										: "可直接发送一键自由包装，或输入你的想法…"
+							}
+							value={prompt}
+							disabled={running}
+							onChange={(e) => setPrompt(e.target.value)}
+							onCompositionStart={() => {
+								isComposingRef.current = true;
+							}}
+							onCompositionEnd={() => {
+								isComposingRef.current = false;
+								lastCompositionEndAtRef.current = Date.now();
+							}}
+							onKeyDown={(e) => {
+								// Ignore Enter while IME composition is active (including macOS WebKit/Chromium
+								// trailing keydown fired right after compositionend with keyCode 229).
+								const imeActive =
+									isComposingRef.current ||
+									e.nativeEvent.isComposing ||
+									e.keyCode === 229 ||
+									Date.now() - lastCompositionEndAtRef.current < 80;
+								if (imeActive) return;
+
+								if (e.key === "Enter" && !e.shiftKey && !e.altKey) {
+									e.preventDefault();
+									void handleRunPackaging();
+									return;
+								}
+
+								// Up-arrow on empty input recalls the last user prompt (like Codex / terminal)
+								if (e.key === "ArrowUp" && !prompt.trim()) {
+									const lastUser = [...(vfxState?.messages ?? [])]
+										.reverse()
+										.find((m) => m.role === "user");
+									if (lastUser) {
+										e.preventDefault();
+										setPrompt(lastUser.content);
+									}
+								}
+							}}
+						/>
+
+						<div className={styles.composerBar}>
+							<div className={styles.composerControls}>
+								<Popover
+									open={modelMenuOpen}
+									onOpenChange={(open) => {
+										setModelMenuOpen(open);
+										if (!open) setHoveredFamilyId(null);
+									}}
+								>
+									<PopoverTrigger asChild>
+										<button
+											type="button"
+											className={styles.modelTrigger}
+											disabled={running}
+											title="切换 AI 模型与 Thinking effort"
+										>
+											<span
+												className={`${styles.statusDot} ${engineConnected ? "" : styles.statusDotIdle}`}
+											/>
+											<span className={styles.modelTriggerLabel}>
+												{shortModelName(model, engine)}
+											</span>
+											<span className={styles.effortTag}>{currentEffortLabel}</span>
+											<ChevronDown size={12} color="var(--muted)" />
+										</button>
+									</PopoverTrigger>
+									<PopoverContent
+										align="start"
+										side="top"
+										sideOffset={8}
+										animated={false}
+										className="w-auto border-0 bg-transparent p-0 shadow-none"
+									>
+										<div
+											ref={modelMenuRef}
+											className={styles.modelPopoverShell}
+											onMouseLeave={() => setHoveredFamilyId(null)}
+										>
+											{/* Primary panel: Engine + Model families */}
+											<div className={styles.popoverMenu}>
+												<div className={styles.popoverHeader}>
+													<span>Model</span>
+												</div>
+												<div
+													className={styles.popoverTabs}
+													onMouseEnter={() => setHoveredFamilyId(null)}
+												>
+													<button
+														type="button"
+														className={`${styles.popoverTab}${engine === "antigravity-cli" ? ` ${styles.popoverTabActive}` : ""}`}
+														onClick={() => {
+															setEngine("antigravity-cli");
+															setHoveredFamilyId(null);
+														}}
+													>
+														<span
+															className={`${styles.statusDot} ${agyConnected ? "" : styles.statusDotIdle}`}
+														/>
+														Antigravity
+													</button>
+													<button
+														type="button"
+														className={`${styles.popoverTab}${engine === "codex-cli" ? ` ${styles.popoverTabActive}` : ""}`}
+														onClick={() => {
+															setEngine("codex-cli");
+															setHoveredFamilyId(null);
+														}}
+													>
+														<span
+															className={`${styles.statusDot} ${codexConnected ? "" : styles.statusDotIdle}`}
+														/>
+														Codex
+													</button>
+												</div>
+
+												<div className={styles.popoverScroll}>
+													{modelFamilies.map((fam) => {
+														const isCurrent = fam.familyId === activeFamilyId;
+														const isHovered = fam.familyId === hoveredFamilyId;
+														const alignSubMenu = (el: HTMLButtonElement) => {
+															setHoveredFamilyId(fam.familyId);
+															const menuEl = modelMenuRef.current;
+															if (!menuEl) return;
+															const rowRect = el.getBoundingClientRect();
+															const menuRect = menuEl.getBoundingClientRect();
+															const rawTop = rowRect.top - menuRect.top - 32;
+															const maxTop = Math.max(0, menuRect.height - 168);
+															setSubMenuTopPx(Math.max(0, Math.min(rawTop, maxTop)));
+														};
+														return (
+															<button
+																key={fam.familyId}
+																type="button"
+																className={`${styles.popoverItem}${isHovered ? ` ${styles.popoverItemActive}` : ""}`}
+																style={
+																	isCurrent && !isHovered
+																		? { color: "var(--fg)", fontWeight: 500 }
+																		: undefined
+																}
+																onMouseEnter={(e) => alignSubMenu(e.currentTarget)}
+																onFocus={(e) => alignSubMenu(e.currentTarget)}
+																onClick={() => {
+																	const chosenId =
+																		fam.variants[reasoningEffort] ?? fam.defaultModelId;
+																	setModel(chosenId);
+																	setModelMenuOpen(false);
+																}}
+															>
+																<span className={styles.popoverItemLeft}>
+																	<span className={styles.modelTriggerLabel}>
+																		{fam.displayName}
+																	</span>
+																	{isCurrent ? (
+																		<span className={styles.popoverItemEffort}>
+																			{currentEffortLabel}
+																		</span>
+																	) : null}
+																</span>
+																<ChevronRight size={12} color="var(--muted-soft)" />
+															</button>
+														);
+													})}
+												</div>
+
+												<div className={styles.popoverDivider} />
+												<button
+													type="button"
+													className={styles.popoverItem}
+													onMouseEnter={() => setHoveredFamilyId(null)}
+													onClick={() => {
+														setModelMenuOpen(false);
+														onOpenProviderSettings();
+													}}
+												>
+													<span>AI 引擎设置…</span>
+													<Settings size={12} />
+												</button>
+											</div>
+
+											{/* Secondary cascading panel aligned directly to the hovered model row */}
+											{focusedFamily ? (
+												<div className={styles.popoverSubAnchor} style={{ top: subMenuTopPx }}>
+													<div className={styles.popoverSubMenu}>
+														<div className={styles.popoverHeader}>
+															<span>Thinking effort</span>
+														</div>
+														{EFFORT_OPTIONS.filter(
+															(opt) =>
+																Object.keys(focusedFamily.variants).length === 0 ||
+																Boolean(focusedFamily.variants[opt.id]),
+														).map((opt) => {
+															const isSelected =
+																focusedFamily.familyId === activeFamilyId &&
+																reasoningEffort === opt.id;
+															return (
+																<button
+																	key={opt.id}
+																	type="button"
+																	className={`${styles.popoverItem}${isSelected ? ` ${styles.popoverItemActive}` : ""}`}
+																	onClick={() => {
+																		handleSelectEffort(opt.id);
+																		const targetId =
+																			focusedFamily.variants[opt.id] ??
+																			focusedFamily.defaultModelId;
+																		setModel(targetId);
+																		setModelMenuOpen(false);
+																	}}
+																>
+																	<span>{opt.label}</span>
+																	{isSelected ? <Check size={13} /> : null}
+																</button>
+															);
+														})}
+													</div>
+												</div>
+											) : null}
+										</div>
+									</PopoverContent>
+								</Popover>
+							</div>
+
+							{running ? (
+								<button
+									type="button"
+									className={styles.stopBtn}
+									title="停止制作"
+									aria-label="停止制作"
+									onClick={() => void handleCancel()}
+								>
+									<Square size={11} fill="currentColor" />
+								</button>
+							) : (
+								<button
+									type="button"
+									className={styles.sendBtn}
+									disabled={!hasClips}
+									title={
+										selectedPreset
+											? prompt.trim()
+												? `按「${selectedPreset.name}」+ 补充描述开始制作`
+												: `直接按「${selectedPreset.name}」开始制作`
+											: prompt.trim()
+												? "按当前描述开始制作"
+												: "一键自由包装（无风格预设）"
+									}
+									aria-label="发送指令"
+									onClick={() => void handleRunPackaging()}
+								>
+									<ArrowUp size={14} />
+								</button>
+							)}
+						</div>
 					</div>
 				</div>
 			</aside>
 
-			{/* ─── RIGHT: REAL-TIME PREVIEW & VERSION STAGE ─── */}
-			<main className={styles.stageCol}>
-				<div className={styles.stageToolbar}>
-					<div className={styles.compareToggle}>
+			<div
+				role="separator"
+				aria-orientation="vertical"
+				aria-label="调整左侧对话栏宽度"
+				className={`${styles.splitter}${draggingSplitter === "rail" ? ` ${styles.splitterActive}` : ""}`}
+				onPointerDown={(e) => handleStartResize("rail", e)}
+			/>
+
+			{debugMode ? (
+				<>
+					<VfxDebugRulesPanel
+						widthPx={rulesWidthPx}
+						preset={selectedPreset}
+						rules={liveRules}
+						evaluating={evaluatingRules}
+						lastNote={liveRulesNote}
+						dirty={liveRulesDirty}
+						canBackfillFromChat={userHistoryMessages.length > 0}
+						onBackfillFromChat={() => void handleBackfillFromChat()}
+						onChangeRules={(next) => {
+							setLiveRules(next);
+							setLiveRulesDirty(true);
+						}}
+						onReset={handleResetLiveRules}
+						onSaveToPreset={handleSaveLiveRules}
+					/>
+					<div
+						role="separator"
+						aria-orientation="vertical"
+						aria-label="调整规则面板宽度"
+						className={`${styles.splitter}${draggingSplitter === "rules" ? ` ${styles.splitterActive}` : ""}`}
+						onPointerDown={(e) => handleStartResize("rules", e)}
+					/>
+				</>
+			) : null}
+
+			{/* ─── RIGHT: IMMERSIVE CINEMA STAGE ─── */}
+			<main className={styles.stage}>
+				<div className={styles.stageTopOverlay}>
+					<div className={styles.stageMetaLeft}>
+						{isLiveScenePreview ? (
+							<>
+								<span className={styles.liveDot} />
+								<span>
+									LIVE · {activeVersion?.label}
+									{vfxState?.baseCut
+										? ` · ${vfxState.baseCut.width}×${vfxState.baseCut.height}`
+										: ""}
+								</span>
+							</>
+						) : vfxState?.baseCut ? (
+							<span>
+								{vfxState.baseCut.width}×{vfxState.baseCut.height} · {vfxState.baseCut.fps}fps
+							</span>
+						) : null}
+					</div>
+
+					<div className={styles.comparePill} role="tablist" aria-label="对比视图">
 						<button
 							type="button"
-							className={`${styles.compareBtn}${previewSource === "packaged" ? ` ${styles.compareBtnActive}` : ""}`}
+							role="tab"
+							aria-selected={previewSource === "packaged"}
+							className={`${styles.compareOption}${previewSource === "packaged" ? ` ${styles.compareOptionActive}` : ""}`}
 							disabled={!activeVersion}
 							onClick={() => switchPreviewSource("packaged")}
 						>
-							<Sparkles size={13} />
-							AI 特效包装版{activeVersion ? ` (${activeVersion.label})` : ""}
+							AI 特效版{activeVersion ? ` ${activeVersion.label}` : ""}
 						</button>
 						<button
 							type="button"
-							className={`${styles.compareBtn}${previewSource === "base" ? ` ${styles.compareBtnActive}` : ""}`}
+							role="tab"
+							aria-selected={previewSource === "base"}
+							className={`${styles.compareOption}${previewSource === "base" ? ` ${styles.compareOptionActive}` : ""}`}
 							disabled={!vfxState?.baseCut}
 							onClick={() => switchPreviewSource("base")}
 						>
-							<Film size={13} />
-							原剪辑底座
+							原剪辑
 						</button>
 					</div>
 
-					<div className={styles.stageActions}>
+					<div className={styles.stageActionsRight}>
 						<button
 							type="button"
-							className={styles.smallBtn}
+							className={styles.stageIconBtn}
 							disabled={!projectId}
-							title="在系统中打开 AI 特效包装工作区目录，查看全部脚本与资产"
+							title="打开包装工作区文件夹"
+							aria-label="打开包装工作区文件夹"
 							onClick={() => void handleOpenWorkspace()}
 						>
 							<FolderOpen size={13} />
-							工作区
 						</button>
-						{exporting ? (
-							<button
-								type="button"
-								className={styles.dangerBtn}
-								onClick={() => void handleCancelExport()}
-							>
-								<Square size={12} />
-								停止导出 ({exportPercent}%)
-							</button>
-						) : (
-							<button
-								type="button"
-								className={styles.primaryBtn}
-								disabled={!activeVersion || running}
-								onClick={() => void handleExportPackaged()}
-							>
-								<Download size={13} />
-								导出特效成片
-							</button>
-						)}
 					</div>
 				</div>
 
-				<div className={styles.videoWrap}>
+				{/* Hero Canvas */}
+				<div className={styles.viewport}>
 					{isLiveScenePreview && liveSceneUrl ? (
-						<>
-							<div className={styles.sceneFrameWrap}>
+						<div className={styles.viewportBounds}>
+							<div
+								className={styles.videoFrameBox}
+								style={{ "--video-ar": String(videoAspectRatio) } as React.CSSProperties}
+							>
 								<iframe
 									ref={iframeRef}
 									key={liveSceneUrl}
 									src={liveSceneUrl}
 									title="AI 实时特效预览"
 									className={styles.sceneIframe}
-									style={{ aspectRatio }}
+									style={{
+										pointerEvents: draggingSplitter ? "none" : undefined,
+									}}
 									allow="autoplay"
 								/>
 							</div>
-
-							<div className={styles.transportBar}>
+						</div>
+					) : activeVideoUrl ? (
+						<div className={styles.viewportBounds}>
+							<div
+								className={styles.videoFrameBox}
+								style={{ "--video-ar": String(videoAspectRatio) } as React.CSSProperties}
+							>
+								<video
+									ref={videoRef}
+									key={activeVideoUrl}
+									src={activeVideoUrl}
+									controls
+									playsInline
+									className={styles.mediaFrame}
+									onLoadedMetadata={() => {
+										if (pendingSeekRef.current !== null && videoRef.current) {
+											videoRef.current.currentTime = Math.min(
+												pendingSeekRef.current,
+												videoRef.current.duration || pendingSeekRef.current,
+											);
+											pendingSeekRef.current = null;
+										}
+									}}
+								/>
+							</div>
+						</div>
+					) : (
+						<div className={styles.emptyCanvas}>
+							{loadingState || baking ? (
+								<Loader2 size={20} className="animate-spin" color="var(--muted)" />
+							) : null}
+							<h3 className={styles.emptyCanvasTitle}>
+								{hasClips ? "视频画布已就绪" : "请先在「编辑」中放入视频"}
+							</h3>
+							<p className={styles.emptyCanvasSub}>
+								{hasClips
+									? "在左侧发送指令即可实时预览 AI 特效，或先预览只读剪辑母带。"
+									: "完成基础剪辑后，回到此舞台进行无损 AI 特效包装。"}
+							</p>
+							{hasClips ? (
 								<button
 									type="button"
-									className={styles.transportBtn}
+									className={styles.stageIconBtn}
+									disabled={baking || running}
+									onClick={() => void handlePrepareBaseCut(false)}
+								>
+									<Play size={12} />
+									{baking ? "正在生成母带…" : "加载原剪辑预览"}
+								</button>
+							) : null}
+						</div>
+					)}
+				</div>
+
+				{/* Unified Bottom Dock: Transport (when in live scene) + Version Pills */}
+				{(isLiveScenePreview || (vfxState && vfxState.versions.length > 0)) && (
+					<div className={styles.bottomDock}>
+						{isLiveScenePreview ? (
+							<div className={styles.transportPill}>
+								<button
+									type="button"
+									className={styles.playBtn}
 									aria-label={scenePlaying ? "暂停" : "播放"}
 									onClick={() => {
 										const next = !scenePlaying;
@@ -898,16 +1852,16 @@ export function VfxPackagingStage({ onOpenProviderSettings }: VfxPackagingStageP
 										sendToScene({ type: next ? "play" : "pause" });
 									}}
 								>
-									{scenePlaying ? <Pause size={13} /> : <Play size={13} />}
+									{scenePlaying ? <Pause size={12} /> : <Play size={12} />}
 								</button>
 
 								<input
 									type="range"
 									className={styles.scrubber}
 									min={0}
-									max={Math.max(0.1, sceneDuration || vfxState?.baseCut?.durationSec || 1)}
+									max={Math.max(0.1, totalDuration || 1)}
 									step={0.03}
-									value={Math.min(sceneTime, sceneDuration || vfxState?.baseCut?.durationSec || 1)}
+									value={Math.min(sceneTime, totalDuration || 1)}
 									onChange={(e) => {
 										const nextT = Number(e.target.value);
 										setSceneTime(nextT);
@@ -915,14 +1869,13 @@ export function VfxPackagingStage({ onOpenProviderSettings }: VfxPackagingStageP
 									}}
 								/>
 
-								<span className={styles.timeReadout}>
-									{formatDuration(sceneTime)} /{" "}
-									{formatDuration(sceneDuration || vfxState?.baseCut?.durationSec || 0)}
+								<span className={styles.timecode}>
+									{formatTimecode(sceneTime)} / {formatTimecode(totalDuration)}
 								</span>
 
 								<button
 									type="button"
-									className={styles.transportBtn}
+									className={styles.ghostIconBtn}
 									aria-label={sceneMuted ? "取消静音" : "静音"}
 									onClick={() => {
 										const next = !sceneMuted;
@@ -933,150 +1886,66 @@ export function VfxPackagingStage({ onOpenProviderSettings }: VfxPackagingStageP
 									{sceneMuted ? <VolumeX size={13} /> : <Volume2 size={13} />}
 								</button>
 							</div>
+						) : null}
 
-							<div className={styles.videoBadgeBar}>
-								<span className={styles.liveTag}>
-									<Zap size={10} />
-									实时预览（未渲染 MP4）
-								</span>
-								<span>·</span>
-								<span>{activeVersion?.label}</span>
-								<span>·</span>
-								<span>{activeVersion?.model}</span>
-								<span>·</span>
-								<span>导出时自动按原画质逐帧合成</span>
+						{vfxState && vfxState.versions.length > 0 ? (
+							<div className={styles.versionRow}>
+								{vfxState.versions.map((ver) => {
+									const isActive = ver.id === activeVersion?.id && previewSource === "packaged";
+									const isOldEdit =
+										vfxState.currentEditFingerprint &&
+										ver.editFingerprint !== vfxState.currentEditFingerprint;
+									return (
+										<div
+											key={ver.id}
+											className={`${styles.versionChip}${isActive ? ` ${styles.versionChipActive}` : ""}`}
+											onClick={() => void handleSelectVersion(ver.id)}
+											onKeyDown={(e) => {
+												if (e.key === "Enter" || e.key === " ") {
+													e.preventDefault();
+													void handleSelectVersion(ver.id);
+												}
+											}}
+											role="button"
+											tabIndex={0}
+											title={ver.prompt}
+										>
+											<span>{ver.label}</span>
+											<span className={styles.versionChipTag}>
+												{ver.kind === "scene" ? "LIVE" : "MP4"}
+											</span>
+											{isOldEdit ? (
+												<span className={styles.versionChipTag} style={{ color: "var(--warn)" }}>
+													旧剪辑
+												</span>
+											) : null}
+											<button
+												type="button"
+												className={styles.versionDelete}
+												title={`删除 ${ver.label}`}
+												aria-label={`删除 ${ver.label}`}
+												onClick={(e) => {
+													e.stopPropagation();
+													void handleDeleteVersion(ver.id);
+												}}
+											>
+												<X size={10} />
+											</button>
+										</div>
+									);
+								})}
 							</div>
-						</>
-					) : activeVideoUrl ? (
-						<>
-							<video
-								ref={videoRef}
-								key={activeVideoUrl}
-								src={activeVideoUrl}
-								controls
-								playsInline
-								className={styles.videoPlayer}
-								onLoadedMetadata={() => {
-									if (pendingSeekRef.current !== null && videoRef.current) {
-										videoRef.current.currentTime = Math.min(
-											pendingSeekRef.current,
-											videoRef.current.duration || pendingSeekRef.current,
-										);
-										pendingSeekRef.current = null;
-									}
-								}}
-							/>
-							<div className={styles.videoBadgeBar}>
-								{previewSource === "packaged" && activeVersion ? (
-									<>
-										<span>当前预览：{activeVersion.label} (预渲染 MP4)</span>
-										<span>·</span>
-										<span>{activeVersion.model}</span>
-										<span>·</span>
-										<span>{formatDuration(activeVersion.durationSec)}</span>
-										<span>·</span>
-										<span>{formatBytes(activeVersion.fileSizeBytes)}</span>
-									</>
-								) : vfxState?.baseCut ? (
-									<>
-										<span>当前预览：原剪辑只读母带</span>
-										<span>·</span>
-										<span>
-											{vfxState.baseCut.width}×{vfxState.baseCut.height} @ {vfxState.baseCut.fps}
-											fps
-										</span>
-										<span>·</span>
-										<span>{formatDuration(vfxState.baseCut.durationSec)}</span>
-										<span>·</span>
-										<span>{formatBytes(vfxState.baseCut.fileSizeBytes)}</span>
-									</>
-								) : null}
-							</div>
-						</>
-					) : (
-						<div className={styles.stageEmpty}>
-							<span className={styles.stageEmptyIcon}>
-								{loadingState || baking ? (
-									<Loader2 size={24} className="animate-spin" />
-								) : (
-									<Wand2 size={24} />
-								)}
-							</span>
-							<h3 className={styles.stageEmptyTitle}>
-								{hasClips ? "准备开始实时 AI 特效包装" : "请先在「剪辑」阶段完成基础剪辑"}
-							</h3>
-							<p className={styles.stageEmptyText}>
-								{hasClips
-									? "AI 写完特效后直接在这里实时播放预览（无需等待 FFmpeg 渲染），反复微调满意后点击右上角「导出特效成片」即可渲染成 MP4。"
-									: "回到顶部的「剪辑」标签页，导入并剪辑好你的视频片段后，再进入此阶段进行完整的 AI 特效包装。"}
-							</p>
-							{hasClips ? (
-								<button
-									type="button"
-									className={styles.primaryBtn}
-									disabled={baking || running}
-									onClick={() => void handlePrepareBaseCut(false)}
-								>
-									<Lock size={13} />
-									{baking ? "正在生成只读母带…" : "锁定当前剪辑并预览母带"}
-								</button>
-							) : null}
-						</div>
-					)}
-				</div>
-
-				{/* Version history bar */}
-				<div className={styles.versionStrip}>
-					<span className={styles.versionLabel}>包装版本</span>
-					{vfxState && vfxState.versions.length > 0 ? (
-						vfxState.versions.map((ver) => {
-							const isActive = ver.id === activeVersion?.id && previewSource === "packaged";
-							const isOldEdit =
-								vfxState.currentEditFingerprint &&
-								ver.editFingerprint !== vfxState.currentEditFingerprint;
-							return (
-								<div
-									key={ver.id}
-									className={`${styles.versionChip}${isActive ? ` ${styles.versionChipActive}` : ""}`}
-									onClick={() => void handleSelectVersion(ver.id)}
-									onKeyDown={(e) => {
-										if (e.key === "Enter" || e.key === " ") {
-											e.preventDefault();
-											void handleSelectVersion(ver.id);
-										}
-									}}
-									role="button"
-									tabIndex={0}
-									title={ver.prompt}
-								>
-									<strong>{ver.label}</strong>
-									<span>{ver.kind === "scene" ? "实时" : "MP4"}</span>
-									<span>· {ver.model}</span>
-									{isOldEdit ? (
-										<span style={{ color: "#fbbf24", fontSize: 10.5 }}>(旧剪辑)</span>
-									) : null}
-									<button
-										type="button"
-										className={styles.versionDeleteBtn}
-										title="删除此版本"
-										aria-label={`删除 ${ver.label}`}
-										onClick={(e) => {
-											e.stopPropagation();
-											void handleDeleteVersion(ver.id);
-										}}
-									>
-										<Trash2 size={11} />
-									</button>
-								</div>
-							);
-						})
-					) : (
-						<span style={{ fontSize: 12, color: "var(--muted)" }}>
-							暂无包装版本 — 在左侧发一条指令即可秒出实时 v1
-						</span>
-					)}
-				</div>
+						) : null}
+					</div>
+				)}
 			</main>
+			<VfxStylePresetsModal
+				open={presetsModalOpen}
+				presets={stylePresets}
+				initialPresetId={selectedPresetId}
+				onClose={() => setPresetsModalOpen(false)}
+				onSavePresets={handleSavePresets}
+			/>
 		</div>
 	);
 }

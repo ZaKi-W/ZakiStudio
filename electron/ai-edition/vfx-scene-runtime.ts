@@ -482,15 +482,16 @@ export async function captureVfxSceneSnapshots(
 ): Promise<Array<{ timeSec: number; filePath: string }>> {
 	const rawW = Math.max(320, Math.round(options.width || 1920));
 	const rawH = Math.max(240, Math.round(options.height || 1080));
-	// Scale down slightly for fast, crisp multimodal inspection while preserving aspect ratio
-	const maxDim = 1280;
+	// Keep inspection snapshots compact (<=800px JPEG) so multimodal models inspect fast
+	// without burning 60+ seconds on huge lossless PNGs.
+	const maxDim = 800;
 	const scale = Math.min(1, maxDim / Math.max(rawW, rawH));
 	const width = Math.max(320, Math.round((rawW * scale) / 2) * 2);
 	const height = Math.max(240, Math.round((rawH * scale) / 2) * 2);
 	const durationSec = Math.max(0.1, options.durationSec);
 	const clampedTimes = options.times
 		.filter((t) => Number.isFinite(t) && t >= 0)
-		.slice(0, 8)
+		.slice(0, 4)
 		.map((t) => Math.min(t, Math.max(0, durationSec - 0.02)));
 
 	if (clampedTimes.length === 0) return [];
@@ -533,9 +534,9 @@ export async function captureVfxSceneSnapshots(
 				`typeof window.__zakiSeekAndRender === "function" ? window.__zakiSeekAndRender(${t.toFixed(4)}) : Promise.resolve(true)`,
 			);
 			const image = await win.webContents.capturePage({ x: 0, y: 0, width, height });
-			const fileName = `snap_${t.toFixed(2)}s.png`;
+			const fileName = `snap_${t.toFixed(2)}s.jpg`;
 			const filePath = path.join(options.outputDir, fileName);
-			await fs.writeFile(filePath, image.toPNG());
+			await fs.writeFile(filePath, image.toJPEG(80));
 			results.push({ timeSec: t, filePath });
 		}
 		return results;

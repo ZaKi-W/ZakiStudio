@@ -6,6 +6,7 @@ import {
 	Redo2,
 	Save,
 	Settings,
+	Square,
 	Undo2,
 } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -42,6 +43,13 @@ interface EditorTopBarProps {
 	canExport: boolean;
 	chatOpen: boolean;
 	actions: TopBarActions;
+	/** Optional override for the single primary export button (used by VFX mode
+	 *  to show live export progress + cancel without duplicating the button). */
+	exportState?: {
+		exporting: boolean;
+		percent: number;
+		onCancel: () => void;
+	};
 }
 
 const MODES: Array<{ id: EditorMode; labelKey: string }> = [
@@ -60,6 +68,7 @@ export function EditorTopBar({
 	canExport,
 	chatOpen,
 	actions,
+	exportState,
 }: EditorTopBarProps) {
 	const t = useScopedT("editor");
 	const showModelSwitcher = useLlmStore((s) => s.showModelSwitcher);
@@ -226,17 +235,35 @@ export function EditorTopBar({
 			>
 				<Settings size={16} />
 			</button>
-			<button
-				type="button"
-				className={styles.exportBtn}
-				title={t("topbar.export")}
-				aria-label={t("topbar.export")}
-				onClick={actions.export}
-				disabled={!canExport}
-			>
-				<Download size={15} />
-				{t("topbar.export")}
-			</button>
+			{exportState?.exporting ? (
+				<button
+					type="button"
+					className={styles.exportBtn}
+					style={{
+						background: "var(--danger-soft)",
+						color: "var(--danger)",
+						border: "1px solid color-mix(in srgb, var(--danger) 40%, transparent)",
+					}}
+					title="停止导出"
+					aria-label="停止导出"
+					onClick={exportState.onCancel}
+				>
+					<Square size={11} fill="currentColor" />
+					停止导出 {exportState.percent}%
+				</button>
+			) : (
+				<button
+					type="button"
+					className={styles.exportBtn}
+					title={t("topbar.export")}
+					aria-label={t("topbar.export")}
+					onClick={actions.export}
+					disabled={!canExport}
+				>
+					<Download size={15} />
+					{t("topbar.export")}
+				</button>
+			)}
 		</header>
 	);
 }
