@@ -437,6 +437,18 @@ export const nativeBridgeClient = {
 				action: "vfx.resetSession",
 				payload: { projectId, document },
 			}),
+		vfxSelectSession: (projectId: string, document: unknown, sessionId: string) =>
+			requireNativeBridgeData<AiEditionVfxProjectState>({
+				domain: "aiEdition",
+				action: "vfx.selectSession",
+				payload: { projectId, document, sessionId },
+			}),
+		vfxDeleteSession: (projectId: string, document: unknown, sessionId: string) =>
+			requireNativeBridgeData<AiEditionVfxProjectState>({
+				domain: "aiEdition",
+				action: "vfx.deleteSession",
+				payload: { projectId, document, sessionId },
+			}),
 		vfxExportVersion: (projectId: string, versionId: string | null, defaultFileName?: string) =>
 			requireNativeBridgeData<{
 				success: boolean;

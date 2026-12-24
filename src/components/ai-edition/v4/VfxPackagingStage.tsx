@@ -8,15 +8,17 @@ import {
 	Copy,
 	FlaskConical,
 	FolderOpen,
+	History,
 	Loader2,
+	MessageSquarePlus,
 	Pause,
 	Play,
 	RefreshCw,
-	RotateCcw,
 	Settings,
 	SlidersHorizontal,
 	Sparkles,
 	Square,
+	Trash2,
 	Volume2,
 	VolumeX,
 	X,
@@ -174,6 +176,33 @@ function formatDurationMinSec(sec: number): string {
 	return `${String(mins).padStart(2, "0")}分${String(rem).padStart(2, "0")}秒`;
 }
 
+function formatSessionTime(iso: string): string {
+	try {
+		const d = new Date(iso);
+		if (Number.isNaN(d.getTime())) return "";
+		const now = new Date();
+		const sameDay =
+			d.getFullYear() === now.getFullYear() &&
+			d.getMonth() === now.getMonth() &&
+			d.getDate() === now.getDate();
+		const hhmm = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+		if (sameDay) return hhmm;
+		return `${d.getMonth() + 1}/${d.getDate()} ${hhmm}`;
+	} catch {
+		return "";
+	}
+}
+
+function hasMatchingCurrentEditVersion(state: AiEditionVfxProjectState): boolean {
+	const active =
+		state.versions.find((v) => v.id === state.activeVersionId) ?? state.versions.at(-1) ?? null;
+	return Boolean(
+		active &&
+			state.currentEditFingerprint &&
+			active.editFingerprint === state.currentEditFingerprint,
+	);
+}
+
 function shortModelName(model: string, engine: AiEditionVfxEngineId): string {
 	if (!model) return engine === "antigravity-cli" ? "Antigravity" : "Codex";
 	const base = getModelFamilyId(model);
@@ -211,6 +240,7 @@ export function VfxPackagingStage({
 		loadSelectedVfxStylePresetId(),
 	);
 	const [styleMenuOpen, setStyleMenuOpen] = useState(false);
+	const [historyMenuOpen, setHistoryMenuOpen] = useState(false);
 	const [presetsModalOpen, setPresetsModalOpen] = useState(false);
 	const [debugMode, setDebugMode] = useState(false);
 	const [liveRules, setLiveRules] = useState<VfxLiveRule[]>(() => {
@@ -276,13 +306,33 @@ export function VfxPackagingStage({
 		if (!projectId || !document) return;
 		setLoadingState(true);
 		try {
-			const next = await nativeBridgeClient.aiEdition.vfxGetState(projectId, document);
+			let next = await nativeBridgeClient.aiEdition.vfxGetState(projectId, document);
 			setVfxState(next);
 			setRunning(next.running);
 			if (next.engine) setEngine(next.engine);
 			if (next.model) setModel(next.model);
 			if (next.baseCut?.durationSec) setSceneDuration(next.baseCut.durationSec);
-			if (next.versions.length > 0) {
+
+			// If the user imported a new video or edited the timeline since the last bake,
+			// automatically re-sync the read-only master and switch to clean "原剪辑" preview
+			// so old VFX from the previous video never overlap the new footage.
+			if (next.baseCutStale && hasClips && !next.running) {
+				setBaking(true);
+				setStageLabel("检测到剪辑已变更，正在自动同步最新原剪辑…");
+				try {
+					next = await nativeBridgeClient.aiEdition.vfxPrepareBaseCut(projectId, document, false);
+					setVfxState(next);
+					if (next.baseCut?.durationSec) setSceneDuration(next.baseCut.durationSec);
+					toast.info("已自动同步最新剪辑母带");
+				} catch (syncErr) {
+					console.error("Failed to auto-sync VFX base cut:", syncErr);
+				} finally {
+					setBaking(false);
+					setStageLabel("");
+				}
+			}
+
+			if (hasMatchingCurrentEditVersion(next)) {
 				setPreviewSource("packaged");
 			} else if (next.baseCut) {
 				setPreviewSource("base");
@@ -292,7 +342,7 @@ export function VfxPackagingStage({
 		} finally {
 			setLoadingState(false);
 		}
-	}, [projectId, document]);
+	}, [projectId, document, hasClips]);
 
 	useEffect(() => {
 		void loadState();
@@ -502,7 +552,8 @@ export function VfxPackagingStage({
 					force,
 				);
 				setVfxState(next);
-				if (next.versions.length === 0) setPreviewSource("base");
+				if (next.baseCut?.durationSec) setSceneDuration(next.baseCut.durationSec);
+				setPreviewSource(hasMatchingCurrentEditVersion(next) ? "packaged" : "base");
 				toast.success("只读剪辑母带已同步。");
 			} catch (err) {
 				toast.error(err instanceof Error ? err.message : "生成剪辑母带失败");
@@ -759,6 +810,7 @@ export function VfxPackagingStage({
 			if (debugMode && trimmedInput) {
 				const evalSeq = ++evalSeqRef.current;
 				setEvaluatingRules(true);
+				setLiveRulesNote("正在后台分析本轮对话对风格规则的影响…");
 				void nativeBridgeClient.aiEdition
 					.vfxEvaluateLiveRules({
 						presetName: effectivePreset?.name ?? "自由调试",
@@ -773,12 +825,20 @@ export function VfxPackagingStage({
 							if (evalRes.changed) {
 								setLiveRules(evalRes.rules);
 								setLiveRulesDirty(true);
+								toast.success("调试面板已自动更新规则");
 							}
-							if (evalRes.note) setLiveRulesNote(evalRes.note);
+							setLiveRulesNote(
+								evalRes.note ||
+									(evalRes.changed ? "已根据本轮指令更新规则" : "本轮指令未产生新的长期规则变更"),
+							);
+						} else {
+							setLiveRulesNote(`规则判定失败：${evalRes.error || "未知错误"}`);
 						}
 					})
-					.catch(() => {
-						// Never disrupt video editing on background rule evaluation failure
+					.catch((err) => {
+						if (evalSeqRef.current === evalSeq) {
+							setLiveRulesNote(`规则判定出错：${err instanceof Error ? err.message : String(err)}`);
+						}
 					})
 					.finally(() => {
 						if (evalSeqRef.current === evalSeq) {
@@ -909,8 +969,35 @@ export function VfxPackagingStage({
 		if (!projectId || !document || running) return;
 		const next = await nativeBridgeClient.aiEdition.vfxResetSession(projectId, document);
 		setVfxState(next);
-		toast.success("已开启新对话");
+		toast.success("已开启新对话（旧对话已保存在历史记录中）");
 	}, [projectId, document, running]);
+
+	const handleSelectSession = useCallback(
+		async (sessionId: string) => {
+			if (!projectId || !document || running) return;
+			const next = await nativeBridgeClient.aiEdition.vfxSelectSession(
+				projectId,
+				document,
+				sessionId,
+			);
+			setVfxState(next);
+			setHistoryMenuOpen(false);
+		},
+		[projectId, document, running],
+	);
+
+	const handleDeleteSession = useCallback(
+		async (sessionId: string) => {
+			if (!projectId || !document || running) return;
+			const next = await nativeBridgeClient.aiEdition.vfxDeleteSession(
+				projectId,
+				document,
+				sessionId,
+			);
+			setVfxState(next);
+		},
+		[projectId, document, running],
+	);
 
 	const handleExportPackaged = useCallback(async () => {
 		if (!projectId || !activeVersion || exporting) return;
@@ -1070,15 +1157,78 @@ export function VfxPackagingStage({
 							<FlaskConical size={11} />
 							<span>{debugMode ? "调试中" : "调试"}</span>
 						</button>
+						<Popover open={historyMenuOpen} onOpenChange={setHistoryMenuOpen}>
+							<PopoverTrigger asChild>
+								<button
+									type="button"
+									className={styles.ghostIconBtn}
+									disabled={running || !(vfxState?.sessions?.length ?? 0)}
+									title={`历史对话（${vfxState?.sessions?.length ?? 0} 个）`}
+									aria-label="历史对话"
+								>
+									<History size={13} />
+								</button>
+							</PopoverTrigger>
+							<PopoverContent
+								align="end"
+								side="bottom"
+								sideOffset={6}
+								animated={false}
+								className="w-auto border-0 bg-transparent p-0 shadow-none"
+							>
+								<div className={styles.sessionMenu}>
+									<div className={styles.popoverHeader}>
+										<span>历史对话 ({vfxState?.sessions?.length ?? 0})</span>
+									</div>
+									<div className={styles.sessionList}>
+										{(vfxState?.sessions ?? []).map((sess) => {
+											const isActive = sess.id === vfxState?.activeSessionId;
+											return (
+												<div
+													key={sess.id}
+													className={`${styles.sessionRow}${isActive ? ` ${styles.sessionRowActive}` : ""}`}
+												>
+													<button
+														type="button"
+														className={styles.sessionRowMain}
+														onClick={() => void handleSelectSession(sess.id)}
+													>
+														<span className={styles.sessionRowTitle}>{sess.title}</span>
+														<span className={styles.sessionRowMeta}>
+															{sess.messageCount} 条 · {formatSessionTime(sess.updatedAt)}
+														</span>
+													</button>
+													{isActive ? (
+														<Check size={12} color="var(--accent)" className="shrink-0" />
+													) : null}
+													<button
+														type="button"
+														className={styles.sessionDeleteBtn}
+														title="删除此历史对话"
+														aria-label="删除此历史对话"
+														onClick={(e) => {
+															e.stopPropagation();
+															void handleDeleteSession(sess.id);
+														}}
+													>
+														<Trash2 size={11} />
+													</button>
+												</div>
+											);
+										})}
+									</div>
+								</div>
+							</PopoverContent>
+						</Popover>
 						<button
 							type="button"
 							className={styles.ghostIconBtn}
 							disabled={running || !vfxState?.messages.length}
-							title="新对话（保留历史版本）"
+							title="开启新对话（当前对话会自动保存到历史记录）"
 							aria-label="新对话"
 							onClick={() => void handleResetSession()}
 						>
-							<RotateCcw size={13} />
+							<MessageSquarePlus size={13} />
 						</button>
 					</div>
 				</div>
