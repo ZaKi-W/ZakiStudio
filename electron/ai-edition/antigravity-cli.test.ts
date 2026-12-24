@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { extractZakiStudioToolActions } from "./antigravity-agent";
-import { parseAntigravityModelsOutput, parseAntigravityStreamLine } from "./antigravity-cli";
+import {
+	parseAntigravityModelsOutput,
+	parseAntigravityStreamLine,
+	resolveAntigravityModelAndEffort,
+} from "./antigravity-cli";
 import { buildAntigravitySpawnEnv, findAntigravityBinary } from "./antigravity-discovery";
 
 describe("antigravity-discovery", () => {
@@ -113,6 +117,20 @@ describe("antigravity-cli parsers", () => {
 			conversationId: "conv-1",
 			status: "SUCCESS",
 			response: "Done!",
+		});
+	});
+	it("rewrites suffixed model ids instead of passing conflicting --effort flags", () => {
+		expect(resolveAntigravityModelAndEffort("gemini-4-neon-medium", "low")).toEqual({
+			model: "gemini-4-neon-low",
+			effort: undefined,
+		});
+		expect(resolveAntigravityModelAndEffort("gemini-4-neon-high", undefined)).toEqual({
+			model: "gemini-4-neon-high",
+			effort: undefined,
+		});
+		expect(resolveAntigravityModelAndEffort("gemini-pro-orchestrator-neon", "low")).toEqual({
+			model: "gemini-pro-orchestrator-neon",
+			effort: "low",
 		});
 	});
 });

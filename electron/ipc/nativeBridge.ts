@@ -796,6 +796,28 @@ export function registerNativeBridgeHandlers(context: NativeBridgeContext) {
 								await getVfxService().resetSession(request.payload.projectId, doc),
 							);
 						}
+						case "vfx.selectSession": {
+							const doc = documentSchema.parse(request.payload.document);
+							return createSuccessResponse(
+								requestId,
+								await getVfxService().selectSession(
+									request.payload.projectId,
+									doc,
+									request.payload.sessionId,
+								),
+							);
+						}
+						case "vfx.deleteSession": {
+							const doc = documentSchema.parse(request.payload.document);
+							return createSuccessResponse(
+								requestId,
+								await getVfxService().deleteSession(
+									request.payload.projectId,
+									doc,
+									request.payload.sessionId,
+								),
+							);
+						}
 						case "vfx.exportVersion": {
 							const defaultName = request.payload.defaultFileName?.trim() || "packaged-video.mp4";
 							const saveRes = await dialog.showSaveDialog({

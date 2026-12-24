@@ -1938,6 +1938,96 @@
 	border-color: var(--accent-border);
 	color: var(--fg);
 }
+
+/* Session History Popover */
+.sessionMenu {
+	width: 268px;
+	padding: 6px;
+	border-radius: 10px;
+	background: var(--surface-1);
+	border: 1px solid var(--border);
+	box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+
+.sessionList {
+	max-height: 280px;
+	overflow-y: auto;
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+
+.sessionRow {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding: 6px 8px;
+	border-radius: 7px;
+	transition: background 120ms ease;
+}
+
+.sessionRow:hover {
+	background: var(--surface-2);
+}
+
+.sessionRowActive {
+	background: var(--accent-soft);
+}
+
+.sessionRowMain {
+	flex: 1;
+	min-width: 0;
+	border: none;
+	background: transparent;
+	padding: 0;
+	text-align: left;
+	cursor: pointer;
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+
+.sessionRowTitle {
+	font-size: 12px;
+	font-weight: 500;
+	color: var(--fg);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.sessionRowMeta {
+	font-size: 10.5px;
+	color: var(--muted);
+	font-variant-numeric: tabular-nums;
+}
+
+.sessionDeleteBtn {
+	width: 20px;
+	height: 20px;
+	border: none;
+	border-radius: 5px;
+	background: transparent;
+	color: var(--muted-soft);
+	display: grid;
+	place-items: center;
+	cursor: pointer;
+	opacity: 0;
+	flex-shrink: 0;
+	transition: opacity 120ms ease, color 120ms ease, background 120ms ease;
+}
+
+.sessionRow:hover .sessionDeleteBtn {
+	opacity: 1;
+}
+
+.sessionDeleteBtn:hover {
+	color: var(--danger);
+	background: var(--danger-wash);
+}
 .debugBanner {
 	padding: 8px 12px;
 	border-bottom: 1px solid var(--accent-border);

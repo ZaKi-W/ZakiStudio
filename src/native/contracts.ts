@@ -794,6 +794,18 @@ export type NativeBridgeRequest =
 	  }
 	| {
 			domain: "aiEdition";
+			action: "vfx.selectSession";
+			payload: { projectId: string; document: unknown; sessionId: string };
+			requestId?: string;
+	  }
+	| {
+			domain: "aiEdition";
+			action: "vfx.deleteSession";
+			payload: { projectId: string; document: unknown; sessionId: string };
+			requestId?: string;
+	  }
+	| {
+			domain: "aiEdition";
 			action: "vfx.exportVersion";
 			payload: { projectId: string; versionId: string | null; defaultFileName?: string };
 			requestId?: string;
@@ -1091,6 +1103,14 @@ export interface AiEditionVfxPackagedVersion {
 	fileSizeBytes: number;
 }
 
+export interface AiEditionVfxChatSessionSummary {
+	id: string;
+	title: string;
+	createdAt: string;
+	updatedAt: string;
+	messageCount: number;
+}
+
 export interface AiEditionVfxProjectState {
 	projectId: string;
 	workspaceDir: string;
@@ -1101,6 +1121,8 @@ export interface AiEditionVfxProjectState {
 	activeVersionId: string | null;
 	messages: AiEditionVfxChatMessage[];
 	conversationId: string | null;
+	sessions: AiEditionVfxChatSessionSummary[];
+	activeSessionId: string | null;
 	engine: AiEditionVfxEngineId;
 	model: string;
 	running: boolean;

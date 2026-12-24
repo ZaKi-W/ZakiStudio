@@ -385,6 +385,31 @@ function normalizeEffort(effort: string | undefined): string | undefined {
 /**
  * Executes a single Antigravity CLI turn in non-interactive `stream-json` mode.
  */
+const EFFORT_SUFFIX_RE = /^(.+)-(low|medium|high|xhigh)$/i;
+
+/**
+ * Resolves `--model` and `--effort` flags for `agy` without triggering
+ * `--model <id>-<tier> conflicts with --effort=<tier>` errors.
+ */
+export function resolveAntigravityModelAndEffort(
+	model?: string,
+	reasoningEffort?: string,
+): { model?: string; effort?: string } {
+	const trimmedModel = model?.trim() || "";
+	const effort = normalizeEffort(reasoningEffort);
+	if (trimmedModel) {
+		const m = EFFORT_SUFFIX_RE.exec(trimmedModel);
+		if (m) {
+			return {
+				model: effort ? `${m[1]}-${effort}` : trimmedModel,
+				effort: undefined,
+			};
+		}
+		return { model: trimmedModel, effort };
+	}
+	return { model: undefined, effort };
+}
+
 export async function runAntigravityTurn(
 	options: RunAntigravityTurnOptions,
 ): Promise<RunAntigravityTurnResult> {
@@ -404,12 +429,12 @@ export async function runAntigravityTurn(
 	if (options.disableSlashCommands) {
 		args.push("--disable-slash-commands");
 	}
-	if (options.model?.trim()) {
-		args.push("--model", options.model.trim());
+	const resolved = resolveAntigravityModelAndEffort(options.model, options.reasoningEffort);
+	if (resolved.model) {
+		args.push("--model", resolved.model);
 	}
-	const effort = normalizeEffort(options.reasoningEffort);
-	if (effort) {
-		args.push("--effort", effort);
+	if (resolved.effort) {
+		args.push("--effort", resolved.effort);
 	}
 	if (options.conversationId?.trim()) {
 		args.push("--conversation", options.conversationId.trim());

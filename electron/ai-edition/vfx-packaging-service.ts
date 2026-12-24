@@ -88,6 +88,23 @@ export interface VfxPackagedVersion {
 	fileSizeBytes: number;
 }
 
+export interface VfxChatSession {
+	id: string;
+	title: string;
+	createdAt: string;
+	updatedAt: string;
+	messages: VfxChatMessage[];
+	conversationId: string | null;
+}
+
+export interface VfxChatSessionSummary {
+	id: string;
+	title: string;
+	createdAt: string;
+	updatedAt: string;
+	messageCount: number;
+}
+
 export interface VfxProjectState {
 	projectId: string;
 	workspaceDir: string;
@@ -98,6 +115,8 @@ export interface VfxProjectState {
 	activeVersionId: string | null;
 	messages: VfxChatMessage[];
 	conversationId: string | null;
+	sessions: VfxChatSessionSummary[];
+	activeSessionId: string | null;
 	engine: VfxEngineId;
 	model: string;
 	running: boolean;
@@ -132,6 +151,8 @@ interface PersistedVfxState {
 	activeVersionId: string | null;
 	messages: VfxChatMessage[];
 	conversationId: string | null;
+	sessions: VfxChatSession[];
+	activeSessionId: string | null;
 	engine: VfxEngineId;
 	model: string;
 }
@@ -532,6 +553,47 @@ export function buildVfxDirectorPrompt(args: {
 		.join("\n");
 }
 
+function deriveSessionTitle(messages: VfxChatMessage[]): string {
+	const firstUser = messages.find((m) => m.role === "user" && m.content.trim().length > 0);
+	if (!firstUser) return "未命名对话";
+	const compact = firstUser.content.replace(/\s+/g, " ").trim();
+	return compact.length > 28 ? `${compact.slice(0, 28)}…` : compact;
+}
+
+function syncActiveSession(persisted: PersistedVfxState): void {
+	if (persisted.messages.length === 0) return;
+	const now = new Date().toISOString();
+	const title = deriveSessionTitle(persisted.messages);
+	const existingIdx = persisted.activeSessionId
+		? persisted.sessions.findIndex((s) => s.id === persisted.activeSessionId)
+		: -1;
+
+	if (existingIdx >= 0) {
+		const updated: VfxChatSession = {
+			...persisted.sessions[existingIdx],
+			title,
+			updatedAt: now,
+			messages: [...persisted.messages],
+			conversationId: persisted.conversationId,
+		};
+		persisted.sessions.splice(existingIdx, 1);
+		persisted.sessions.unshift(updated);
+	} else {
+		const id =
+			persisted.activeSessionId ||
+			`sess-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+		persisted.activeSessionId = id;
+		persisted.sessions.unshift({
+			id,
+			title,
+			createdAt: persisted.messages[0]?.createdAt ?? now,
+			updatedAt: now,
+			messages: [...persisted.messages],
+			conversationId: persisted.conversationId,
+		});
+	}
+}
+
 function defaultState(projectId: string): PersistedVfxState {
 	return {
 		projectId,
@@ -540,6 +602,8 @@ function defaultState(projectId: string): PersistedVfxState {
 		activeVersionId: null,
 		messages: [],
 		conversationId: null,
+		sessions: [],
+		activeSessionId: null,
 		engine: "antigravity-cli",
 		model: "gemini-4-neon-medium",
 	};
@@ -578,6 +642,28 @@ export class VfxPackagingService {
 			const raw = await fs.readFile(this.stateFilePath(projectId), "utf8");
 			const parsed = JSON.parse(raw) as Partial<PersistedVfxState>;
 			const fallback = defaultState(projectId);
+			const messages = Array.isArray(parsed.messages) ? parsed.messages : [];
+			const conversationId = parsed.conversationId ?? null;
+			const rawSessions = Array.isArray(parsed.sessions) ? parsed.sessions : [];
+			let activeSessionId =
+				typeof parsed.activeSessionId === "string" ? parsed.activeSessionId : null;
+			const sessions: VfxChatSession[] = rawSessions.filter(
+				(s): s is VfxChatSession =>
+					Boolean(s) && typeof s.id === "string" && Array.isArray(s.messages),
+			);
+			// Auto-migrate existing single-session state.json without losing messages
+			if (sessions.length === 0 && messages.length > 0) {
+				const legacyId = "sess-initial";
+				sessions.push({
+					id: legacyId,
+					title: deriveSessionTitle(messages),
+					createdAt: messages[0]?.createdAt ?? new Date().toISOString(),
+					updatedAt: messages.at(-1)?.createdAt ?? new Date().toISOString(),
+					messages: [...messages],
+					conversationId,
+				});
+				activeSessionId = legacyId;
+			}
 			return {
 				projectId,
 				baseCut: parsed.baseCut ?? null,
@@ -588,8 +674,10 @@ export class VfxPackagingService {
 						}))
 					: [],
 				activeVersionId: parsed.activeVersionId ?? null,
-				messages: Array.isArray(parsed.messages) ? parsed.messages : [],
-				conversationId: parsed.conversationId ?? null,
+				messages,
+				conversationId,
+				sessions,
+				activeSessionId,
 				engine:
 					parsed.engine === "codex-cli" || parsed.engine === "antigravity-cli"
 						? parsed.engine
@@ -648,6 +736,14 @@ export class VfxPackagingService {
 			activeVersionId,
 			messages: persisted.messages,
 			conversationId: persisted.conversationId,
+			sessions: persisted.sessions.map((s) => ({
+				id: s.id,
+				title: s.title,
+				createdAt: s.createdAt,
+				updatedAt: s.updatedAt,
+				messageCount: s.messages.length,
+			})),
+			activeSessionId: persisted.activeSessionId,
 			engine: persisted.engine,
 			model: persisted.model,
 			running: this.activeRuns.has(projectId),
@@ -905,7 +1001,11 @@ export class VfxPackagingService {
 				persisted.model ||
 				(engine === "antigravity-cli" ? "gemini-4-neon-medium" : "");
 
-			if (args.newConversation) {
+			const hasMatchingEditVersion = persisted.versions.some(
+				(v) => v.editFingerprint === baseCut.editFingerprint,
+			);
+
+			if (args.newConversation || !hasMatchingEditVersion) {
 				persisted.conversationId = null;
 			}
 
@@ -920,6 +1020,7 @@ export class VfxPackagingService {
 			persisted.messages.push(userMsg);
 			persisted.engine = engine;
 			persisted.model = effectiveModel;
+			syncActiveSession(persisted);
 			await this.savePersistedState(projectId, persisted);
 
 			const outputScenePath = path.join(workspaceDir, "output", "scene.html");
@@ -938,19 +1039,23 @@ export class VfxPackagingService {
 			}
 
 			// Treat any follow-up turn once `output/scene.html` exists as a fast surgical edit
-			// across BOTH Antigravity and Codex, avoiding bloated multi-image thread histories
-			// and redundant full-video re-analysis.
+			// across BOTH Antigravity and Codex — ONLY when the existing output belongs to the
+			// SAME editFingerprint. If the user swapped videos or re-edited the timeline, force
+			// a fresh full-video packaging pass so old VFX never bleed onto the new footage.
 			const priorMessages = persisted.messages.slice(0, -1).map((m) => ({
 				role: m.role,
 				content: m.content,
 			}));
 			const isContinuation =
-				prevSceneMtime > 0 && priorMessages.length > 0 && !args.newConversation;
+				hasMatchingEditVersion &&
+				prevSceneMtime > 0 &&
+				priorMessages.length > 0 &&
+				!args.newConversation;
 			const directorPrompt = buildVfxDirectorPrompt({
 				workspaceDir,
 				userPrompt: prompt,
 				baseCut,
-				hasExistingOutput: prevSceneMtime > 0 || prevVideoMtime > 0,
+				hasExistingOutput: hasMatchingEditVersion && (prevSceneMtime > 0 || prevVideoMtime > 0),
 				isContinuation,
 				freeformMode: args.freeformMode,
 				recentHistory: isContinuation ? priorMessages : undefined,
@@ -1155,6 +1260,7 @@ export class VfxPackagingService {
 				error: turnOk ? undefined : turnError,
 			};
 			persisted.messages.push(assistantMsg);
+			syncActiveSession(persisted);
 			await this.savePersistedState(projectId, persisted);
 
 			sink?.stage?.("done", createdVersion ? `已生成 ${createdVersion.label}` : "完成");
@@ -1336,8 +1442,45 @@ export class VfxPackagingService {
 
 	async resetSession(projectId: string, document: AxcutDocument): Promise<VfxProjectState> {
 		const persisted = await this.loadPersistedState(projectId);
+		// Archive current session before starting a fresh conversation so nothing is ever lost
+		syncActiveSession(persisted);
+		persisted.activeSessionId = null;
 		persisted.messages = [];
 		persisted.conversationId = null;
+		await this.savePersistedState(projectId, persisted);
+		return this.getState(projectId, document);
+	}
+
+	async selectSession(
+		projectId: string,
+		document: AxcutDocument,
+		sessionId: string,
+	): Promise<VfxProjectState> {
+		const persisted = await this.loadPersistedState(projectId);
+		syncActiveSession(persisted);
+		const target = persisted.sessions.find((s) => s.id === sessionId);
+		if (target) {
+			persisted.activeSessionId = target.id;
+			persisted.messages = [...target.messages];
+			persisted.conversationId = target.conversationId;
+			await this.savePersistedState(projectId, persisted);
+		}
+		return this.getState(projectId, document);
+	}
+
+	async deleteSession(
+		projectId: string,
+		document: AxcutDocument,
+		sessionId: string,
+	): Promise<VfxProjectState> {
+		const persisted = await this.loadPersistedState(projectId);
+		persisted.sessions = persisted.sessions.filter((s) => s.id !== sessionId);
+		if (persisted.activeSessionId === sessionId) {
+			const fallback = persisted.sessions[0] ?? null;
+			persisted.activeSessionId = fallback?.id ?? null;
+			persisted.messages = fallback ? [...fallback.messages] : [];
+			persisted.conversationId = fallback?.conversationId ?? null;
+		}
 		await this.savePersistedState(projectId, persisted);
 		return this.getState(projectId, document);
 	}
