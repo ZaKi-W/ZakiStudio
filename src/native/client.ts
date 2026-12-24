@@ -15,8 +15,11 @@ import {
 	type AiEditionLlmSnapshot,
 	type AiEditionProjectSummary,
 	type AiEditionVfxEngineId,
+	type AiEditionVfxLiveRuleEvalResult,
+	type AiEditionVfxLiveRuleItem,
 	type AiEditionVfxPackagedVersion,
 	type AiEditionVfxProjectState,
+	type AiEditionVfxStyleDistillResult,
 	type CursorCapabilities,
 	type CursorRecordingData,
 	type CursorTelemetryPoint,
@@ -456,6 +459,30 @@ export const nativeBridgeClient = {
 				domain: "aiEdition",
 				action: "vfx.openWorkspace",
 				payload: { projectId },
+			}),
+		vfxDistillStyle: (payload: {
+			presetName: string;
+			existingPrompt: string;
+			feedbackMessages: string[];
+			engine: AiEditionVfxEngineId;
+			model?: string;
+		}) =>
+			requireNativeBridgeData<AiEditionVfxStyleDistillResult>({
+				domain: "aiEdition",
+				action: "vfx.distillStyle",
+				payload,
+			}),
+		vfxEvaluateLiveRules: (payload: {
+			presetName: string;
+			currentRules: AiEditionVfxLiveRuleItem[];
+			latestUserMessage: string;
+			engine: AiEditionVfxEngineId;
+			model?: string;
+		}) =>
+			requireNativeBridgeData<AiEditionVfxLiveRuleEvalResult>({
+				domain: "aiEdition",
+				action: "vfx.evaluateLiveRules",
+				payload,
 			}),
 	},
 };

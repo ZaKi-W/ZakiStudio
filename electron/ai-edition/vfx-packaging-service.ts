@@ -430,20 +430,49 @@ export function buildVfxDirectorPrompt(args: {
 	hasExistingOutput: boolean;
 	isContinuation: boolean;
 	freeformMode?: boolean;
+	recentHistory?: Array<{ role: "user" | "assistant"; content: string }>;
 }): string {
-	const { workspaceDir, userPrompt, baseCut, hasExistingOutput, isContinuation, freeformMode } =
-		args;
+	const {
+		workspaceDir,
+		userPrompt,
+		baseCut,
+		hasExistingOutput,
+		isContinuation,
+		freeformMode,
+		recentHistory,
+	} = args;
 
 	if (isContinuation) {
+		const historyBlock =
+			recentHistory && recentHistory.length > 0
+				? [
+						"",
+						"Recent edits context (compact):",
+						...recentHistory.slice(-4).map((m) => {
+							const who = m.role === "user" ? "User" : "Assistant";
+							const snippet = m.content.replace(/\s+/g, " ").trim().slice(0, 260);
+							return `- ${who}: ${snippet}`;
+						}),
+					].join("\n")
+				: "";
+
 		return [
-			"Continue editing this real-time VFX scene in ZakiStudio.",
+			"FAST SURGICAL EDIT on an existing real-time VFX scene in ZakiStudio.",
 			`Workspace: ${workspaceDir}`,
+			`- Target file: \`output/scene.html\` (video is ${baseCut.width}x${baseCut.height}, ${baseCut.durationSec.toFixed(2)}s).`,
 			"- `input/` is strictly READ-ONLY (never modify `input/base-cut.mp4`).",
-			"- Update `output/scene.html` directly (do NOT re-encode the full video with FFmpeg).",
-			"- After updating `output/scene.html`, run `node input/snap.mjs <sec1> <sec2> ...` and inspect the captured PNGs with `view_file` to verify your changes visually.",
+			"- **BE FAST & SURGICAL**:",
+			"  1. Do NOT re-analyze `input/base-cut.mp4`, do NOT run `ffmpeg` frame extraction, and do NOT rewrite unaffected sections of `output/scene.html`.",
+			"  2. Make the smallest targeted edit directly to `output/scene.html` that satisfies the user's request. Never re-encode the video with FFmpeg.",
+			"  3. Skip `node input/snap.mjs` for simple text/color/timing tweaks; only if you made a major layout or new visual effect change, capture at most 1–2 timestamps right at the changed region via `node input/snap.mjs <t1>`.",
+			historyBlock,
 			"",
-			`User request:\n${userPrompt}`,
-		].join("\n");
+			`User's requested change:\n${userPrompt}`,
+			"",
+			"Reply concisely in the user's language summarizing only what changed.",
+		]
+			.filter(Boolean)
+			.join("\n");
 	}
 
 	// Pure Freeform Mode: ZERO aesthetic or style instructions — purely objective
@@ -465,7 +494,7 @@ export function buildVfxDirectorPrompt(args: {
 				? "  (An earlier `output/scene.html` exists; iterate or replace as you see fit.)"
 				: "",
 			"",
-			"You have complete creative freedom — no style templates or aesthetic restrictions are imposed. Inspect the footage if helpful, build `output/scene.html`, run `node input/snap.mjs` on key timestamps and inspect the PNGs with `view_file` to verify your work visually, then summarize what you created.",
+			"You have complete creative freedom — no style templates or aesthetic restrictions are imposed. Inspect the footage if helpful, build `output/scene.html`, then optionally run `node input/snap.mjs` on 2–4 key timestamps and inspect the JPGs with `view_file` to verify visually before summarizing.",
 			"",
 			"## User Request",
 			brief,
@@ -492,7 +521,7 @@ export function buildVfxDirectorPrompt(args: {
 		"- **Inspect the footage first**: extract a few keyframes from `input/base-cut.mp4` into `work/` and inspect them with `view_file` so your palette, framing, and placements genuinely belong to the footage.",
 		"- **Real post-production craft (anti-slop)**: avoid generic neon-bordered web cards, fake `REC` HUD clutter, or bulky boxes covering the subject. Favor restraint, breathing room, native palette harmony, mask reveals, subtle camera-graphic coupling, and crisp typography.",
 		'- **Deterministic real-time rendering**: include `<video id="base-video"></video>` and `<script src="../input/scene-runtime.js"></script>` in `output/scene.html`, and compute ALL visual state purely from `t` inside `ZakiVFX.onFrame((t, duration, ctx) => ...)` so scrubbing and frame-by-frame export match identically.',
-		"- **Mandatory visual self-check**: after writing `output/scene.html`, run `node input/snap.mjs <3-5 key timestamps>` and open the generated PNGs with `view_file`. Critically review your own composited frames and refine anything that feels cheap, misaligned, clipped, or distracting before finishing.",
+		"- **Fast visual self-check**: after writing `output/scene.html`, run `node input/snap.mjs <2–4 key timestamps>` and inspect those JPGs with `view_file`. Fix any obvious clipping or alignment flaw, then finish concisely.",
 		"",
 		"## User's Packaging Brief",
 		userPrompt,
@@ -908,7 +937,15 @@ export class VfxPackagingService {
 				prevVideoMtime = 0;
 			}
 
-			const isContinuation = Boolean(persisted.conversationId && engine === "antigravity-cli");
+			// Treat any follow-up turn once `output/scene.html` exists as a fast surgical edit
+			// across BOTH Antigravity and Codex, avoiding bloated multi-image thread histories
+			// and redundant full-video re-analysis.
+			const priorMessages = persisted.messages.slice(0, -1).map((m) => ({
+				role: m.role,
+				content: m.content,
+			}));
+			const isContinuation =
+				prevSceneMtime > 0 && priorMessages.length > 0 && !args.newConversation;
 			const directorPrompt = buildVfxDirectorPrompt({
 				workspaceDir,
 				userPrompt: prompt,
@@ -916,6 +953,7 @@ export class VfxPackagingService {
 				hasExistingOutput: prevSceneMtime > 0 || prevVideoMtime > 0,
 				isContinuation,
 				freeformMode: args.freeformMode,
+				recentHistory: isContinuation ? priorMessages : undefined,
 			});
 
 			sink?.stage?.(
@@ -947,6 +985,14 @@ export class VfxPackagingService {
 			let turnError: string | undefined;
 			let nextConversationId = persisted.conversationId;
 
+			if (abortController.signal.aborted) {
+				return {
+					success: false,
+					state: await this.getState(projectId, document),
+					error: "Cancelled by user",
+				};
+			}
+
 			if (engine === "antigravity-cli") {
 				const res = await runAntigravityTurn({
 					prompt: directorPrompt,
@@ -955,9 +1001,11 @@ export class VfxPackagingService {
 					model: effectiveModel || undefined,
 					executablePath: args.executablePath,
 					reasoningEffort: args.reasoningEffort,
-					conversationId: isContinuation ? (persisted.conversationId ?? undefined) : undefined,
+					// Start a fresh lightweight context per surgical edit so we don't carry
+					// 10+ heavy historical screenshots & full-file rewrites across every turn.
+					conversationId: undefined,
 					dangerouslySkipPermissions: true,
-					timeoutMs: 15 * 60 * 1000, // 15 minutes for full VFX rendering
+					timeoutMs: 15 * 60 * 1000,
 					signal: abortController.signal,
 					sink: trackedSink,
 				});
@@ -972,6 +1020,7 @@ export class VfxPackagingService {
 					workspaceDir,
 					prompt: directorPrompt,
 					model: effectiveModel || undefined,
+					reasoningEffort: args.reasoningEffort,
 					executablePath: args.executablePath,
 					signal: abortController.signal,
 					sink: trackedSink,
@@ -1137,6 +1186,7 @@ export class VfxPackagingService {
 		workspaceDir: string;
 		prompt: string;
 		model?: string;
+		reasoningEffort?: string;
 		executablePath?: string;
 		signal: AbortSignal;
 		sink: VfxEventSink;
@@ -1154,11 +1204,17 @@ export class VfxPackagingService {
 			"exec",
 			"--dangerously-bypass-approvals-and-sandbox",
 			"--skip-git-repo-check",
+			"-c",
+			"mcp_servers={}",
 			"-C",
 			args.workspaceDir,
 		];
 		if (args.model?.trim()) {
 			cliArgs.push("-m", args.model.trim());
+		}
+		const effort = args.reasoningEffort?.trim().toLowerCase();
+		if (effort && ["none", "minimal", "low", "medium", "high", "xhigh"].includes(effort)) {
+			cliArgs.push("-c", `model_reasoning_effort="${effort}"`);
 		}
 		cliArgs.push(args.prompt);
 
@@ -1185,6 +1241,13 @@ export class VfxPackagingService {
 			const onAbort = () => {
 				try {
 					child.kill("SIGTERM");
+					setTimeout(() => {
+						try {
+							if (!child.killed) child.kill("SIGKILL");
+						} catch {
+							// ignore
+						}
+					}, 1200).unref();
 				} catch {
 					// ignore
 				}

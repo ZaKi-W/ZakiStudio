@@ -56,7 +56,7 @@ import { type Facet, FloatingInspector } from "./v4/FloatingInspector";
 import { MediaStage } from "./v4/MediaStage";
 import { PreviewToolbar } from "./v4/PreviewToolbar";
 import { V4Timeline } from "./v4/V4Timeline";
-import { VfxPackagingStage } from "./v4/VfxPackagingStage";
+import { type VfxExportBridge, VfxPackagingStage } from "./v4/VfxPackagingStage";
 
 interface SeekTarget {
 	previewEndSec?: number;
@@ -159,6 +159,7 @@ export function NewEditorShell() {
 	// mounted per trigger site.
 	const [editClipTarget, setEditClipTarget] = useState<AxcutClip | null>(null);
 	const [exportOpen, setExportOpen] = useState(false);
+	const [vfxExportBridge, setVfxExportBridge] = useState<VfxExportBridge | null>(null);
 	const [providerSettingsOpen, setProviderSettingsOpen] = useState(false);
 	const [settingsOpen, setSettingsOpen] = useState(false);
 	const [unsavedPrompt, setUnsavedPrompt] = useState<{
@@ -1164,7 +1165,16 @@ export function NewEditorShell() {
 				dirty={dirty}
 				canUndo={canUndo}
 				canRedo={canRedo}
-				canExport={canExport}
+				canExport={mode === "vfx" ? Boolean(vfxExportBridge?.canExport) : canExport}
+				exportState={
+					mode === "vfx" && vfxExportBridge
+						? {
+								exporting: vfxExportBridge.exporting,
+								percent: vfxExportBridge.exportPercent,
+								onCancel: vfxExportBridge.cancelExport,
+							}
+						: undefined
+				}
 				chatOpen={chatOpen}
 				actions={{
 					record: handleOpenRecordingHud,
@@ -1177,7 +1187,13 @@ export function NewEditorShell() {
 					redo: () => {
 						redoDocument();
 					},
-					export: handleExport,
+					export: () => {
+						if (mode === "vfx" && vfxExportBridge) {
+							vfxExportBridge.triggerExport();
+							return;
+						}
+						handleExport();
+					},
 					openSettings: handleOpenSettings,
 					openProviderSettings: () => setProviderSettingsOpen(true),
 					renameProject: handleRenameProject,
@@ -1282,7 +1298,10 @@ export function NewEditorShell() {
 							/>
 						</>
 					) : mode === "vfx" ? (
-						<VfxPackagingStage onOpenProviderSettings={() => setProviderSettingsOpen(true)} />
+						<VfxPackagingStage
+							onOpenProviderSettings={() => setProviderSettingsOpen(true)}
+							onExportBridgeChange={setVfxExportBridge}
+						/>
 					) : (
 						<MediaStage />
 					)}
