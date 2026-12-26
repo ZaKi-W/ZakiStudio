@@ -21,6 +21,7 @@ import {
 	normalizeHeadMaskPreset,
 	normalizeHeadMaskScale,
 } from "./headMaskConfig";
+import { computeHeadMaskRoi } from "./headMaskRenderer";
 
 describe("headMaskConfig normalization", () => {
 	it("clamps scale and offsets and falls back on invalid inputs", () => {
@@ -172,5 +173,35 @@ describe("smoothFaceTrack & sampleFaceTrack", () => {
 		expect(mid?.scale).toBeCloseTo(0.25, 5);
 		expect(mid?.yaw).toBeCloseTo(0.2, 5);
 		expect(mid?.blendshapes.jawOpen).toBeCloseTo(0.5, 5);
+	});
+
+	it("computes a tight even-aligned head ROI at native 1:1 pixel density", () => {
+		const roi = computeHeadMaskRoi({
+			frames: [
+				{
+					t: 0,
+					cx: 0.5,
+					cy: 0.4,
+					scale: 0.15,
+					pitch: 0,
+					yaw: 0,
+					roll: 0,
+					blendshapes: {},
+					visibility: 1,
+				},
+			],
+			videoW: 1920,
+			videoH: 1080,
+			userScale: 1.4,
+			userOffsetX: 0,
+			userOffsetY: -0.05,
+		});
+		expect(roi).not.toBeNull();
+		expect(roi!.x % 2).toBe(0);
+		expect(roi!.y % 2).toBe(0);
+		expect(roi!.w % 2).toBe(0);
+		expect(roi!.h % 2).toBe(0);
+		expect(roi!.w).toBeLessThan(900);
+		expect(roi!.renderW).toBe(roi!.w);
 	});
 });

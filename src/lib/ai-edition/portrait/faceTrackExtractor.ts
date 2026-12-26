@@ -1,10 +1,3 @@
-// High-speed offline MediaPipe Face Landmarker extractor.
-//
-// Fast path (Electron): decodes the video ONCE sequentially in FFmpeg into tiny
-// 320px JPEGs at 10fps (~1.5s for a 1-minute 1080p video, eliminating 900+ slow
-// HTML5 <video> keyframe seeks), then runs MediaPipe GPU inference over batched
-// ImageBitmaps (~2-3s total).
-
 import { toFileUrl } from "@/components/video-editor/projectPersistence";
 import {
 	eulerFromMatrix4x4,
@@ -21,7 +14,7 @@ const FACE_LANDMARKER_MODEL_URL =
 	"https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
 
 export interface FaceTrackExtractOptions {
-	/** Sampling rate in frames per second (default 10 — smooth with One-Euro + linear interpolation). */
+	/** Sampling rate in frames per second. Defaults to 15. */
 	sampleFps?: number;
 	onProgress?: (percent: number) => void;
 	signal?: AbortSignal;
@@ -38,34 +31,22 @@ async function getFaceLandmarker(): Promise<FaceLandmarkerInstance> {
 		cachedLandmarkerPromise = (async () => {
 			const vision = await import("@mediapipe/tasks-vision");
 			const filesetResolver = await vision.FilesetResolver.forVisionTasks(MEDIAPIPE_WASM_URL);
+			const createLandmarker = (delegate: "GPU" | "CPU") =>
+				vision.FaceLandmarker.createFromOptions(filesetResolver, {
+					baseOptions: { modelAssetPath: FACE_LANDMARKER_MODEL_URL, delegate },
+					runningMode: "VIDEO",
+					// Keep a second candidate so primary-face selection can follow the speaker.
+					numFaces: 2,
+					outputFaceBlendshapes: true,
+					outputFacialTransformationMatrixes: true,
+					minFaceDetectionConfidence: 0.45,
+					minFacePresenceConfidence: 0.45,
+					minTrackingConfidence: 0.45,
+				});
 			try {
-				return await vision.FaceLandmarker.createFromOptions(filesetResolver, {
-					baseOptions: {
-						modelAssetPath: FACE_LANDMARKER_MODEL_URL,
-						delegate: "GPU",
-					},
-					runningMode: "VIDEO",
-					numFaces: 2,
-					outputFaceBlendshapes: true,
-					outputFacialTransformationMatrixes: true,
-					minFaceDetectionConfidence: 0.45,
-					minFacePresenceConfidence: 0.45,
-					minTrackingConfidence: 0.45,
-				});
+				return await createLandmarker("GPU");
 			} catch {
-				return await vision.FaceLandmarker.createFromOptions(filesetResolver, {
-					baseOptions: {
-						modelAssetPath: FACE_LANDMARKER_MODEL_URL,
-						delegate: "CPU",
-					},
-					runningMode: "VIDEO",
-					numFaces: 2,
-					outputFaceBlendshapes: true,
-					outputFacialTransformationMatrixes: true,
-					minFaceDetectionConfidence: 0.45,
-					minFacePresenceConfidence: 0.45,
-					minTrackingConfidence: 0.45,
-				});
+				return createLandmarker("CPU");
 			}
 		})().catch((err) => {
 			cachedLandmarkerPromise = null;
@@ -214,16 +195,16 @@ export async function extractFaceTrackFromVideo(
 	sourcePath: string,
 	options: FaceTrackExtractOptions = {},
 ): Promise<FaceTrackData> {
-	const { sampleFps = 10, onProgress, signal } = options;
+	const { sampleFps = 15, onProgress, signal } = options;
 	onProgress?.(2);
 
 	const extractApi = window.electronAPI?.headMask?.extractSampleFrames;
 
-	// Fast path: load MediaPipe and decode 320px sequential JPEGs in parallel!
+	// Load MediaPipe while FFmpeg extracts the sampled frames.
 	if (extractApi) {
 		const [landmarker, extracted] = await Promise.all([
 			getFaceLandmarker(),
-			extractApi({ sourcePath, fps: sampleFps, maxWidth: 320 }),
+			extractApi({ sourcePath, fps: sampleFps, maxWidth: 256 }),
 		]);
 		if (signal?.aborted) throw new DOMException("Face tracking cancelled", "AbortError");
 		onProgress?.(25);
@@ -244,18 +225,34 @@ export async function extractFaceTrackFromVideo(
 
 		const samples: Array<{ t: number; detection: RawFaceDetection | null }> = [];
 		let prevCenter: { cx: number; cy: number } | null = null;
-		const batchSize = 8;
+		const batchSize = 12;
 
-		for (let start = 0; start < jpegFrames.length; start += batchSize) {
-			if (signal?.aborted) throw new DOMException("Face tracking cancelled", "AbortError");
-			const end = Math.min(jpegFrames.length, start + batchSize);
-			const bitmaps = await Promise.all(
-				jpegFrames.slice(start, end).map((bytes) => {
+		const decodeBatch = (from: number) => {
+			const to = Math.min(jpegFrames.length, from + batchSize);
+			return Promise.all(
+				jpegFrames.slice(from, to).map((bytes) => {
 					const copy = new Uint8Array(bytes.byteLength);
 					copy.set(bytes);
 					return createImageBitmap(new Blob([copy], { type: "image/jpeg" }));
 				}),
 			);
+		};
+
+		// Decode the next batch while MediaPipe processes the current one.
+		let nextBitmapsPromise: Promise<ImageBitmap[]> | null = decodeBatch(0);
+
+		for (let start = 0; start < jpegFrames.length; start += batchSize) {
+			if (signal?.aborted) {
+				if (nextBitmapsPromise) {
+					void nextBitmapsPromise.then((bms) => {
+						for (const bm of bms) bm.close();
+					});
+				}
+				throw new DOMException("Face tracking cancelled", "AbortError");
+			}
+			const end = Math.min(jpegFrames.length, start + batchSize);
+			const bitmaps = await (nextBitmapsPromise ?? decodeBatch(start));
+			nextBitmapsPromise = end < jpegFrames.length ? decodeBatch(end) : null;
 
 			for (let j = 0; j < bitmaps.length; j++) {
 				const bitmap = bitmaps[j];
@@ -274,8 +271,6 @@ export async function extractFaceTrackFromVideo(
 
 			const pct = 25 + Math.round((end / jpegFrames.length) * 73);
 			onProgress?.(Math.min(98, pct));
-			// Yield briefly so progress bar paints smoothly.
-			await new Promise<void>((r) => setTimeout(r, 0));
 		}
 
 		const frames = smoothFaceTrack(samples);

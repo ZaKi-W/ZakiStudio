@@ -1,15 +1,34 @@
-// Main-process FFmpeg services for Virtual Head Mask:
-// 1) Fast sequential low-res JPEG frame extraction for MediaPipe face tracking
-//    (10x+ faster than 900+ HTML5 <video> keyframe seeks).
-// 2) Hardware-accelerated (VideoToolbox on macOS) rawvideo RGBA streaming bake
-//    (eliminates slow CPU PNG encoding; 8-12x faster export).
+// Extract tracking samples and composite packed H.264 or raw RGBA head masks with FFmpeg.
 
-import { type ChildProcess, spawn } from "node:child_process";
+import { type ChildProcess, execFile, spawn } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { promisify } from "node:util";
 import { isExecutableFile, resolveFfmpeg } from "../media/audioPeaks";
+
+export interface HeadMaskCropRoi {
+	/** Offset X in full source video pixels (even). */
+	x: number;
+	/** Offset Y in full source video pixels (even). */
+	y: number;
+	/** Target overlay width in full source video pixels (even). */
+	w: number;
+	/** Target overlay height in full source video pixels (even). */
+	h: number;
+	/** Full source video width. */
+	videoW: number;
+	/** Full source video height. */
+	videoH: number;
+}
+
+export interface HeadMaskBakeSegment {
+	/** Source timestamp in seconds where this kept segment begins. */
+	startSec: number;
+	/** Exact duration in seconds (frame-aligned to `fps`). */
+	durationSec: number;
+}
 
 export interface StartHeadMaskBakeRequest {
 	sourcePath: string;
@@ -17,6 +36,21 @@ export interface StartHeadMaskBakeRequest {
 	width: number;
 	height: number;
 	fps: number;
+	/** Optional tight bounding box around the tracked head for native-res partial overlay. */
+	crop?: HeadMaskCropRoi | null;
+	/**
+	 * Optional list of kept source segments to bake & concatenate instead of decoding
+	 * the entire raw recording (e.g. baking only 54s of kept clips from a 3-minute source).
+	 */
+	segments?: HeadMaskBakeSegment[] | null;
+	/** Set false for silent targets. Otherwise segmented bakes check the actual source streams. */
+	hasAudio?: boolean;
+	/**
+	 * `"h264-packed"`: Annex-B H.264 stream with RGB in left half and Alpha in right half
+	 * of each frame.
+	 * `"rawvideo"` (default): raw bottom-up RGBA frames.
+	 */
+	inputFormat?: "rawvideo" | "h264-packed";
 }
 
 export interface StartHeadMaskBakeResult {
@@ -98,50 +132,132 @@ export function buildHeadMaskBakeArgs(options: {
 	fps: number;
 	bakedVideoPath: string;
 	bakedMattePath: string | null;
+	crop?: HeadMaskCropRoi | null;
+	segments?: HeadMaskBakeSegment[] | null;
+	hasAudio?: boolean;
+	inputFormat?: "rawvideo" | "h264-packed";
 	platform?: NodeJS.Platform;
 }): string[] {
-	const fps = Math.max(10, Math.min(60, Math.round(options.fps || 20)));
+	const fps = Math.max(10, Math.min(60, Math.round(options.fps || 30)));
 	const width = Math.max(64, Math.round(options.width / 2) * 2);
 	const height = Math.max(64, Math.round(options.height / 2) * 2);
 	const useVideoToolbox = (options.platform ?? process.platform) === "darwin";
+	const crop = options.crop ?? null;
+	const isPackedH264 = options.inputFormat === "h264-packed";
+	const useSegments =
+		!options.mattePath && Array.isArray(options.segments) && options.segments.length > 0;
+	const segments = useSegments ? options.segments! : [];
+	const hasAudio = options.hasAudio ?? true;
 
 	const videoEncodeArgs = useVideoToolbox
-		? ["-c:v", "h264_videotoolbox", "-b:v", "24M", "-pix_fmt", "yuv420p"]
-		: ["-c:v", "libx264", "-preset", "ultrafast", "-crf", "15", "-pix_fmt", "yuv420p"];
+		? [
+				"-c:v",
+				"h264_videotoolbox",
+				"-profile:v",
+				"high",
+				"-bf",
+				"0",
+				"-prio_speed",
+				"1",
+				"-b:v",
+				"30M",
+				"-pix_fmt",
+				"yuv420p",
+			]
+		: ["-c:v", "libx264", "-preset", "ultrafast", "-crf", "12", "-pix_fmt", "yuv420p"];
 
 	const matteEncodeArgs = useVideoToolbox
-		? ["-c:v", "h264_videotoolbox", "-b:v", "8M", "-pix_fmt", "yuv420p"]
+		? [
+				"-c:v",
+				"h264_videotoolbox",
+				"-bf",
+				"0",
+				"-prio_speed",
+				"1",
+				"-b:v",
+				"8M",
+				"-pix_fmt",
+				"yuv420p",
+			]
 		: ["-c:v", "libx264", "-preset", "ultrafast", "-crf", "14", "-pix_fmt", "yuv420p"];
 
-	const args: string[] = [
-		"-y",
-		"-i",
-		options.sourcePath,
-		"-f",
-		"rawvideo",
-		"-pix_fmt",
-		"rgba",
-		"-s",
-		`${width}x${height}`,
-		"-r",
-		String(fps),
-		"-i",
-		"-",
-	];
+	const args: string[] = ["-y"];
+	let maskInputIdx = 1;
+
+	if (useSegments) {
+		for (const seg of segments) {
+			if (useVideoToolbox) {
+				args.push("-hwaccel", "videotoolbox");
+			}
+			args.push(
+				"-ss",
+				seg.startSec.toFixed(6),
+				"-t",
+				seg.durationSec.toFixed(6),
+				"-i",
+				options.sourcePath,
+			);
+		}
+		maskInputIdx = segments.length;
+	} else {
+		if (useVideoToolbox) {
+			args.push("-hwaccel", "videotoolbox");
+		}
+		args.push("-i", options.sourcePath);
+	}
+
+	if (isPackedH264) {
+		args.push("-r", String(fps), "-f", "h264", "-i", "-");
+	} else {
+		args.push(
+			"-f",
+			"rawvideo",
+			"-pix_fmt",
+			"rgba",
+			"-s",
+			`${width}x${height}`,
+			"-r",
+			String(fps),
+			"-i",
+			"-",
+		);
+	}
+
+	const needsRoiScale = crop !== null && (crop.w !== width || crop.h !== height);
+	const roiScaleFilter = needsRoiScale && crop ? `,scale=${crop.w}:${crop.h}:flags=bicubic` : "";
+	const maskPrepSteps = isPackedH264
+		? [
+				`[${maskInputIdx}:v]split=2[pl][pr]`,
+				"[pl]crop=iw/2:ih:0:0,format=rgba[prgb]",
+				"[pr]crop=iw/2:ih:iw/2:0,format=gray[pa]",
+				`[prgb][pa]alphamerge${roiScaleFilter}[masksrc]`,
+			]
+		: [`[${maskInputIdx}:v]vflip${roiScaleFilter}[masksrc]`];
 
 	if (options.mattePath && options.bakedMattePath) {
 		args.push("-i", options.mattePath);
-		// WebGL gl.readPixels is bottom-up, so vflip restores top-down orientation on GPU/SIMD.
-		const filterComplex = [
-			"[1:v]vflip,split=2[m1][m2]",
-			"[m1][0:v]scale2ref=iw:ih:flags=bicubic[mask][base]",
-			"[base][mask]overlay=0:0:shortest=1:format=auto,scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p[vout]",
-			`[m2]alphaextract,format=gray,fps=${fps}[ma]`,
-			`[2:v]fps=${fps}[m2fps]`,
-			"[ma][m2fps]scale2ref=iw:ih:flags=bicubic[mas][mbase]",
-			"[mbase]format=gray[mbaseg]",
-			"[mbaseg][mas]blend=all_mode=lighten:shortest=1,scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p[mout]",
-		].join(";");
+		const filterComplex = crop
+			? [
+					...maskPrepSteps,
+					"[masksrc]split=2[m1][m2]",
+					`[0:v][m1]overlay=x=${crop.x}:y=${crop.y}:shortest=1:format=auto:alpha=premultiplied,scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p[vout]`,
+					`[m2]alphaextract,format=gray,pad=${crop.videoW}:${crop.videoH}:${crop.x}:${crop.y}:color=black,fps=${fps}[ma]`,
+					`[2:v]fps=${fps}[m2fps]`,
+					"[ma][m2fps]scale2ref=iw:ih:flags=bicubic[mas][mbase]",
+					"[mbase]format=gray[mbaseg]",
+					"[mbaseg][mas]blend=all_mode=lighten:shortest=1,scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p[mout]",
+				].join(";")
+			: [
+					...maskPrepSteps,
+					"[masksrc]split=2[m1][m2]",
+					"[m1][0:v]scale2ref=iw:ih:flags=bicubic[mask][base]",
+					"[base][mask]overlay=0:0:shortest=1:format=auto:alpha=premultiplied,scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p[vout]",
+					`[m2]alphaextract,format=gray,fps=${fps}[ma]`,
+					`[2:v]fps=${fps}[m2fps]`,
+					"[ma][m2fps]scale2ref=iw:ih:flags=bicubic[mas][mbase]",
+					"[mbase]format=gray[mbaseg]",
+					"[mbaseg][mas]blend=all_mode=lighten:shortest=1,scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p[mout]",
+				].join(";");
 		args.push(
 			"-filter_complex",
 			filterComplex,
@@ -163,9 +279,68 @@ export function buildHeadMaskBakeArgs(options: {
 			"-shortest",
 			options.bakedMattePath,
 		);
+	} else if (useSegments) {
+		const segSteps: string[] = [];
+		const audioMapArgs = hasAudio ? ["-map", "[basea]", "-c:a", "aac", "-b:a", "192k"] : ["-an"];
+
+		if (segments.length === 1) {
+			const dur = segments[0].durationSec.toFixed(6);
+			segSteps.push(`[0:v]fps=${fps},trim=duration=${dur},setpts=PTS-STARTPTS[basev]`);
+			if (hasAudio) {
+				segSteps.push(`[0:a]atrim=duration=${dur},asetpts=PTS-STARTPTS[basea]`);
+			}
+		} else {
+			const concatInputs: string[] = [];
+			for (let i = 0; i < segments.length; i++) {
+				const dur = segments[i].durationSec.toFixed(6);
+				segSteps.push(`[${i}:v]fps=${fps},trim=duration=${dur},setpts=PTS-STARTPTS[sv${i}]`);
+				if (hasAudio) {
+					segSteps.push(`[${i}:a]atrim=duration=${dur},asetpts=PTS-STARTPTS[sa${i}]`);
+					concatInputs.push(`[sv${i}][sa${i}]`);
+				} else {
+					concatInputs.push(`[sv${i}]`);
+				}
+			}
+			if (hasAudio) {
+				segSteps.push(`${concatInputs.join("")}concat=n=${segments.length}:v=1:a=1[basev][basea]`);
+			} else {
+				segSteps.push(`${concatInputs.join("")}concat=n=${segments.length}:v=1:a=0[basev]`);
+			}
+		}
+
+		const overlaySteps = crop
+			? [
+					...segSteps,
+					...maskPrepSteps,
+					`[basev][masksrc]overlay=x=${crop.x}:y=${crop.y}:shortest=1:format=auto:alpha=premultiplied,scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p[vout]`,
+				]
+			: [
+					...segSteps,
+					...maskPrepSteps,
+					"[masksrc][basev]scale2ref=iw:ih:flags=bicubic[mask][base]",
+					"[base][mask]overlay=0:0:shortest=1:format=auto:alpha=premultiplied,scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p[vout]",
+				];
+		args.push(
+			"-filter_complex",
+			overlaySteps.join(";"),
+			"-map",
+			"[vout]",
+			...audioMapArgs,
+			...videoEncodeArgs,
+			"-shortest",
+			options.bakedVideoPath,
+		);
 	} else {
-		const filterComplex =
-			"[1:v]vflip[mf];[mf][0:v]scale2ref=iw:ih:flags=bicubic[mask][base];[base][mask]overlay=0:0:shortest=1:format=auto,scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p[vout]";
+		const filterComplex = crop
+			? [
+					...maskPrepSteps,
+					`[0:v][masksrc]overlay=x=${crop.x}:y=${crop.y}:shortest=1:format=auto:alpha=premultiplied,scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p[vout]`,
+				].join(";")
+			: [
+					...maskPrepSteps,
+					"[masksrc][0:v]scale2ref=iw:ih:flags=bicubic[mask][base]",
+					"[base][mask]overlay=0:0:shortest=1:format=auto:alpha=premultiplied,scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p[vout]",
+				].join(";");
 		args.push(
 			"-filter_complex",
 			filterComplex,
@@ -215,35 +390,36 @@ export function resolveHeadMaskFfmpeg(): string {
 	);
 }
 
-/**
- * Decode a video sequentially in a single FFmpeg pass into tiny 320px JPEGs for
- * fast MediaPipe face tracking (~1-2s for a 1-minute 1080p video).
- */
+/** Decode low-resolution JPEG samples for face tracking in one sequential pass. */
 export async function extractFaceTrackSampleFrames(
 	request: ExtractSampleFramesRequest,
 ): Promise<ExtractSampleFramesResult> {
 	const ffmpegPath = resolveHeadMaskFfmpeg();
-	const fps = Math.max(4, Math.min(20, Math.round(request.fps ?? 10)));
-	const maxWidth = Math.max(160, Math.min(640, Math.round(request.maxWidth ?? 320)));
+	const fps = Math.max(4, Math.min(20, Math.round(request.fps ?? 8)));
+	const maxWidth = Math.max(160, Math.min(640, Math.round(request.maxWidth ?? 256)));
 
 	return new Promise<ExtractSampleFramesResult>((resolve, reject) => {
-		const proc = spawn(
-			ffmpegPath,
-			[
-				"-i",
-				request.sourcePath,
-				"-vf",
-				`fps=${fps},scale='min(${maxWidth},iw)':-2`,
-				"-f",
-				"image2pipe",
-				"-vcodec",
-				"mjpeg",
-				"-q:v",
-				"8",
-				"-",
-			],
-			{ stdio: ["ignore", "pipe", "pipe"], windowsHide: true },
+		const ffArgs: string[] = [];
+		if (process.platform === "darwin") {
+			ffArgs.push("-hwaccel", "videotoolbox");
+		}
+		ffArgs.push(
+			"-i",
+			request.sourcePath,
+			"-vf",
+			`fps=${fps},scale='min(${maxWidth},iw)':-2`,
+			"-f",
+			"image2pipe",
+			"-vcodec",
+			"mjpeg",
+			"-q:v",
+			"9",
+			"-",
 		);
+		const proc = spawn(ffmpegPath, ffArgs, {
+			stdio: ["ignore", "pipe", "pipe"],
+			windowsHide: true,
+		});
 
 		const stdoutChunks: Buffer[] = [];
 		let stderr = "";
@@ -274,10 +450,48 @@ export async function extractFaceTrackSampleFrames(
 	});
 }
 
+export function hasAudioStream(stderr: string): boolean {
+	return /^\s*Stream #0:\d+[^\r\n]*?: Audio:/m.test(stderr);
+}
+
+// The packaged app ships FFmpeg without requiring ffprobe. Copy zero seconds
+// to list streams without decoding the recording. Optional maps only work on
+// outputs, so the concat filter needs a confirmed audio stream beforehand.
+async function probeSegmentAudio(ffmpegPath: string, sourcePath: string): Promise<boolean> {
+	const { stderr } = await promisify(execFile)(
+		ffmpegPath,
+		[
+			"-nostdin",
+			"-hide_banner",
+			"-i",
+			sourcePath,
+			"-map",
+			"0:v:0",
+			"-map",
+			"0:a:0?",
+			"-t",
+			"0",
+			"-c",
+			"copy",
+			"-f",
+			"null",
+			"-",
+		],
+		{ windowsHide: true, timeout: 15000 },
+	);
+	return hasAudioStream(stderr);
+}
+
 export async function startHeadMaskBake(
 	request: StartHeadMaskBakeRequest,
 ): Promise<StartHeadMaskBakeResult> {
 	const ffmpegPath = resolveHeadMaskFfmpeg();
+
+	const hasAudio =
+		request.hasAudio !== false &&
+		!request.mattePath &&
+		Boolean(request.segments?.length) &&
+		(await probeSegmentAudio(ffmpegPath, request.sourcePath));
 
 	const sessionId = crypto.randomUUID();
 	const tempDir = path.join(os.tmpdir(), "zakistudio-headmask-bake", sessionId);
@@ -292,6 +506,10 @@ export async function startHeadMaskBake(
 		width: request.width,
 		height: request.height,
 		fps: request.fps,
+		crop: request.crop,
+		segments: request.segments,
+		hasAudio,
+		inputFormat: request.inputFormat,
 		bakedVideoPath,
 		bakedMattePath,
 	});

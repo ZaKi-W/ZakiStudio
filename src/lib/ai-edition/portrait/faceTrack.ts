@@ -2,7 +2,8 @@
 // matrix-to-Euler extraction, occlusion hold/fade, and O(log N) frame interpolation.
 // Zero DOM / MediaPipe / Three.js imports so it runs identically in Node tests and the browser.
 
-export const FACE_TRACK_VERSION = 1;
+// Version 2 uses 15 fps sampling and retuned One-Euro filters.
+export const FACE_TRACK_VERSION = 2;
 
 export interface FaceTrackFrame {
 	/** Source video timestamp in seconds. */
@@ -196,12 +197,12 @@ export function compensateYawScale(rawScale: number, yawRad: number): number {
 export function smoothFaceTrack(
 	samples: readonly { t: number; detection: RawFaceDetection | null }[],
 ): FaceTrackFrame[] {
-	const cxFilter = new OneEuroFilter(1.6, 0.12);
-	const cyFilter = new OneEuroFilter(1.6, 0.12);
-	const scaleFilter = new OneEuroFilter(1.1, 0.05);
-	const pitchFilter = new OneEuroFilter(2.0, 0.18);
-	const yawFilter = new OneEuroFilter(2.0, 0.18);
-	const rollFilter = new OneEuroFilter(2.0, 0.18);
+	const cxFilter = new OneEuroFilter(2.2, 0.35);
+	const cyFilter = new OneEuroFilter(2.2, 0.35);
+	const scaleFilter = new OneEuroFilter(1.5, 0.12);
+	const pitchFilter = new OneEuroFilter(2.6, 0.4);
+	const yawFilter = new OneEuroFilter(2.6, 0.4);
+	const rollFilter = new OneEuroFilter(2.6, 0.4);
 	const bsFilters = new Map<string, OneEuroFilter>();
 
 	const frames: FaceTrackFrame[] = [];
@@ -258,7 +259,7 @@ export function smoothFaceTrack(
 			for (const [name, rawValue] of Object.entries(accepted.blendshapes)) {
 				let filter = bsFilters.get(name);
 				if (!filter) {
-					filter = new OneEuroFilter(3.0, 0.25);
+					filter = new OneEuroFilter(4.0, 0.5);
 					bsFilters.set(name, filter);
 				}
 				const smoothed = Math.max(0, Math.min(1, filter.filter(rawValue, t)));
