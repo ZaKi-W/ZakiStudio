@@ -1,7 +1,4 @@
-// Shared Three.js scene setup, studio IBL lighting, and face-pose transform math
-// used by BOTH the live preview (`VirtualHeadMaskCanvas`) and the deterministic
-// export baker (`headMaskExporter`). Single source of truth so preview and
-// exported MP4/GIF match 100% frame-for-frame.
+// Shared scene setup and face transforms for preview and export.
 
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
@@ -42,6 +39,76 @@ export function computeVideoContentRect(
 	const h = canvasH;
 	const w = canvasH * videoAspect;
 	return { x: (canvasW - w) * 0.5, y: 0, w, h };
+}
+
+/** The camera uses source pixels. Only the WebGL buffer uses the encoder dimensions. */
+export interface HeadMaskRoiBounds extends VideoContentRect {
+	renderW: number;
+	renderH: number;
+}
+
+/** Reuse an even-aligned source crop when changing encoder limits. */
+export function resizeHeadMaskRoi(
+	{ x, y, w, h }: VideoContentRect,
+	maxWidth: number,
+	maxHeight: number,
+): HeadMaskRoiBounds {
+	const scale = Math.min(1, maxWidth / w, maxHeight / h);
+	const renderSize = (size: number, limit: number) =>
+		Math.max(64, Math.min(Math.round((size * scale) / 2), Math.floor(limit / 2)) * 2);
+	return { x, y, w, h, renderW: renderSize(w, maxWidth), renderH: renderSize(h, maxHeight) };
+}
+
+/** Bound the visible head poses in source pixels, aligned for chroma subsampling. */
+export function computeHeadMaskRoi(options: {
+	frames: readonly FaceTrackFrame[];
+	videoW: number;
+	videoH: number;
+	userScale: number;
+	userOffsetX: number;
+	userOffsetY: number;
+	maxWidth?: number;
+	maxHeight?: number;
+}): HeadMaskRoiBounds | null {
+	const {
+		frames,
+		videoW,
+		videoH,
+		userScale,
+		userOffsetX,
+		userOffsetY,
+		maxWidth = 960,
+		maxHeight = 960,
+	} = options;
+	if (videoW <= 0 || videoH <= 0) return null;
+
+	let minX = Number.POSITIVE_INFINITY;
+	let minY = Number.POSITIVE_INFINITY;
+	let maxX = Number.NEGATIVE_INFINITY;
+	let maxY = Number.NEGATIVE_INFINITY;
+
+	for (const frame of frames) {
+		if (frame.visibility <= 0.01) continue;
+		const facePx = frame.scale * videoW;
+		const cx = frame.cx * videoW + userOffsetX * facePx;
+		const cy = frame.cy * videoH + userOffsetY * facePx;
+		// Leave room for rotation and accessories.
+		const half = facePx * userScale * 0.95;
+		if (cx - half < minX) minX = cx - half;
+		if (cx + half > maxX) maxX = cx + half;
+		if (cy - half < minY) minY = cy - half;
+		if (cy + half > maxY) maxY = cy + half;
+	}
+
+	if (!Number.isFinite(minX)) return null;
+
+	const x = Math.max(0, Math.floor(minX / 2) * 2);
+	const y = Math.max(0, Math.floor(minY / 2) * 2);
+	const right = Math.min(Math.floor(videoW / 2), Math.ceil(maxX / 2)) * 2;
+	const bottom = Math.min(Math.floor(videoH / 2), Math.ceil(maxY / 2)) * 2;
+	if (x >= right || y >= bottom) return null;
+
+	return resizeHeadMaskRoi({ x, y, w: right - x, h: bottom - y }, maxWidth, maxHeight);
 }
 
 export interface HeadMaskSceneHandle {

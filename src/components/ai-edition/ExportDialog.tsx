@@ -399,9 +399,11 @@ export function ExportDialog({ open, onClose, document }: ExportDialogProps) {
 			let finishCancellation: (() => void) | null = null;
 			try {
 				let exportClips = clips;
+				let exportScene = scene;
 				if (headMaskActive) {
 					const baked = await bakeHeadMaskForExport({
 						clips,
+						scene,
 						settings: editorSettings,
 						fps: outFps,
 						signal: bakeAbort.signal,
@@ -415,10 +417,11 @@ export function ExportDialog({ open, onClose, document }: ExportDialogProps) {
 						},
 					});
 					exportClips = baked.clips;
+					exportScene = baked.scene ?? scene;
 					bakingCleanup = baked.cleanup;
 				}
 
-				const sceneJson = JSON.stringify(scene);
+				const sceneJson = JSON.stringify(exportScene);
 				const outDims = tierOutputDims();
 				const finishSuccess = performanceBaseline.measure("nativeExport.successMs");
 				finishFailure = performanceBaseline.measure("nativeExport.failureMs");
