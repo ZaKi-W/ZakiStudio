@@ -13,66 +13,161 @@ export interface VfxStylePreset {
 	builtIn?: boolean;
 }
 
-export interface VfxLiveRule {
-	id: string;
-	text: string;
-	status: "existing" | "added" | "removed";
-	/** Shared positive integer (1, 2, 3...) for mutually conflicting rules so the UI
-	 *  highlights every rule in the same conflict group with the exact same color. */
-	conflictGroup?: number;
-	reason?: string;
-}
-
-/**
- * Splits a multi-line style preset prompt into atomic editable rule items for
- * the Live Style Debug Rules Panel.
- */
-export function splitPromptToLiveRules(prompt: string): VfxLiveRule[] {
-	const rawLines = prompt
-		.replace(/\r\n/g, "\n")
-		.split("\n")
-		.map((l) => l.trim())
-		.filter(Boolean);
-
-	const rules: VfxLiveRule[] = [];
-	for (const line of rawLines) {
-		// Skip pure intro header lines (e.g. "整体审美参考…：" or "【频道视觉风格与设计语言】")
-		if (
-			(/[:：]$/.test(line) || /^【[^】]+】$/.test(line)) &&
-			rawLines.length > 1 &&
-			rules.length === 0
-		) {
-			continue;
-		}
-		const cleaned = line.replace(/^(?:\d+[.、)]\s*|[-*•]\s*)/, "").trim();
-		if (!cleaned) continue;
-		rules.push({
-			id: `rule-${rules.length + 1}`,
-			text: cleaned,
-			status: "existing",
-		});
-	}
-	return rules;
-}
-
-/**
- * Serializes surviving live rules (excluding `removed` items) back into a clean
- * numbered style preset prompt.
- */
-export function serializeLiveRulesToPrompt(rules: VfxLiveRule[]): string {
-	const active = rules
-		.filter((r) => r.status !== "removed" && r.text.trim().length > 0)
-		.map((r) => r.text.trim());
-	if (active.length === 0) return "";
-	if (active.length === 1) return active[0];
-	return active.map((text, idx) => `${idx + 1}. ${text}`).join("\n");
+/** Keep the distillation request bounded, with current feedback last and space for both sources. */
+export function collectVfxStyleFeedback(
+	current: string[],
+	history: string[] = [],
+	includeHistory = false,
+): string[] {
+	const maxMessages = 20;
+	const currentFeedback = current.map((message) => message.trim()).filter(Boolean);
+	const historicalFeedback = includeHistory
+		? history.map((message) => message.trim()).filter(Boolean)
+		: [];
+	const currentCount = Math.min(
+		currentFeedback.length,
+		Math.max(maxMessages / 2, maxMessages - historicalFeedback.length),
+	);
+	return [
+		...historicalFeedback.slice(currentCount - maxMessages),
+		...currentFeedback.slice(-currentCount),
+	].map((message) => message.slice(0, 1200));
 }
 
 const STORAGE_KEY = "zakistudio.vfx.stylePresets.v1";
 const SELECTED_KEY = "zakistudio.vfx.selectedStylePresetId.v1";
 const SEEDED_BUILTINS_KEY = "zakistudio.vfx.seededBuiltInIds.v1";
+const GLOBAL_RULES_KEY = "zakistudio.vfx.globalCommonRules.v1";
+
+export interface VfxGlobalRulesConfig {
+	enabled: boolean;
+	prompt: string;
+}
+
+export const DEFAULT_VFX_GLOBAL_RULES: VfxGlobalRulesConfig = {
+	enabled: true,
+	prompt: [
+		"1. 先确定观众需要看懂的变化或关系。原片已经表现清楚时保留原片，需要解释时用对象、动作和结果补充口播。标题、字幕和标注服务于画面，避免把每句口播重复排成一页大字。",
+		"2. 真人口播默认用角落小窗，宽度约占画面 12%–18%，裁净黑边。可随内容平移、暂隐或适度放大至 28%，避让主动作和字幕。保留录屏、实操等原片中的有效信息，不将整段演示一起缩进小窗。",
+		"3. 品牌、软件和实物优先使用原片或可核实的真实素材。需要辨认品牌时可用真实 Logo，讲操作时展示界面前后的变化。无法核实时用名称标识身份，另用明确的示意图解释机制，避免伪造商标、产品界面、数据或功能。",
+		"4. 用构图、尺度、方向和节奏体现重点。相邻段落有共同对象时让它延续或改变状态。仅在确有强调或章节切换需要时使用文字卡，避免连续换字、重复弹入或装饰性划线。",
+	].join("\n"),
+};
+
+// Exact copies of the originally shipped defaults are migration data only.
+// A single change to any editable field means the user owns the whole preset.
+const ORIGINAL_VFX_GLOBAL_RULES: VfxGlobalRulesConfig = {
+	enabled: true,
+	prompt: [
+		"1. 人像小窗规范：真人出镜始终保持克制的画中画小窗形态，绝不放大至全屏或喧宾夺主。常规状态以紧凑小窗（约占画面宽度 12%–18%）置于角落，并严丝合缝裁切掉原片自带黑边；可根据口播与视觉节奏做适度缩放（最大不超过画面宽度 28%）、顺滑位移或阶段性隐退消失，全程避让核心视觉元素与底部字幕。",
+		"2. 真实事物高还原规范：凡是口播中提及现实世界真实存在的品牌、软件、平台、硬件或具体物体，严禁用基础几何体（素色方块/圆球）、粗糙手绘简笔画或“纯色色块+英文单词胶囊”来敷衍指代。必须以高还原度的真实形象呈现——品牌与软件优先拉取官方矢量 Logo（如通过终端获取 Simple Icons 等真实 SVG）或还原标志性真实界面结构（顶栏、工具区、真实信息密度与交互态）；若实在无法获取真实官方图形，宁可用精致的纯文字字标，严禁手画虚构假图标冒充。",
+	].join("\n"),
+};
+
+export function loadVfxGlobalRules(): VfxGlobalRulesConfig {
+	try {
+		const raw = localStorage.getItem(GLOBAL_RULES_KEY);
+		if (!raw) return { ...DEFAULT_VFX_GLOBAL_RULES };
+		const parsed = JSON.parse(raw) as Partial<VfxGlobalRulesConfig>;
+		if (parsed.prompt === ORIGINAL_VFX_GLOBAL_RULES.prompt) {
+			const updated = { ...DEFAULT_VFX_GLOBAL_RULES, enabled: parsed.enabled !== false };
+			saveVfxGlobalRules(updated);
+			return updated;
+		}
+		return {
+			enabled: typeof parsed.enabled === "boolean" ? parsed.enabled : true,
+			prompt: typeof parsed.prompt === "string" ? parsed.prompt : "",
+		};
+	} catch {
+		return { ...DEFAULT_VFX_GLOBAL_RULES };
+	}
+}
+
+export function saveVfxGlobalRules(config: VfxGlobalRulesConfig): void {
+	try {
+		localStorage.setItem(
+			GLOBAL_RULES_KEY,
+			JSON.stringify({
+				enabled: Boolean(config.enabled),
+				prompt: config.prompt.trim(),
+			}),
+		);
+	} catch {
+		// ignore storage quota errors
+	}
+}
 
 export const DEFAULT_VFX_STYLE_PRESETS: VfxStylePreset[] = [
+	{
+		id: "te-isometric-diorama",
+		name: "微缩 3D 沙盘 · 精密工业",
+		summary: "等距工位、实体机械反馈与连续运镜",
+		builtIn: true,
+		prompt: [
+			"【微缩 3D 沙盘】",
+			"1. 核心美学采用 Teenage Engineering 式精密工业玩具质感。围绕内容设计一座能实际运转的微缩装置，让输入、处理和输出在空间里看得见。",
+			"2. 暖米白哑光外壳、拉丝铝、炭黑橡胶，国际橙用于正在发生变化的部件。浅灰绿影棚底色配漫反射和接触阴影。",
+			"3. 用等距视角先交代部件关系，再沿传动路径移近关键接触点。保留前后遮挡、合理尺度与支撑关系，让观众能追踪同一个物件。",
+			"4. 驱动件先动，传动与负载随后响应。按压、卡扣、滑轨到位各有阻力和停顿，变化完成后让结果留在画面里。",
+			"5. 按需要还原倒角、接缝、按键和线缆。展示软件时在设备屏上呈现可辨认的真实操作，镜头可推入屏幕承接下一段。",
+			"6. 相邻工位共用工作台或传送路径。转场可跟随一个物件穿过装置，只有主题真正切换时才重构空间。",
+			"7. 标题采用清晰无衬线字体，参数、刻度和编号用等宽字。标注贴近对应部件，避免覆盖运动路径。",
+			"8. 视觉禁忌包括用悬空色块冒充实物、用空转齿轮填满画面、机械动作与解释内容无关。算力有限时优先保留装置结构和动作因果。",
+		].join("\n"),
+	},
+	{
+		id: "tech-tutorial-ui",
+		name: "科技教程 · 真实 UI",
+		summary: "真实操作、局部聚焦与操作结果反馈",
+		builtIn: true,
+		prompt: [
+			"【科技教程】",
+			"1. 真人原画面按公共规则安排。演示时让实际操作区占据主要空间，先交代入口和初始状态，再让观众跟上操作与结果。",
+			"2. 沿真实的光标、选区、输入或拖动路径引导视线。一次突出一个操作，保留必要的窗口边界和上下文。执行后给界面变化、预览结果或错误反馈留出阅读时间。",
+			"3. 沿用产品自身的字号层级和配色。用局部放大、遮罩或对比度引导注意，提示标记在完成任务后退场。界面素材不足时用清晰标明的机制示意解释输入与输出。",
+			"4. 在操作区与结果区之间沿同一对象移动镜头。对比前后效果时保持位置和尺度一致，避免给每一步重新套一张窗口卡片。",
+		].join("\n"),
+	},
+	{
+		id: "apple-keynote",
+		name: "Apple 极简发布会",
+		summary: "大留白、产品特写与由动作带出的重点",
+		builtIn: true,
+		prompt: [
+			"【极简发布会】",
+			"1. 每段围绕一个主角和一个可见变化设计。用大面积留白和干净的明暗层次突出轮廓、材质或细节，保留变化前的参照。",
+			"2. 随功能展开逐步揭示关键部位。镜头推进、局部展开或前后对照应让观众直接看到功能带来的差异，结果稳定后再出现精简的数字或短标题。",
+			"3. 动态大字可在关键转折处独立成镜，字形、尺度和运动应呼应内容。让主角、轮廓或动作方向承接下一镜，避免逐句全屏排字。",
+		].join("\n"),
+	},
+	{
+		id: "cinema-editorial",
+		name: "电影感杂志叙事",
+		summary: "实景细节、镜头呼应与杂志式章节排印",
+		builtIn: true,
+		prompt: [
+			"【电影感杂志叙事】",
+			"1. 从原片中选一个能推进叙事的物件、动作或环境细节。建立空间后切到有信息的细部，再回到结果。根据原片光线微调色调，保留真实材质。",
+			"2. 用视线、相似形状、动作方向或前景遮挡联系镜头。重要细节留出观察时间，转折处改变景别或节奏。缺少实拍证据时，明确区分示意与实景。",
+			"3. 衬线标题与无衬线注释采用编辑式层级。把章节标题留给叙事转折，图注靠近对应证据。避免用通篇标题卡、套色滤镜或持续慢推代替叙事。",
+		].join("\n"),
+	},
+	{
+		id: "knowledge-cards",
+		name: "知识口播可视化",
+		summary: "按因果、对照和协作关系设计可追踪的动态示意",
+		builtIn: true,
+		prompt: [
+			"【知识口播可视化】",
+			"1. 按观众需要理解的问题划分段落，把相邻几句组织成一个可观察的过程。先判断原片能否说明问题，再选需要画出来的对象、关系和变化。口播时间码用于对齐动作。",
+			"2. 让图形的空间关系忠于内容。并列角色可围绕共同对象同时工作，因果要看见触发和反馈，对照要共享参照，只有存在先后依赖时才用顺序连线。不要根据词条数量决定图形结构。",
+			"3. 让关键对象经历可辨认的状态变化，观众可以跟着它看到起点、动作和结果。数量尽量结合尺度、累积或消耗解释，缺少依据时不补造比例。连续段落尽量沿用同一对象或空间。",
+			"4. 用清晰线条、克制配色和就近短标注帮助读图。文字强调留给定义、转折和结论。检查解释段去掉大标题后，画面是否仍能表现关系或变化。若只能读到关键词，重新设计这段动作。",
+		].join("\n"),
+	},
+];
+
+const ORIGINAL_VFX_STYLE_PRESETS: VfxStylePreset[] = [
 	{
 		id: "te-isometric-diorama",
 		name: "微缩 3D 沙盘 · 精密工业",
@@ -167,17 +262,38 @@ export function loadVfxStylePresets(): VfxStylePreset[] {
 		}
 		const parsed = JSON.parse(raw) as unknown;
 		if (!Array.isArray(parsed)) return DEFAULT_VFX_STYLE_PRESETS.map((p) => ({ ...p }));
-		const valid = parsed.filter(isValidPreset).map((p) => ({
+		let upgraded = false;
+		const migrated = parsed.map((p: unknown) => {
+			if (!isValidPreset(p) || p.builtIn !== true) return p;
+			const original = ORIGINAL_VFX_STYLE_PRESETS.find((entry) => entry.id === p.id);
+			const latest = DEFAULT_VFX_STYLE_PRESETS.find((entry) => entry.id === p.id);
+			if (
+				original &&
+				latest &&
+				p.name === original.name &&
+				p.summary === original.summary &&
+				p.prompt === original.prompt
+			) {
+				upgraded = true;
+				return { ...p, ...latest };
+			}
+			return p;
+		});
+		const valid = migrated.filter(isValidPreset).map((p) => ({
 			id: p.id,
 			name: p.name,
 			summary: typeof p.summary === "string" ? p.summary : "",
 			prompt: p.prompt,
-			builtIn: Boolean(p.builtIn),
+			builtIn: p.builtIn === true,
 		}));
-		if (valid.length === 0) return DEFAULT_VFX_STYLE_PRESETS.map((p) => ({ ...p }));
+		if (valid.length === 0) {
+			return parsed.length === 0 ? [] : DEFAULT_VFX_STYLE_PRESETS.map((p) => ({ ...p }));
+		}
 
 		// Merge any newly added built-in presets that have never been seeded for this user
-		let seededIds: string[] = [];
+		// Older stores may lack a seed marker. Absence of an original preset in
+		// an existing collection can mean the user explicitly deleted it.
+		let seededIds = ORIGINAL_VFX_STYLE_PRESETS.map((p) => p.id);
 		try {
 			const seededRaw = localStorage.getItem(SEEDED_BUILTINS_KEY);
 			if (seededRaw) {
@@ -193,10 +309,11 @@ export function loadVfxStylePresets(): VfxStylePreset[] {
 			(p) => !existingIds.has(p.id) && !seededSet.has(p.id),
 		).map((p) => ({ ...p }));
 
-		if (newBuiltIns.length > 0) {
+		if (newBuiltIns.length > 0 || upgraded) {
 			const merged = [...newBuiltIns, ...valid];
 			try {
-				localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
+				// Leave unknown records and custom metadata untouched during automatic upgrades.
+				localStorage.setItem(STORAGE_KEY, JSON.stringify([...newBuiltIns, ...migrated]));
 				localStorage.setItem(
 					SEEDED_BUILTINS_KEY,
 					JSON.stringify(Array.from(new Set([...seededIds, ...allBuiltInIds]))),
@@ -242,12 +359,13 @@ export function saveSelectedVfxStylePresetId(presetId: string | null): void {
 }
 
 /**
- * Combines an optional style preset with optional user input into the final
- * packaging brief sent to the AI director.
+ * Combines optional global common rules, an optional style preset, and optional
+ * user input into the final packaging brief sent to the AI director.
  */
 export function composeVfxPrompt(
 	preset: VfxStylePreset | null,
 	userInput: string,
+	globalRules?: string,
 ): {
 	prompt: string;
 	displayMessage: string;
@@ -255,9 +373,10 @@ export function composeVfxPrompt(
 } {
 	const trimmedUser = userInput.trim();
 	const trimmedPreset = preset?.prompt.trim() ?? "";
+	const trimmedGlobal = (globalRules ?? "").trim();
 
-	// No style selected -> Pure Freeform mode (zero aesthetic interference)
-	if (!preset || !trimmedPreset) {
+	// No style and no global rules -> Pure Freeform mode (zero aesthetic interference)
+	if ((!preset || !trimmedPreset) && !trimmedGlobal) {
 		const effective = trimmedUser || "请直接对这条视频进行特效包装。";
 		return {
 			prompt: effective,
@@ -266,25 +385,37 @@ export function composeVfxPrompt(
 		};
 	}
 
-	// Style selected, no extra user input -> run directly with preset
-	if (!trimmedUser) {
-		return {
-			prompt: `请按照「${preset.name}」风格对这条视频进行实时特效包装：\n\n${trimmedPreset}`,
-			displayMessage: `按「${preset.name}」风格包装视频`,
-			freeformMode: false,
-		};
+	const sections: string[] = [];
+	if (trimmedGlobal) {
+		sections.push("【全局公共规则（跨视频偏好）】", trimmedGlobal);
+	}
+	if (preset && trimmedPreset) {
+		if (sections.length > 0) sections.push("");
+		sections.push(`【当前风格「${preset.name}」专属规则】`, trimmedPreset);
+	}
+	if (trimmedUser || (trimmedPreset && trimmedGlobal)) {
+		sections.push(
+			"",
+			"创作要求冲突时，按本条视频的明确要求、全局公共规则、风格预设的顺序取舍。只覆盖冲突部分，保留其余要求。始终遵守宿主的技术约定。",
+		);
+	}
+	if (trimmedUser) {
+		sections.push("");
+		sections.push("【本条视频额外具体要求】", trimmedUser);
+	} else if (!preset || !trimmedPreset) {
+		sections.push("", "请基于以上全局公共规则，对这条视频进行实时特效包装。");
 	}
 
-	// Style selected + extra user description -> combine cleanly
+	const displayMessage =
+		preset && trimmedPreset
+			? trimmedUser
+				? `【${preset.name}】${trimmedUser}`
+				: `按「${preset.name}」风格包装视频`
+			: trimmedUser || "按全局公共规则包装视频";
+
 	return {
-		prompt: [
-			`风格预设「${preset.name}」要求：`,
-			trimmedPreset,
-			"",
-			"额外具体要求：",
-			trimmedUser,
-		].join("\n"),
-		displayMessage: `【${preset.name}】${trimmedUser}`,
+		prompt: sections.join("\n"),
+		displayMessage,
 		freeformMode: false,
 	};
 }

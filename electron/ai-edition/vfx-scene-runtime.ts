@@ -15,8 +15,9 @@ import { randomBytes } from "node:crypto";
 import fs from "node:fs/promises";
 import http from "node:http";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { BrowserWindow } from "electron";
+import { type FrameProbe, frameLuma } from "./vfx-frame-analysis";
 
 export const VFX_SCENE_RUNTIME_JS = `/* ZakiStudio Real-Time VFX Scene Runtime (read-only helper) */
 (function () {
@@ -306,6 +307,7 @@ export const VFX_SCENE_RUNTIME_JS = `/* ZakiStudio Real-Time VFX Scene Runtime (
 		sfx,
 		getDuration,
 		getVideo: () => videoEl,
+		hasRenderer: () => frameCallbacks.length > 0 || typeof window.renderAtTime === "function",
 		attachVideo: bindVideo,
 		onFrame(fn) {
 			if (typeof fn === "function") frameCallbacks.push(fn);
@@ -470,16 +472,19 @@ export interface CaptureSnapshotsOptions {
 	height: number;
 	durationSec: number;
 	times: number[];
+	inspection?: { signal: AbortSignal; onProbe: (probe: FrameProbe) => void };
 }
 
 /**
- * Captures real composited PNG frames of `output/scene.html` overlaid on
+ * Captures real composited JPEG frames of `output/scene.html` overlaid on
  * `input/base-cut.mp4` at the requested timestamps using a hidden Electron
  * BrowserWindow. Gives Antigravity / Codex real "eyes" to inspect its own VFX.
  */
 export async function captureVfxSceneSnapshots(
 	options: CaptureSnapshotsOptions,
 ): Promise<Array<{ timeSec: number; filePath: string }>> {
+	const inspection = options.inspection;
+	inspection?.signal.throwIfAborted();
 	const rawW = Math.max(320, Math.round(options.width || 1920));
 	const rawH = Math.max(240, Math.round(options.height || 1080));
 	// Keep inspection snapshots compact (<=800px JPEG) so multimodal models inspect fast
@@ -491,11 +496,167 @@ export async function captureVfxSceneSnapshots(
 	const durationSec = Math.max(0.1, options.durationSec);
 	const clampedTimes = options.times
 		.filter((t) => Number.isFinite(t) && t >= 0)
-		.slice(0, 4)
+		.slice(0, inspection ? 20 : 4)
 		.map((t) => Math.min(t, Math.max(0, durationSec - 0.02)));
 
 	if (clampedTimes.length === 0) return [];
 	await fs.mkdir(options.outputDir, { recursive: true });
+
+	inspection?.signal.throwIfAborted();
+	const win = new BrowserWindow({
+		width,
+		height,
+		show: false,
+		frame: false,
+		useContentSize: true,
+		enableLargerThanScreen: true,
+		backgroundColor: "#000000",
+		webPreferences: {
+			offscreen: false,
+			backgroundThrottling: false,
+			partition: "vfx-snapshot-" + randomBytes(12).toString("hex"),
+			sandbox: true,
+			contextIsolation: true,
+			nodeIntegration: false,
+			webSecurity: false,
+		},
+	});
+
+	const errors = new Set<string>();
+	const destroy = () => {
+		if (!win.isDestroyed()) win.destroy();
+	};
+	const timeout = setTimeout(destroy, 90_000);
+	inspection?.signal.addEventListener("abort", destroy, { once: true });
+	win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+	win.webContents.on("will-navigate", (event) => event.preventDefault());
+	if (inspection) {
+		const sceneDir = path.dirname(options.sceneHtmlPath) + path.sep;
+		const runtime = path.join(path.dirname(options.baseCutPath), "scene-runtime.js");
+		win.webContents.on("console-message", (event) => {
+			if (event.level === "error" && errors.size < 6) errors.add(event.message.slice(0, 240));
+		});
+		win.webContents.session.webRequest.onBeforeRequest((details, callback) => {
+			let allowed = /^(data|blob|about):/.test(details.url);
+			if (details.url.startsWith("file:")) {
+				try {
+					const file = fileURLToPath(details.url);
+					allowed = file.startsWith(sceneDir) || file === options.baseCutPath || file === runtime;
+				} catch {
+					allowed = false;
+				}
+			}
+			if (!allowed && errors.size < 6)
+				errors.add("使用了未归档的外部资源，请将资源放入 output/ 并相对引用");
+			callback({ cancel: !allowed });
+		});
+	}
+	const results: Array<{ timeSec: number; filePath: string }> = [];
+	try {
+		win.setContentSize(width, height);
+		const sceneUrl = pathToFileURL(options.sceneHtmlPath);
+		sceneUrl.searchParams.set("video", pathToFileURL(options.baseCutPath).toString());
+		sceneUrl.searchParams.set("mode", "export");
+		sceneUrl.searchParams.set("duration", durationSec.toFixed(4));
+		sceneUrl.searchParams.set("width", String(rawW));
+		sceneUrl.searchParams.set("height", String(rawH));
+
+		await win.loadURL(sceneUrl.toString());
+		await win.webContents.executeJavaScript(
+			`document.fonts ? document.fonts.ready.then(() => true) : true`,
+		);
+
+		if (
+			inspection &&
+			!(await win.webContents.executeJavaScript(
+				'Boolean(window.ZakiVFX?.hasRenderer?.() && window.__zakiSeekAndRender && document.querySelector("video#base-video"))',
+			))
+		)
+			throw new Error("场景未正确绑定母带、运行时或动画回调。" + [...errors].join(" / "));
+		for (const t of clampedTimes) {
+			inspection?.signal.throwIfAborted();
+			await win.webContents.executeJavaScript(
+				`typeof window.__zakiSeekAndRender === "function" ? window.__zakiSeekAndRender(${t.toFixed(4)}) : Promise.resolve(true)`,
+			);
+			if (inspection) {
+				const ready = await win.webContents.executeJavaScript(
+					"(() => {const video = window.ZakiVFX.getVideo(); return !!video && !video.error && video.readyState >= 2 && !video.seeking && Math.abs(video.currentTime - " +
+						t.toFixed(4) +
+						") < 0.15 && [...document.images].every(im => !im.currentSrc || im.naturalWidth > 0)})()",
+				);
+				if (!ready || errors.size)
+					throw new Error(t + "s 母带定位、素材或场景渲染失败 " + [...errors].join(" / "));
+			}
+			const image = await win.webContents.capturePage({ x: 0, y: 0, width, height });
+			if (errors.size) throw new Error(t + "s " + [...errors].join(" / "));
+			if (image.isEmpty()) throw new Error("未能取得合成画面 " + t + "s");
+			inspection?.onProbe({
+				timeSec: t,
+				luma: frameLuma(image.resize({ width: 32, height: 18 }).toBitmap()),
+			});
+			const fileName = `snap_${t.toFixed(2)}s.jpg`;
+			const filePath = path.join(options.outputDir, fileName);
+			await fs.writeFile(filePath, image.toJPEG(80));
+			results.push({ timeSec: t, filePath });
+		}
+		return results;
+	} finally {
+		clearTimeout(timeout);
+		inspection?.signal.removeEventListener("abort", destroy);
+		destroy();
+	}
+}
+
+export interface AnnotatedFrameTarget {
+	id: string;
+	index: number;
+	timeSec: number;
+	x: number;
+	y: number;
+	w: number;
+	h: number;
+	kind: "box" | "point";
+	note: string;
+}
+
+/**
+ * Captures real composited JPEG frames with crisp `#FF4F00` numbered callout
+ * boxes/pins overlaid at the user's exact normalized coordinates so the AI
+ * director can visually inspect (`view_file`) the exact region to modify.
+ */
+export async function captureAnnotatedSceneFrames(options: {
+	sceneHtmlPath?: string | null;
+	baseCutPath: string;
+	outputDir: string;
+	width: number;
+	height: number;
+	durationSec: number;
+	annotations: AnnotatedFrameTarget[];
+}): Promise<Map<string, string>> {
+	const resultMap = new Map<string, string>();
+	if (options.annotations.length === 0) return resultMap;
+
+	const rawW = Math.max(320, Math.round(options.width / 2) * 2);
+	const rawH = Math.max(240, Math.round(options.height / 2) * 2);
+	const scale = Math.min(1, 1080 / rawW);
+	const width = Math.max(320, Math.round((rawW * scale) / 2) * 2);
+	const height = Math.max(240, Math.round((rawH * scale) / 2) * 2);
+	const durationSec = Math.max(0.1, options.durationSec);
+
+	await fs.mkdir(options.outputDir, { recursive: true });
+
+	// Group annotations that share the same ~0.05s timestamp into a single screenshot
+	const groups = new Map<string, { timeSec: number; items: AnnotatedFrameTarget[] }>();
+	for (const ann of options.annotations) {
+		const clamped = Math.max(0, Math.min(ann.timeSec, Math.max(0, durationSec - 0.02)));
+		const key = clamped.toFixed(2);
+		const existing = groups.get(key);
+		if (existing) {
+			existing.items.push(ann);
+		} else {
+			groups.set(key, { timeSec: clamped, items: [ann] });
+		}
+	}
 
 	const win = new BrowserWindow({
 		width,
@@ -514,32 +675,77 @@ export async function captureVfxSceneSnapshots(
 		},
 	});
 
-	const results: Array<{ timeSec: number; filePath: string }> = [];
 	try {
 		win.setContentSize(width, height);
-		const sceneUrl = pathToFileURL(options.sceneHtmlPath);
-		sceneUrl.searchParams.set("video", pathToFileURL(options.baseCutPath).toString());
-		sceneUrl.searchParams.set("mode", "export");
-		sceneUrl.searchParams.set("duration", durationSec.toFixed(4));
-		sceneUrl.searchParams.set("width", String(width));
-		sceneUrl.searchParams.set("height", String(height));
-
-		await win.loadURL(sceneUrl.toString());
+		const videoFileUrl = pathToFileURL(options.baseCutPath).toString();
+		if (options.sceneHtmlPath) {
+			const sceneUrl = pathToFileURL(options.sceneHtmlPath);
+			sceneUrl.searchParams.set("video", videoFileUrl);
+			sceneUrl.searchParams.set("mode", "export");
+			sceneUrl.searchParams.set("duration", durationSec.toFixed(4));
+			sceneUrl.searchParams.set("width", String(width));
+			sceneUrl.searchParams.set("height", String(height));
+			await win.loadURL(sceneUrl.toString());
+		} else {
+			const html = `<!doctype html><html><body style="margin:0;background:#000;overflow:hidden"><video id="base-video" src="${videoFileUrl}" muted playsinline style="width:100vw;height:100vh;object-fit:contain;display:block"></video></body></html>`;
+			await win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
+		}
 		await win.webContents.executeJavaScript(
 			`document.fonts ? document.fonts.ready.then(() => true) : true`,
 		);
 
-		for (const t of clampedTimes) {
-			await win.webContents.executeJavaScript(
-				`typeof window.__zakiSeekAndRender === "function" ? window.__zakiSeekAndRender(${t.toFixed(4)}) : Promise.resolve(true)`,
-			);
+		const stamp = Date.now().toString(36);
+		for (const [key, group] of groups) {
+			await win.webContents.executeJavaScript(`
+				(async () => {
+					const t = ${group.timeSec.toFixed(4)};
+					if (typeof window.__zakiSeekAndRender === "function") {
+						await window.__zakiSeekAndRender(t);
+					} else {
+						const v = document.getElementById("base-video") || document.querySelector("video");
+						if (v) {
+							v.pause();
+							if (v.readyState < 2) {
+								await new Promise((r) => { v.addEventListener("loadeddata", r, { once: true }); setTimeout(r, 3000); });
+							}
+							await new Promise((r) => { v.addEventListener("seeked", r, { once: true }); v.currentTime = t; setTimeout(r, 1500); });
+						}
+					}
+					const prev = document.getElementById("__zaki-ann-overlay");
+					if (prev) prev.remove();
+					const layer = document.createElement("div");
+					layer.id = "__zaki-ann-overlay";
+					layer.style.cssText = "position:fixed;inset:0;z-index:2147483647;pointer-events:none;";
+					const items = ${JSON.stringify(group.items.map((it) => ({ index: it.index, x: it.x, y: it.y, w: it.w, h: it.h, kind: it.kind })))};
+					for (const it of items) {
+						if (it.kind === "point") {
+							const pin = document.createElement("div");
+							pin.textContent = "#" + it.index;
+							pin.style.cssText = "position:absolute;left:" + (it.x * 100) + "%;top:" + (it.y * 100) + "%;transform:translate(-50%,-50%);min-width:26px;height:26px;padding:0 7px;border-radius:999px;background:#FF4F00;color:#fff;font:700 13px/26px -apple-system,sans-serif;text-align:center;box-shadow:0 0 0 2px #fff,0 4px 12px rgba(0,0,0,0.5);";
+							layer.appendChild(pin);
+						} else {
+							const box = document.createElement("div");
+							box.style.cssText = "position:absolute;left:" + (it.x * 100) + "%;top:" + (it.y * 100) + "%;width:" + (it.w * 100) + "%;height:" + (it.h * 100) + "%;border:3px solid #FF4F00;background:rgba(255,79,0,0.12);box-sizing:border-box;border-radius:4px;box-shadow:0 0 0 1px rgba(0,0,0,0.65);";
+							const tag = document.createElement("div");
+							tag.textContent = "#" + it.index;
+							tag.style.cssText = "position:absolute;left:-3px;top:-26px;height:23px;padding:0 8px;border-radius:4px;background:#FF4F00;color:#fff;font:700 13px/23px -apple-system,sans-serif;box-shadow:0 2px 8px rgba(0,0,0,0.45);";
+							box.appendChild(tag);
+							layer.appendChild(box);
+						}
+					}
+					document.body.appendChild(layer);
+					await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+					return true;
+				})()
+			`);
 			const image = await win.webContents.capturePage({ x: 0, y: 0, width, height });
-			const fileName = `snap_${t.toFixed(2)}s.jpg`;
-			const filePath = path.join(options.outputDir, fileName);
-			await fs.writeFile(filePath, image.toJPEG(80));
-			results.push({ timeSec: t, filePath });
+			const filePath = path.join(options.outputDir, `ann_${stamp}_${key}s.jpg`);
+			await fs.writeFile(filePath, image.toJPEG(85));
+			for (const it of group.items) {
+				resultMap.set(it.id, filePath);
+			}
 		}
-		return results;
+		return resultMap;
 	} finally {
 		if (!win.isDestroyed()) {
 			win.destroy();

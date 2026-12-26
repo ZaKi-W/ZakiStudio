@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseLiveRuleEvalJson, parseStyleDistillJson } from "./vfx-style-distill";
+import { parseExtractCommonRulesJson, parseStyleDistillJson } from "./vfx-style-distill";
 
 describe("parseStyleDistillJson", () => {
 	it("parses fenced JSON with additions, conflicts, ignored notes, and merged prompt", () => {
@@ -52,55 +52,25 @@ describe("parseStyleDistillJson", () => {
 	});
 });
 
-describe("parseLiveRuleEvalJson", () => {
-	const baseRules = [
-		{ id: "rule-1", text: "使用柔和发光边框的毛玻璃卡片", status: "existing" as const },
-		{ id: "rule-2", text: "保持 80% 画面呼吸感", status: "existing" as const },
-	];
-
-	it("parses added rules and same-group conflict numbers", () => {
-		const raw = [
-			"```json",
-			JSON.stringify({
-				changed: true,
-				note: "新增一条规则，并与已有边框规则冲突",
-				rules: [
-					{
-						id: "rule-1",
-						text: "使用柔和发光边框的毛玻璃卡片",
-						status: "existing",
-						conflictGroup: 1,
-						reason: "与新规则冲突",
-					},
-					{ id: "rule-2", text: "保持 80% 画面呼吸感", status: "existing" },
-					{
-						id: "rule-3",
-						text: "禁止任何外发光边框，卡片保持纯平极简",
-						status: "added",
-						conflictGroup: 1,
-						reason: "用户明确要求去掉发光边框",
-					},
-				],
-			}),
-			"```",
-		].join("\n");
-
-		const res = parseLiveRuleEvalJson(raw, baseRules);
-		expect(res.changed).toBe(true);
-		expect(res.rules).toHaveLength(3);
-		expect(res.rules[0].conflictGroup).toBe(1);
-		expect(res.rules[2].conflictGroup).toBe(1);
-		expect(res.rules[2].status).toBe("added");
-		expect(res.note).toContain("冲突");
-	});
-
-	it("returns fallback rules unchanged when model outputs no-op JSON", () => {
-		const res = parseLiveRuleEvalJson(
-			JSON.stringify({ changed: false, note: "仅针对本条视频的一次性微调，未写入风格规则" }),
-			baseRules,
-		);
-		expect(res.changed).toBe(false);
-		expect(res.rules).toEqual(baseRules);
-		expect(res.note).toContain("一次性微调");
+describe("parseExtractCommonRulesJson", () => {
+	it("extracts shared rules into mergedGlobalPrompt and deduplicates individual presets", () => {
+		const presets = [
+			{ id: "p1", prompt: "1. 人像小窗\n2. 暖米白工业风" },
+			{ id: "p2", prompt: "1. 人像小窗\n2. 极简苹果发布会" },
+		];
+		const raw = JSON.stringify({
+			extractedTitles: ["人像小窗规范"],
+			summary: "已提取人像小窗并精简两个风格",
+			mergedGlobalPrompt: "1. 人像小窗规范：始终保持小窗形态",
+			updatedPresets: [
+				{ id: "p1", prompt: "1. 暖米白工业风" },
+				{ id: "p2", prompt: "1. 极简苹果发布会" },
+			],
+		});
+		const parsed = parseExtractCommonRulesJson(raw, "", presets);
+		expect(parsed.extractedTitles).toEqual(["人像小窗规范"]);
+		expect(parsed.mergedGlobalPrompt).toContain("人像小窗规范");
+		expect(parsed.updatedPresets[0].prompt).toBe("1. 暖米白工业风");
+		expect(parsed.updatedPresets[1].prompt).toBe("1. 极简苹果发布会");
 	});
 });

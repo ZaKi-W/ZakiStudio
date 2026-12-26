@@ -14,7 +14,7 @@ import {
 import type { ChatEventSink } from "../ai-edition/chat-service";
 import type { DocumentService } from "../ai-edition/document-service";
 import { type VfxEventSink, VfxPackagingService } from "../ai-edition/vfx-packaging-service";
-import { distillVfxStyleFeedback, evaluateLiveStyleRules } from "../ai-edition/vfx-style-distill";
+import { distillVfxStyleFeedback, extractCommonStyleRules } from "../ai-edition/vfx-style-distill";
 import {
 	type CursorTelemetryLoadResult,
 	TelemetryCursorAdapter,
@@ -759,6 +759,10 @@ export function registerNativeBridgeHandlers(context: NativeBridgeContext) {
 									reasoningEffort: request.payload.reasoningEffort,
 									newConversation: request.payload.newConversation,
 									freeformMode: request.payload.freeformMode,
+									adaptExisting: request.payload.adaptExisting,
+									instruction: request.payload.instruction,
+									displayMessage: request.payload.displayMessage,
+									annotations: request.payload.annotations,
 									sink,
 								}),
 							);
@@ -872,7 +876,7 @@ export function registerNativeBridgeHandlers(context: NativeBridgeContext) {
 								}),
 							);
 						}
-						case "vfx.evaluateLiveRules": {
+						case "vfx.extractCommonRules": {
 							let executablePath: string | undefined;
 							try {
 								const snapshot = await aiEditionService.llmGetSnapshot();
@@ -886,10 +890,9 @@ export function registerNativeBridgeHandlers(context: NativeBridgeContext) {
 							}
 							return createSuccessResponse(
 								requestId,
-								await evaluateLiveStyleRules({
-									presetName: request.payload.presetName,
-									currentRules: request.payload.currentRules,
-									latestUserMessage: request.payload.latestUserMessage,
+								await extractCommonStyleRules({
+									existingGlobalPrompt: request.payload.existingGlobalPrompt,
+									presets: request.payload.presets,
 									engine: request.payload.engine,
 									model: request.payload.model,
 									executablePath,
