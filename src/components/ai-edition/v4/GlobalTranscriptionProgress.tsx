@@ -94,6 +94,7 @@ export function GlobalTranscriptionProgress({
 		isTranscribing || (pipeline.status === "running" && pipeline.stepProgress !== null);
 	const barPercent = isTranscribing ? percent : (pipeline.stepProgress ?? 0);
 
+	const hasAiConfig = Boolean(llmConfig);
 	const isRunning = isTranscribing || pipeline.status === "running";
 	const isError = !isRunning && pipeline.status === "error";
 	const isDone = !isRunning && pipeline.status === "done";
@@ -118,7 +119,7 @@ export function GlobalTranscriptionProgress({
 						<Check size={12} className={styles.transcriptionPillDoneIcon} />
 					)}
 					<span className={styles.transcriptionPillText}>{triggerStatusText}</span>
-					{armedActionCount > 0 && isRunning ? (
+					{hasAiConfig && armedActionCount > 0 && isRunning ? (
 						<span
 							className={styles.transcriptionArmedBadge}
 							data-testid="transcription-armed-count"
@@ -192,12 +193,12 @@ export function GlobalTranscriptionProgress({
 
 					<div className={styles.transcriptionActionList}>
 						{POST_TRANSCRIPTION_ACTION_ORDER.map((actionId, index) => {
-							const checked = postActions[actionId];
+							const checked = hasAiConfig && postActions[actionId];
 							const stepState = pipeline.steps[actionId];
 							const stepRunning = stepState?.status === "running";
 							const stepDone = stepState?.status === "done";
 							const stepFailed = stepState?.status === "failed";
-							const locked = !isRunning || index <= activeIndex;
+							const locked = !hasAiConfig || !isRunning || index <= activeIndex;
 
 							return (
 								<div key={actionId} className={styles.transcriptionActionWrap}>
@@ -272,7 +273,7 @@ export function GlobalTranscriptionProgress({
 					</div>
 				</div>
 
-				{!llmConfig && armedActionCount > 0 ? (
+				{!hasAiConfig ? (
 					<div className={styles.transcriptionPopoverFooter}>
 						<button
 							type="button"

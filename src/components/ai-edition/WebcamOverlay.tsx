@@ -95,6 +95,7 @@ export function WebcamOverlay(props: WebcamOverlayProps) {
 	const portrait = usePortraitPreview(
 		videoEl,
 		props.playbackEnabled === false ? null : cameraTrack?.mattePath,
+		props.playbackEnabled === false ? null : cameraTrack?.sourcePath,
 	);
 
 	// Drive the camera <video> directly off the shared playback clock: react

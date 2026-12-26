@@ -107,6 +107,8 @@
 		"retranscribeClip": "Chuyển lời lại đoạn clip",
 		"transcribingClip": "Đang chuyển lời…",
 		"dropInsertHere": "Chèn vào đây",
-		"dropAtEnd": "Thêm vào cuối"
+		"dropAtEnd": "Thêm vào cuối",
+		"transcribeTimeline": "Chuyển lời thành văn bản",
+		"retranscribeTimeline": "Chuyển lời lại"
 	}
 }

@@ -107,6 +107,8 @@
 		"retranscribeClip": "Расшифровать клип заново",
 		"transcribingClip": "Расшифровка…",
 		"dropInsertHere": "Вставить сюда",
-		"dropAtEnd": "Добавить в конец"
+		"dropAtEnd": "Добавить в конец",
+		"transcribeTimeline": "Расшифровать",
+		"retranscribeTimeline": "Расшифровать заново"
 	}
 }

@@ -107,6 +107,8 @@
 		"retranscribeClip": "重新转写字幕",
 		"transcribingClip": "转写中…",
 		"dropInsertHere": "插入到此处",
-		"dropAtEnd": "添加到末尾"
+		"dropAtEnd": "添加到末尾",
+		"transcribeTimeline": "语音转文字",
+		"retranscribeTimeline": "重新语音转文字"
 	}
 }

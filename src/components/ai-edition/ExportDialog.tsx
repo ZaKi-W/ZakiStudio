@@ -1,5 +1,5 @@
-import { Download, FileVideo, FolderOpen, Loader2 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { Clock, Download, FileVideo, FolderOpen, Loader2 } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useScopedT } from "@/contexts/I18nContext";
 import {
@@ -14,6 +14,7 @@ import {
 	resolveAspectRatioValue,
 } from "@/lib/ai-edition/document/outputFormat";
 import { performanceBaseline } from "@/lib/ai-edition/perf/performanceBaseline";
+import { bakeHeadMaskForExport } from "@/lib/ai-edition/portrait/headMaskExporter";
 import type { AxcutDocument } from "@/lib/ai-edition/schema";
 import { getEditorSettings } from "@/lib/ai-edition/store/editorSettings";
 import { calculateSpeedAdjustedDurationSec } from "@/lib/ai-edition/timeline/speed";
@@ -168,7 +169,10 @@ export function ExportDialog({ open, onClose, document }: ExportDialogProps) {
 	const [savedPath, setSavedPath] = useState<string | null>(null);
 	const [subtitleResult, setSubtitleResult] = useState<SubtitleResult | null>(null);
 	const [elapsedSec, setElapsedSec] = useState<number | null>(null);
+	const [liveElapsedSec, setLiveElapsedSec] = useState<number>(0);
+	const exportStartedAtRef = useRef<number | null>(null);
 	const [cancelling, setCancelling] = useState(false);
+	const bakeAbortRef = useRef<AbortController | null>(null);
 
 	// (Old behavior: the native compositor overlay used to be a top-level OS window outside the
 	//  Chromium surface, so we'd hide it here to put this modal in front. The compositor now
@@ -290,9 +294,26 @@ export function ExportDialog({ open, onClose, document }: ExportDialogProps) {
 			setError(null);
 			setSavedPath(null);
 			setSubtitleResult(null);
+			setElapsedSec(null);
+			setLiveElapsedSec(0);
+			exportStartedAtRef.current = null;
 			setCancelling(false);
 		}
 	}, [open]);
+
+	// Live ticking stopwatch while export is running (rendering or writing).
+	useEffect(() => {
+		if (phase !== "rendering" && phase !== "writing") return;
+		const tick = () => {
+			const start = exportStartedAtRef.current;
+			if (start !== null) {
+				setLiveElapsedSec(Math.max(0, (Date.now() - start) / 1000));
+			}
+		};
+		tick();
+		const id = window.setInterval(tick, 200);
+		return () => window.clearInterval(id);
+	}, [phase]);
 
 	const handleClose = () => {
 		if (phase === "rendering" || phase === "writing") return;
@@ -303,6 +324,7 @@ export function ExportDialog({ open, onClose, document }: ExportDialogProps) {
 		if (phase === "rendering") {
 			if (cancelling) return;
 			setCancelling(true);
+			bakeAbortRef.current?.abort();
 			void cancelExportNative().catch((err) => {
 				console.warn("[export] failed to request export cancellation:", err);
 			});
@@ -347,26 +369,55 @@ export function ExportDialog({ open, onClose, document }: ExportDialogProps) {
 		{
 			setPhase("rendering");
 			const { clips } = scene;
+			const editorSettings = getEditorSettings(document);
+			const headMaskActive = editorSettings.portraitHeadMaskEnabled;
 			// GIF runs at its own frame rate, so the progress total has to use it.
 			const outFps = format === "gif" ? gifFrameRate : fps;
 			// Total frames the encoder will produce, adjusted for speed regions so the
 			// progress percentage and ETA stay accurate when clips are sped up or slowed down.
 			const totalFrames = Math.max(1, Math.round(estimatedDurationSec * outFps));
 			const startedAt = Date.now();
+			exportStartedAtRef.current = startedAt;
+			setLiveElapsedSec(0);
+			let bakingCleanup: (() => Promise<void>) | null = null;
+			const bakeAbort = new AbortController();
+			bakeAbortRef.current = bakeAbort;
+
 			const unsubscribeProgress = window.electronAPI?.onNativeExportProgress?.((frames) => {
 				const elapsedS = (Date.now() - startedAt) / 1000;
 				const fractionDone = Math.min(1, frames / totalFrames);
 				const estimatedTimeRemaining = fractionDone > 0 ? elapsedS / fractionDone - elapsedS : 0;
+				const scaledPct = headMaskActive ? 30 + fractionDone * 70 : fractionDone * 100;
 				setProgress({
 					currentFrame: frames,
 					totalFrames,
-					percentage: fractionDone * 100,
+					percentage: scaledPct,
 					estimatedTimeRemaining,
 				});
 			});
 			let finishFailure: (() => void) | null = null;
 			let finishCancellation: (() => void) | null = null;
 			try {
+				let exportClips = clips;
+				if (headMaskActive) {
+					const baked = await bakeHeadMaskForExport({
+						clips,
+						settings: editorSettings,
+						fps: outFps,
+						signal: bakeAbort.signal,
+						onProgress: (bakePct) => {
+							setProgress({
+								currentFrame: 0,
+								totalFrames,
+								percentage: Math.min(30, bakePct * 0.3),
+								estimatedTimeRemaining: 0,
+							});
+						},
+					});
+					exportClips = baked.clips;
+					bakingCleanup = baked.cleanup;
+				}
+
 				const sceneJson = JSON.stringify(scene);
 				const outDims = tierOutputDims();
 				const finishSuccess = performanceBaseline.measure("nativeExport.successMs");
@@ -374,7 +425,7 @@ export function ExportDialog({ open, onClose, document }: ExportDialogProps) {
 				finishCancellation = performanceBaseline.measure("nativeExport.cancelledMs");
 				const stats =
 					format === "gif"
-						? await exportGifNative(clips, pickedPath, sceneJson, {
+						? await exportGifNative(exportClips, pickedPath, sceneJson, {
 								// GIF is 256-colour and grows fast; cap the long edge at the
 								// chosen preset rather than exporting at source size.
 								...resolvedGifDims,
@@ -382,7 +433,7 @@ export function ExportDialog({ open, onClose, document }: ExportDialogProps) {
 								// 0 = infinite, the historical GIF default; 1 = play once.
 								loopCount: gifLoop ? 0 : 1,
 							})
-						: await exportMultiNative(clips, pickedPath, sceneJson, {
+						: await exportMultiNative(exportClips, pickedPath, sceneJson, {
 								width: outDims.width,
 								height: outDims.height,
 								fps,
@@ -403,17 +454,15 @@ export function ExportDialog({ open, onClose, document }: ExportDialogProps) {
 					);
 					setSubtitleResult(subtitles);
 				}
-				const wallSec =
-					Number.isFinite(stats.wallS) && stats.wallS >= 0
-						? stats.wallS
-						: (Date.now() - startedAt) / 1000;
+				const wallSec = Math.max(0, (Date.now() - startedAt) / 1000);
 				setElapsedSec(wallSec);
+				setLiveElapsedSec(wallSec);
 				setPhase("done");
 				const srtSummary = subtitles?.status === "saved" ? " + .srt" : "";
 				const failed = subtitles?.status === "failed";
 				const notify = failed ? toast.warning : toast.success;
 				notify(t(failed ? "exportDialog.srtFailed" : "exportDialog.exportedVideo"), {
-					description: `${pickedPath}${srtSummary} · ${formatHms(stats.videoDurationS)} ${t("exportDialog.exportedVideoOf")} ${formatHms(wallSec)}`,
+					description: `${pickedPath}${srtSummary} · ${formatHms(stats.videoDurationS)} ${t("exportDialog.exportedVideoOf")} ${formatElapsedDuration(wallSec)}`,
 					action: {
 						label: t("exportDialog.showInFolder"),
 						onClick: () => {
@@ -448,7 +497,11 @@ export function ExportDialog({ open, onClose, document }: ExportDialogProps) {
 					});
 				}
 			} finally {
+				bakeAbortRef.current = null;
 				unsubscribeProgress?.();
+				if (bakingCleanup) {
+					await bakingCleanup().catch(() => undefined);
+				}
 			}
 			return;
 		}
@@ -839,6 +892,7 @@ export function ExportDialog({ open, onClose, document }: ExportDialogProps) {
 					savedPath={savedPath}
 					subtitleResult={subtitleResult}
 					elapsedSec={elapsedSec}
+					liveElapsedSec={liveElapsedSec}
 				/>
 
 				{cpuCompositor && phase !== "done" && (
@@ -958,6 +1012,7 @@ function ProgressBlock({
 	savedPath,
 	subtitleResult,
 	elapsedSec,
+	liveElapsedSec,
 }: {
 	phase: Phase;
 	progress: ExportProgress | null;
@@ -966,6 +1021,7 @@ function ProgressBlock({
 	savedPath: string | null;
 	subtitleResult: SubtitleResult | null;
 	elapsedSec: number | null;
+	liveElapsedSec: number;
 }) {
 	const t = useScopedT("editor");
 	if (phase === "idle" || phase === "configuring") {
@@ -1030,12 +1086,25 @@ function ProgressBlock({
 					) : null}
 					{elapsedSec !== null ? (
 						<div
+							data-testid="export-elapsed-badge"
 							style={{
-								font: "500 11px/1.2 var(--font-mono)",
-								color: "var(--muted)",
+								display: "inline-flex",
+								alignItems: "center",
+								gap: 5,
+								alignSelf: "flex-start",
+								marginTop: 4,
+								padding: "4px 9px",
+								borderRadius: 6,
+								background: "color-mix(in srgb, var(--brand) 16%, transparent)",
+								color: "var(--fg)",
+								font: "600 12px/1.2 var(--font-mono)",
+								fontVariantNumeric: "tabular-nums",
 							}}
 						>
-							{t("exportDialog.elapsedTime", { duration: formatElapsedDuration(elapsedSec) })}
+							<Clock size={12} style={{ color: "var(--brand)", flexShrink: 0 }} />
+							<span>
+								{t("exportDialog.elapsedTime", { duration: formatElapsedDuration(elapsedSec) })}
+							</span>
 						</div>
 					) : null}
 				</div>
@@ -1098,14 +1167,31 @@ function ProgressBlock({
 				<span style={{ font: "500 12px var(--font-body)", color: "var(--fg-2)" }}>
 					{phase === "writing" ? t("exportDialog.writingFile") : t("exportDialog.renderingFrames")}
 				</span>
-				<span
-					style={{
-						font: "500 12px/1 var(--font-mono)",
-						color: "var(--brand)",
-					}}
-				>
-					{Math.round(pct)}%
-				</span>
+				<div style={{ display: "inline-flex", alignItems: "center", gap: 10 }}>
+					<span
+						data-testid="export-live-timer"
+						style={{
+							display: "inline-flex",
+							alignItems: "center",
+							gap: 4,
+							font: "500 11.5px/1 var(--font-mono)",
+							color: "var(--fg-2)",
+							fontVariantNumeric: "tabular-nums",
+						}}
+					>
+						<Clock size={11} style={{ color: "var(--muted)" }} />
+						{formatElapsedDuration(liveElapsedSec)}
+					</span>
+					<span
+						style={{
+							font: "600 12px/1 var(--font-mono)",
+							color: "var(--brand)",
+							fontVariantNumeric: "tabular-nums",
+						}}
+					>
+						{Math.round(pct)}%
+					</span>
+				</div>
 			</div>
 			<div
 				style={{

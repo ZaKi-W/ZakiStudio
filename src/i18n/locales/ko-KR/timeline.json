@@ -107,6 +107,8 @@
 		"retranscribeClip": "자막 다시 추출",
 		"transcribingClip": "추출 중…",
 		"dropInsertHere": "여기에 삽입",
-		"dropAtEnd": "끝에 추가"
+		"dropAtEnd": "끝에 추가",
+		"transcribeTimeline": "음성 텍스트 변환",
+		"retranscribeTimeline": "음성 텍스트 다시 변환"
 	}
 }

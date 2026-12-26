@@ -43,6 +43,19 @@ import {
 	type PortraitBackgroundMode,
 } from "@/lib/ai-edition/portrait/config";
 import {
+	DEFAULT_HEAD_MASK_CUSTOM_SRC,
+	DEFAULT_HEAD_MASK_ENABLED,
+	DEFAULT_HEAD_MASK_OFFSET_X,
+	DEFAULT_HEAD_MASK_OFFSET_Y,
+	DEFAULT_HEAD_MASK_PRESET,
+	DEFAULT_HEAD_MASK_SCALE,
+	type HeadMaskPresetId,
+	normalizeHeadMaskCustomSrc,
+	normalizeHeadMaskOffset,
+	normalizeHeadMaskPreset,
+	normalizeHeadMaskScale,
+} from "@/lib/ai-edition/portrait/headMaskConfig";
+import {
 	DEFAULT_TILT_3D_CONFIG,
 	normalizeTilt3DConfig,
 	type Tilt3DConfig,
@@ -127,6 +140,12 @@ export interface EditorSettingsSnapshot {
 	portraitOutlineColor: string;
 	/** Width in output px at a 1080p-tall frame; rescaled per render size. */
 	portraitOutlineWidth: number;
+	portraitHeadMaskEnabled: boolean;
+	portraitHeadMaskPreset: HeadMaskPresetId;
+	portraitHeadMaskCustomSrc: string;
+	portraitHeadMaskScale: number;
+	portraitHeadMaskOffsetX: number;
+	portraitHeadMaskOffsetY: number;
 	cursor: CursorVisualSettings;
 	cursorShow: boolean;
 	cursorTheme: string;
@@ -162,6 +181,12 @@ export const DEFAULT_EDITOR_SETTINGS: EditorSettingsSnapshot = {
 	portraitOutlineEnabled: DEFAULT_PORTRAIT_OUTLINE_ENABLED,
 	portraitOutlineColor: DEFAULT_PORTRAIT_OUTLINE_COLOR,
 	portraitOutlineWidth: DEFAULT_PORTRAIT_OUTLINE_WIDTH,
+	portraitHeadMaskEnabled: DEFAULT_HEAD_MASK_ENABLED,
+	portraitHeadMaskPreset: DEFAULT_HEAD_MASK_PRESET,
+	portraitHeadMaskCustomSrc: DEFAULT_HEAD_MASK_CUSTOM_SRC,
+	portraitHeadMaskScale: DEFAULT_HEAD_MASK_SCALE,
+	portraitHeadMaskOffsetX: DEFAULT_HEAD_MASK_OFFSET_X,
+	portraitHeadMaskOffsetY: DEFAULT_HEAD_MASK_OFFSET_Y,
 	cursor: {
 		size: DEFAULT_CURSOR_SIZE,
 		smoothing: DEFAULT_CURSOR_SMOOTHING,
@@ -222,6 +247,12 @@ interface LegacyShape {
 	portraitOutlineEnabled?: boolean;
 	portraitOutlineColor?: string;
 	portraitOutlineWidth?: number;
+	portraitHeadMaskEnabled?: boolean;
+	portraitHeadMaskPreset?: HeadMaskPresetId;
+	portraitHeadMaskCustomSrc?: string;
+	portraitHeadMaskScale?: number;
+	portraitHeadMaskOffsetX?: number;
+	portraitHeadMaskOffsetY?: number;
 	cursorSize?: number;
 	cursorSmoothing?: number;
 	cursorMotionBlur?: number;
@@ -319,6 +350,21 @@ export function getEditorSettings(doc: AxcutDocument | null | undefined): Editor
 		),
 		portraitOutlineColor: normalizePortraitOutlineColor(legacy?.portraitOutlineColor),
 		portraitOutlineWidth: normalizePortraitOutlineWidth(legacy?.portraitOutlineWidth),
+		portraitHeadMaskEnabled: bool(
+			legacy?.portraitHeadMaskEnabled,
+			DEFAULT_EDITOR_SETTINGS.portraitHeadMaskEnabled,
+		),
+		portraitHeadMaskPreset: normalizeHeadMaskPreset(legacy?.portraitHeadMaskPreset),
+		portraitHeadMaskCustomSrc: normalizeHeadMaskCustomSrc(legacy?.portraitHeadMaskCustomSrc),
+		portraitHeadMaskScale: normalizeHeadMaskScale(legacy?.portraitHeadMaskScale),
+		portraitHeadMaskOffsetX: normalizeHeadMaskOffset(
+			legacy?.portraitHeadMaskOffsetX,
+			DEFAULT_HEAD_MASK_OFFSET_X,
+		),
+		portraitHeadMaskOffsetY: normalizeHeadMaskOffset(
+			legacy?.portraitHeadMaskOffsetY,
+			DEFAULT_HEAD_MASK_OFFSET_Y,
+		),
 		cursor,
 		cursorShow: bool(legacy?.cursorShow, DEFAULT_EDITOR_SETTINGS.cursorShow),
 		cursorTheme: str(legacy?.cursorTheme, DEFAULT_EDITOR_SETTINGS.cursorTheme),
@@ -351,6 +397,12 @@ export interface EditorSettingsPatch {
 	portraitOutlineEnabled?: boolean;
 	portraitOutlineColor?: string;
 	portraitOutlineWidth?: number;
+	portraitHeadMaskEnabled?: boolean;
+	portraitHeadMaskPreset?: HeadMaskPresetId;
+	portraitHeadMaskCustomSrc?: string;
+	portraitHeadMaskScale?: number;
+	portraitHeadMaskOffsetX?: number;
+	portraitHeadMaskOffsetY?: number;
 	cursor?: Partial<CursorVisualSettings> & { theme?: string; show?: boolean };
 	autoFocusAll?: boolean;
 	defaultTilt3D?: Tilt3DConfig;

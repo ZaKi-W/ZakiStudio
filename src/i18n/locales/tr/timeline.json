@@ -107,6 +107,8 @@
 		"retranscribeClip": "Klibi yeniden metne dök",
 		"transcribingClip": "Dökülüyor…",
 		"dropInsertHere": "Buraya ekle",
-		"dropAtEnd": "Sona ekle"
+		"dropAtEnd": "Sona ekle",
+		"transcribeTimeline": "Metne dök",
+		"retranscribeTimeline": "Yeniden metne dök"
 	}
 }

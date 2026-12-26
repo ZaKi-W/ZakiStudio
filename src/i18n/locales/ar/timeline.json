@@ -107,6 +107,8 @@
 		"retranscribeClip": "إعادة تفريغ نص المقطع",
 		"transcribingClip": "جارٍ التفريغ…",
 		"dropInsertHere": "إدراج هنا",
-		"dropAtEnd": "إضافة في النهاية"
+		"dropAtEnd": "إضافة في النهاية",
+		"transcribeTimeline": "تحويل الصوت إلى نص",
+		"retranscribeTimeline": "إعادة تحويل الصوت إلى نص"
 	}
 }

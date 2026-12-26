@@ -2,6 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AxcutDocument, AxcutTranscript } from "../schema";
 import { TranscriptChangedError } from "../transcription/postActions";
+import { useLlmStore } from "./llmStore";
 import { useProjectStore } from "./projectStore";
 import { useTranscriptionStore, whenTranscriptionIdle } from "./transcriptionStore";
 
@@ -99,6 +100,13 @@ describe("useTranscriptionStore post-transcription pipeline", () => {
 	beforeEach(() => {
 		useTranscriptionStore.getState().reset();
 		useProjectStore.getState().clear();
+		useLlmStore.setState({
+			snapshot: {
+				config: { provider: "openai", model: "gpt-4o" },
+				providers: [],
+				providerConfigs: {},
+			} as unknown as NonNullable<ReturnType<typeof useLlmStore.getState>["snapshot"]>,
+		});
 		bridgeMocks.save.mockReset();
 		bridgeMocks.save.mockImplementation(async (document: AxcutDocument) => ({
 			success: true,
@@ -125,12 +133,26 @@ describe("useTranscriptionStore post-transcription pipeline", () => {
 			await gate.promise;
 			return 0;
 		});
+		postActionMocks.runSmartMarkersAnalysis.mockResolvedValue({
+			totalMarkers: 0,
+			fingerprint: "test",
+		});
 		const first = useTranscriptionStore.getState().request("a1");
-		useTranscriptionStore.getState().togglePostAction("proofread");
+		// Disable smartMarkers for this batch so only proofread runs on a1,
+		// and disable both for the second batch once queued.
+		useTranscriptionStore.getState().togglePostAction("smartMarkers");
 		await started.promise;
 		const second = useTranscriptionStore.getState().request("a2");
 		expect(useTranscriptionStore.getState().jobs.a2.status).toBe("queued");
+		// Turn off default post-actions for the second batch by unconfiguring AI after release.
 		gate.release();
+		useLlmStore.setState({
+			snapshot: {
+				config: null,
+				providers: [],
+				providerConfigs: {},
+			} as unknown as NonNullable<ReturnType<typeof useLlmStore.getState>["snapshot"]>,
+		});
 		await whenTranscriptionIdle();
 		expect(useTranscriptionStore.getState().jobs).toEqual({});
 		await Promise.all([first, second]);
@@ -143,7 +165,7 @@ describe("useTranscriptionStore post-transcription pipeline", () => {
 		"failed",
 		"partial",
 		"silent",
-	])("disarms actions after a %s batch even with old captions", async (scenario) => {
+	])("skips post-actions after a %s batch even with old captions", async (scenario) => {
 		const doc = makeDoc(["a1", "a2"]);
 		doc.transcripts = [transcriptFor("a1")];
 		useProjectStore.setState({ projectId: doc.project.id, document: doc, status: "ready" });
@@ -160,16 +182,46 @@ describe("useTranscriptionStore post-transcription pipeline", () => {
 		}
 		const store = useTranscriptionStore.getState();
 		store.sync(doc);
-		store.togglePostAction("proofread");
 		if (scenario === "partial") void store.request("a1");
 		await store.request("a2");
 		await whenTranscriptionIdle();
 		expect(postActionMocks.runCaptionProofread).not.toHaveBeenCalled();
-		expect(useTranscriptionStore.getState().postActions.proofread).toBe(false);
+		expect(postActionMocks.runSmartMarkersAnalysis).not.toHaveBeenCalled();
+		expect(useTranscriptionStore.getState().postActions.proofread).toBe(true);
+		expect(useTranscriptionStore.getState().postActions.smartMarkers).toBe(true);
 		expect(useTranscriptionStore.getState().pipeline.status).toBe("idle");
 	});
 
-	it("keeps all post-transcription actions off by default", async () => {
+	it("automatically runs AI proofread and smartMarkers by default when AI is configured", async () => {
+		const doc = makeDoc(["a1"]);
+		useProjectStore.setState({ projectId: doc.project.id, document: doc, status: "ready" });
+		transcribeMocks.transcribeAsset.mockResolvedValueOnce(transcriptFor("a1"));
+		const callOrder: string[] = [];
+		postActionMocks.runCaptionProofread.mockImplementationOnce(async () => {
+			callOrder.push("proofread");
+			return 1;
+		});
+		postActionMocks.runSmartMarkersAnalysis.mockImplementationOnce(async () => {
+			callOrder.push("smartMarkers");
+			return { totalMarkers: 2, fingerprint: "test" };
+		});
+
+		await useTranscriptionStore.getState().request("a1");
+		await whenTranscriptionIdle();
+
+		expect(callOrder).toEqual(["proofread", "smartMarkers"]);
+		expect(postActionMocks.runCaptionBilingualTranslation).not.toHaveBeenCalled();
+		expect(useTranscriptionStore.getState().pipeline.status).toBe("done");
+	});
+
+	it("skips AI post-actions cleanly when no AI provider is configured", async () => {
+		useLlmStore.setState({
+			snapshot: {
+				config: null,
+				providers: [],
+				providerConfigs: {},
+			} as unknown as NonNullable<ReturnType<typeof useLlmStore.getState>["snapshot"]>,
+		});
 		const doc = makeDoc(["a1"]);
 		useProjectStore.setState({ projectId: doc.project.id, document: doc, status: "ready" });
 		transcribeMocks.transcribeAsset.mockResolvedValueOnce(transcriptFor("a1"));
@@ -181,9 +233,10 @@ describe("useTranscriptionStore post-transcription pipeline", () => {
 		expect(postActionMocks.runCaptionBilingualTranslation).not.toHaveBeenCalled();
 		expect(postActionMocks.runSmartMarkersAnalysis).not.toHaveBeenCalled();
 		expect(useTranscriptionStore.getState().pipeline.status).toBe("idle");
+		expect(toastMocks.error).not.toHaveBeenCalled();
 	});
 
-	it("runs opted-in actions in order (proofread -> bilingual -> smartMarkers) and resets toggles", async () => {
+	it("runs enabled actions in order (proofread -> bilingual -> smartMarkers) and resets to defaults", async () => {
 		const doc = makeDoc(["a1"]);
 		useProjectStore.setState({ projectId: doc.project.id, document: doc, status: "ready" });
 
@@ -207,10 +260,9 @@ describe("useTranscriptionStore post-transcription pipeline", () => {
 		});
 
 		const runPromise = useTranscriptionStore.getState().request("a1");
-		useTranscriptionStore.getState().togglePostAction("proofread");
+		// proofread & smartMarkers are already on by default; opt into bilingual too.
 		useTranscriptionStore.getState().togglePostAction("bilingual");
 		useTranscriptionStore.getState().setBilingualTarget("ja");
-		useTranscriptionStore.getState().togglePostAction("smartMarkers");
 
 		gate.release();
 		await runPromise;
@@ -222,10 +274,10 @@ describe("useTranscriptionStore post-transcription pipeline", () => {
 		expect(state.pipeline.steps.proofread?.status).toBe("done");
 		expect(state.pipeline.steps.bilingual?.status).toBe("done");
 		expect(state.pipeline.steps.smartMarkers?.status).toBe("done");
-		// Toggles reset after run so future transcriptions still require opt-in.
-		expect(state.postActions.proofread).toBe(false);
+		// Defaults are restored after run: proofread & smartMarkers stay on, bilingual resets off.
+		expect(state.postActions.proofread).toBe(true);
 		expect(state.postActions.bilingual).toBe(false);
-		expect(state.postActions.smartMarkers).toBe(false);
+		expect(state.postActions.smartMarkers).toBe(true);
 		// Language preference is preserved.
 		expect(state.postActions.bilingualTarget).toBe("ja");
 	});
@@ -246,7 +298,8 @@ describe("useTranscriptionStore post-transcription pipeline", () => {
 		});
 
 		useTranscriptionStore.getState().sync(doc);
-		useTranscriptionStore.getState().togglePostAction("proofread");
+		// Turn off smartMarkers before start, then re-enable while proofread is in flight.
+		useTranscriptionStore.getState().togglePostAction("smartMarkers");
 		const req = useTranscriptionStore.getState().request("a1");
 		await req;
 
@@ -265,7 +318,7 @@ describe("useTranscriptionStore post-transcription pipeline", () => {
 		transcribeMocks.transcribeAsset.mockResolvedValueOnce(transcriptFor("a1"));
 		postActionMocks.runSmartMarkersAnalysis.mockRejectedValueOnce(new TranscriptChangedError());
 		const request = useTranscriptionStore.getState().request("a1");
-		useTranscriptionStore.getState().togglePostAction("smartMarkers");
+		useTranscriptionStore.getState().togglePostAction("proofread");
 		await request;
 		await whenTranscriptionIdle();
 		expect(useTranscriptionStore.getState().pipeline).toMatchObject({
@@ -287,8 +340,6 @@ describe("useTranscriptionStore post-transcription pipeline", () => {
 		});
 
 		useTranscriptionStore.getState().sync(doc);
-		useTranscriptionStore.getState().togglePostAction("proofread");
-		useTranscriptionStore.getState().togglePostAction("smartMarkers");
 
 		await useTranscriptionStore.getState().request("a1");
 		await whenTranscriptionIdle();

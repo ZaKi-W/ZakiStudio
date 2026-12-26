@@ -33,6 +33,7 @@ import {
 	transcriptHasSpeech,
 	transcriptRelevantAssetIds,
 } from "../transcription/status";
+import { useLlmStore } from "./llmStore";
 import { useProjectStore } from "./projectStore";
 
 export type PostTranscriptionActionId = "proofread" | "bilingual" | "smartMarkers";
@@ -44,13 +45,13 @@ export const POST_TRANSCRIPTION_ACTION_ORDER: readonly PostTranscriptionActionId
 ] as const;
 
 export interface PostTranscriptionConfig {
-	/** Run AI caption proofreading once transcription finishes. Off by default. */
+	/** Run AI caption proofreading once transcription finishes (when AI is configured). On by default. */
 	proofread: boolean;
 	/** Translate captions & enable bilingual display after transcription/proofread. Off by default. */
 	bilingual: boolean;
 	/** Target language code for bilingual captions (e.g. `"en"`, `"zh"`). */
 	bilingualTarget: string;
-	/** Run smart marker analysis ("smart coloring") after transcription/proofread. Off by default. */
+	/** Run smart marker analysis ("smart segmentation / rough-cut") after transcription/proofread (when AI is configured). On by default. */
 	smartMarkers: boolean;
 }
 
@@ -70,10 +71,10 @@ export interface PostTranscriptionPipelineState {
 }
 
 const DEFAULT_POST_ACTIONS: PostTranscriptionConfig = {
-	proofread: false,
+	proofread: true,
 	bilingual: false,
 	bilingualTarget: "en",
-	smartMarkers: false,
+	smartMarkers: true,
 };
 
 const IDLE_PIPELINE: PostTranscriptionPipelineState = {
@@ -122,7 +123,7 @@ interface TranscriptionState {
 	 * leave that button unable to transcribe the talking clip next to it.
 	 */
 	requestTimelineTranscripts: () => Promise<void>;
-	/** Toggle a follow-up action on/off. All actions start off and require explicit user opt-in. */
+	/** Toggle a follow-up action on/off for the current transcription batch. */
 	togglePostAction: (action: PostTranscriptionActionId) => void;
 	/** Choose the target language for automatic bilingual captions. */
 	setBilingualTarget: (language: string) => void;
@@ -668,6 +669,18 @@ async function runPostTranscriptionPipeline(projectId: string): Promise<void> {
 	}
 }
 
+/**
+ * Check whether an AI provider is currently configured so automatic
+ * post-transcription actions (AI calibration & smart segmentation) only run
+ * when AI is available, and silently skip otherwise.
+ */
+async function hasConfiguredAiProvider(): Promise<boolean> {
+	const llm = useLlmStore.getState();
+	if (llm.snapshot !== null) return Boolean(llm.snapshot.config);
+	const refreshed = await llm.refresh();
+	return Boolean(refreshed?.config);
+}
+
 async function drain(): Promise<void> {
 	const epoch = pipelineEpoch;
 	const saved = new Set<string>();
@@ -703,6 +716,16 @@ async function drain(): Promise<void> {
 		clearPostActions();
 		return;
 	}
+
+	// If no AI provider is configured, finish cleanly after transcription without
+	// attempting AI calibration or smart segmentation.
+	if (!(await hasConfiguredAiProvider())) {
+		if (pipelineEpoch !== epoch) return;
+		clearPostActions();
+		return;
+	}
+	if (pipelineEpoch !== epoch) return;
+
 	await runPostTranscriptionPipeline(projectId);
 }
 

@@ -471,6 +471,33 @@ contextBridge.exposeInMainWorld("electronAPI", {
 			return () => ipcRenderer.removeListener("stt:status", listener);
 		},
 	},
+	headMask: {
+		extractSampleFrames: (
+			request: import("./matte/headMaskBake").ExtractSampleFramesRequest,
+		): Promise<import("./matte/headMaskBake").ExtractSampleFramesResult> => {
+			return ipcRenderer.invoke("headMask:extractSampleFrames", request);
+		},
+		startBake: (
+			request: import("./matte/headMaskBake").StartHeadMaskBakeRequest,
+		): Promise<import("./matte/headMaskBake").StartHeadMaskBakeResult> => {
+			return ipcRenderer.invoke("headMask:startBake", request);
+		},
+		writeFrame: (
+			sessionId: string,
+			pngData: Uint8Array | ArrayBuffer,
+		): Promise<import("./matte/headMaskBake").WriteHeadMaskFrameResult> => {
+			return ipcRenderer.invoke("headMask:writeFrame", sessionId, pngData);
+		},
+		finishBake: (
+			sessionId: string,
+			abort?: boolean,
+		): Promise<import("./matte/headMaskBake").FinishHeadMaskBakeResult> => {
+			return ipcRenderer.invoke("headMask:finishBake", sessionId, abort);
+		},
+		cleanupBake: (sessionId: string): Promise<void> => {
+			return ipcRenderer.invoke("headMask:cleanupBake", sessionId);
+		},
+	},
 	// --- CLI mode (hidden runner windows; see electron/cli/) ---
 	cliGetRequest: (): Promise<import("../src/lib/cliContracts").CliRequest> => {
 		return ipcRenderer.invoke("cli-get-request");
