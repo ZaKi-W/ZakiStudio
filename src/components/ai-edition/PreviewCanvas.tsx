@@ -495,9 +495,11 @@ export function PreviewCanvas(props: PreviewCanvasProps) {
 		activeClip && (settings.recordingMode === "camera-only" || !activeClipHasCamera)
 			? assetById.get(activeClip.assetId)
 			: null;
+	const mainPortraitSource = mainAsset ? portraitSource(mainAsset, true) : null;
 	const mainPortrait = usePortraitPreview(
 		screenVideoEl,
-		mainAsset ? (portraitSource(mainAsset, true)?.mattePath ?? null) : null,
+		mainPortraitSource?.mattePath ?? null,
+		mainPortraitSource?.sourcePath ?? null,
 	);
 	const handleVideoElement = props.onVideoElement;
 	// Relay the visible screen video so the transport can own play/pause without adding a decoder.

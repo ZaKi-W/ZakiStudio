@@ -107,6 +107,8 @@
 		"retranscribeClip": "Retranscrire le clip",
 		"transcribingClip": "Transcription…",
 		"dropInsertHere": "Insérer ici",
-		"dropAtEnd": "Ajouter à la fin"
+		"dropAtEnd": "Ajouter à la fin",
+		"transcribeTimeline": "Transcrire",
+		"retranscribeTimeline": "Retranscrire"
 	}
 }

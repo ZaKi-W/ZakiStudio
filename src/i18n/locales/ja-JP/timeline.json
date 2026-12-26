@@ -107,6 +107,8 @@
 		"retranscribeClip": "クリップを再文字起こし",
 		"transcribingClip": "文字起こし中…",
 		"dropInsertHere": "ここに挿入",
-		"dropAtEnd": "末尾に追加"
+		"dropAtEnd": "末尾に追加",
+		"transcribeTimeline": "文字起こし",
+		"retranscribeTimeline": "再文字起こし"
 	}
 }

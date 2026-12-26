@@ -6,11 +6,17 @@
 // camera video keeps playing untouched until a finished matte is attached.
 
 import {
+	Bot,
+	Box,
 	CircleDashed,
 	CircleOff,
 	Droplets,
+	Ghost,
 	Image as ImageIcon,
 	Loader2,
+	Package,
+	RefreshCw,
+	RotateCcw,
 	ScanFace,
 	Upload,
 	UserRound,
@@ -20,7 +26,18 @@ import { type ChangeEvent, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useScopedT } from "@/contexts/I18nContext";
 import type { PortraitBackgroundMode } from "@/lib/ai-edition/portrait/config";
+import {
+	DEFAULT_HEAD_MASK_OFFSET_X,
+	DEFAULT_HEAD_MASK_OFFSET_Y,
+	DEFAULT_HEAD_MASK_SCALE,
+	HEAD_MASK_OFFSET_MAX,
+	HEAD_MASK_OFFSET_MIN,
+	HEAD_MASK_SCALE_MAX,
+	HEAD_MASK_SCALE_MIN,
+	type HeadMaskPresetId,
+} from "@/lib/ai-edition/portrait/headMaskConfig";
 import { attachPortraitMatte, portraitSource } from "@/lib/ai-edition/portrait/source";
+import { useFaceTrackStore } from "@/lib/ai-edition/store/faceTrackStore";
 import { useProjectStore } from "@/lib/ai-edition/store/projectStore";
 import {
 	useEditorSettingsActions,
@@ -62,6 +79,15 @@ const MODE_OPTIONS: ReadonlyArray<{
 	{ value: "virtual", icon: ImageIcon },
 ];
 
+const HEAD_MASK_OPTIONS: ReadonlyArray<{
+	value: HeadMaskPresetId;
+	icon: typeof Bot;
+}> = [
+	{ value: "cardboard-box", icon: Package },
+	{ value: "potato-head", icon: Ghost },
+	{ value: "voxel-bro", icon: Box },
+];
+
 function rangeFillBackground(value: number, min: number, max: number): string {
 	const pct = max > min ? Math.max(0, Math.min(100, ((value - min) / (max - min)) * 100)) : 0;
 	return `linear-gradient(to right, var(--brand) 0%, var(--brand) ${pct}%, color-mix(in srgb, var(--fg) 14%, transparent) ${pct}%, color-mix(in srgb, var(--fg) 14%, transparent) 100%)`;
@@ -82,6 +108,11 @@ export function PortraitPane() {
 	const outlineEnabled = useEditorSettingsValue((settings) => settings.portraitOutlineEnabled);
 	const outlineColor = useEditorSettingsValue((settings) => settings.portraitOutlineColor);
 	const outlineWidth = useEditorSettingsValue((settings) => settings.portraitOutlineWidth);
+	const headMaskEnabled = useEditorSettingsValue((settings) => settings.portraitHeadMaskEnabled);
+	const headMaskPreset = useEditorSettingsValue((settings) => settings.portraitHeadMaskPreset);
+	const headMaskScale = useEditorSettingsValue((settings) => settings.portraitHeadMaskScale);
+	const headMaskOffsetX = useEditorSettingsValue((settings) => settings.portraitHeadMaskOffsetX);
+	const headMaskOffsetY = useEditorSettingsValue((settings) => settings.portraitHeadMaskOffsetY);
 
 	const [capabilities, setCapabilities] = useState<MatteCapabilities | null>(null);
 	const [progress, setProgress] = useState<MatteProgressEvent | null>(null);
@@ -155,6 +186,30 @@ export function PortraitPane() {
 	const matteReady = Boolean(active?.mattePath);
 	const generationBlocked = capabilities !== null && !capabilities.available;
 	const percent = progress?.percent ?? 0;
+
+	const faceTrackEntry = useFaceTrackStore((s) =>
+		active?.sourcePath ? (s.entries[active.sourcePath] ?? null) : null,
+	);
+	const generateFaceTrack = useFaceTrackStore((s) => s.generate);
+	const cancelFaceTrack = useFaceTrackStore((s) => s.cancel);
+	const loadCachedFaceTrack = useFaceTrackStore((s) => s.loadCached);
+
+	useEffect(() => {
+		if (!active?.sourcePath) return;
+		void loadCachedFaceTrack(active.sourcePath);
+	}, [active?.sourcePath, loadCachedFaceTrack]);
+
+	const handleToggleHeadMask = (next: boolean) => {
+		void set({ portraitHeadMaskEnabled: next });
+		if (
+			next &&
+			active?.sourcePath &&
+			!faceTrackEntry?.track &&
+			faceTrackEntry?.status !== "running"
+		) {
+			void generateFaceTrack(active.sourcePath);
+		}
+	};
 
 	const generate = async () => {
 		if (!active || !document || runningRef.current || generationBlocked) return;
@@ -419,6 +474,199 @@ export function PortraitPane() {
 									onKeyUp={() => void commit()}
 								/>
 							</div>
+						</>
+					) : null}
+				</div>
+
+				{/* ── Virtual Head Mask (3D Memoji / 2D Custom) ── */}
+				<div className={styles.card} data-testid="portrait-head-mask-card">
+					<div className={styles.cardHeader}>
+						<span className={styles.cardTitleRow}>
+							<Bot size={13} className={styles.cardTitleIcon} />
+							<span>{ts("portrait.headMask.title")}</span>
+						</span>
+						<div style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+							{headMaskEnabled ? (
+								<button
+									type="button"
+									className={styles.cancelBtn}
+									title={ts("portrait.headMask.reset")}
+									aria-label={ts("portrait.headMask.reset")}
+									onClick={() =>
+										void set({
+											portraitHeadMaskScale: DEFAULT_HEAD_MASK_SCALE,
+											portraitHeadMaskOffsetX: DEFAULT_HEAD_MASK_OFFSET_X,
+											portraitHeadMaskOffsetY: DEFAULT_HEAD_MASK_OFFSET_Y,
+										})
+									}
+									style={{ padding: "2px 6px", height: 22 }}
+								>
+									<RotateCcw size={11} />
+								</button>
+							) : null}
+							<Toggle
+								checked={headMaskEnabled}
+								disabled={!active}
+								onChange={handleToggleHeadMask}
+							/>
+						</div>
+					</div>
+
+					{headMaskEnabled ? (
+						<>
+							<div className={styles.divider} />
+							<div className={styles.modeGrid}>
+								{HEAD_MASK_OPTIONS.map(({ value, icon: Icon }) => {
+									const isActive = headMaskPreset === value;
+									return (
+										<button
+											key={value}
+											type="button"
+											className={
+												isActive ? `${styles.modeCard} ${styles.modeCardActive}` : styles.modeCard
+											}
+											aria-pressed={isActive}
+											data-testid={`head-mask-preset-${value}`}
+											onClick={() => void set({ portraitHeadMaskPreset: value })}
+										>
+											<span className={styles.modeIcon}>
+												<Icon size={14} />
+											</span>
+											<span className={styles.modeLabel}>
+												{ts(`portrait.headMask.presets.${value}`)}
+											</span>
+										</button>
+									);
+								})}
+							</div>
+
+							<div className={styles.sliderBlock}>
+								<div className={styles.sliderHead}>
+									<span className={styles.sliderLabel}>{ts("portrait.headMask.scale")}</span>
+									<span className={styles.sliderValue}>{Math.round(headMaskScale * 100)}%</span>
+								</div>
+								<input
+									type="range"
+									className={styles.rangeInput}
+									min={HEAD_MASK_SCALE_MIN}
+									max={HEAD_MASK_SCALE_MAX}
+									step={0.05}
+									value={headMaskScale}
+									style={{
+										background: rangeFillBackground(
+											headMaskScale,
+											HEAD_MASK_SCALE_MIN,
+											HEAD_MASK_SCALE_MAX,
+										),
+									}}
+									onChange={(e) => setLive({ portraitHeadMaskScale: Number(e.target.value) })}
+									onPointerUp={() => void commit()}
+									onKeyUp={() => void commit()}
+								/>
+							</div>
+
+							<div className={styles.sliderBlock}>
+								<div className={styles.sliderHead}>
+									<span className={styles.sliderLabel}>{ts("portrait.headMask.offsetY")}</span>
+									<span className={styles.sliderValue}>{Math.round(headMaskOffsetY * 100)}%</span>
+								</div>
+								<input
+									type="range"
+									className={styles.rangeInput}
+									min={HEAD_MASK_OFFSET_MIN}
+									max={HEAD_MASK_OFFSET_MAX}
+									step={0.02}
+									value={headMaskOffsetY}
+									style={{
+										background: rangeFillBackground(
+											headMaskOffsetY,
+											HEAD_MASK_OFFSET_MIN,
+											HEAD_MASK_OFFSET_MAX,
+										),
+									}}
+									onChange={(e) => setLive({ portraitHeadMaskOffsetY: Number(e.target.value) })}
+									onPointerUp={() => void commit()}
+									onKeyUp={() => void commit()}
+								/>
+							</div>
+
+							<div className={styles.sliderBlock}>
+								<div className={styles.sliderHead}>
+									<span className={styles.sliderLabel}>{ts("portrait.headMask.offsetX")}</span>
+									<span className={styles.sliderValue}>{Math.round(headMaskOffsetX * 100)}%</span>
+								</div>
+								<input
+									type="range"
+									className={styles.rangeInput}
+									min={HEAD_MASK_OFFSET_MIN}
+									max={HEAD_MASK_OFFSET_MAX}
+									step={0.02}
+									value={headMaskOffsetX}
+									style={{
+										background: rangeFillBackground(
+											headMaskOffsetX,
+											HEAD_MASK_OFFSET_MIN,
+											HEAD_MASK_OFFSET_MAX,
+										),
+									}}
+									onChange={(e) => setLive({ portraitHeadMaskOffsetX: Number(e.target.value) })}
+									onPointerUp={() => void commit()}
+									onKeyUp={() => void commit()}
+								/>
+							</div>
+
+							{/* Face tracking progress / re-track controls */}
+							{active ? (
+								faceTrackEntry?.status === "running" ? (
+									<div className={styles.progressWrap}>
+										<div className={styles.progressHead}>
+											<span>
+												<Loader2
+													size={11}
+													className={styles.spin}
+													style={{ display: "inline", marginRight: 5 }}
+												/>
+												{ts("portrait.headMask.tracking")}
+											</span>
+											<span className={styles.hexBadge}>
+												{Math.round(faceTrackEntry.progress)}%
+											</span>
+										</div>
+										<div className={styles.progressTrack}>
+											<div
+												className={styles.progressFill}
+												style={{
+													width: `${Math.min(100, Math.max(0, faceTrackEntry.progress))}%`,
+												}}
+											/>
+										</div>
+										<button
+											type="button"
+											className={styles.cancelBtn}
+											onClick={() => cancelFaceTrack(active.sourcePath)}
+										>
+											<X size={11} />
+											{ts("portrait.matte.cancel")}
+										</button>
+									</div>
+								) : (
+									<div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+										<button
+											type="button"
+											className={styles.primaryBtn}
+											onClick={() => void generateFaceTrack(active.sourcePath, true)}
+										>
+											{faceTrackEntry?.track ? <RefreshCw size={13} /> : <ScanFace size={13} />}
+											{faceTrackEntry?.track
+												? ts("portrait.headMask.retrack")
+												: ts("portrait.headMask.startTrack")}
+										</button>
+										{faceTrackEntry?.status === "error" && faceTrackEntry.error ? (
+											<p className={styles.errorBanner}>{faceTrackEntry.error}</p>
+										) : null}
+									</div>
+								)
+							) : null}
 						</>
 					) : null}
 				</div>

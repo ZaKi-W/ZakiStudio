@@ -395,6 +395,23 @@ interface Window {
 				callback: (event: import("./stt/transcriptionContract").SttStatusEvent) => void,
 			) => () => void;
 		};
+		headMask?: {
+			extractSampleFrames: (
+				request: import("./matte/headMaskBake").ExtractSampleFramesRequest,
+			) => Promise<import("./matte/headMaskBake").ExtractSampleFramesResult>;
+			startBake: (
+				request: import("./matte/headMaskBake").StartHeadMaskBakeRequest,
+			) => Promise<import("./matte/headMaskBake").StartHeadMaskBakeResult>;
+			writeFrame: (
+				sessionId: string,
+				pngData: Uint8Array | ArrayBuffer,
+			) => Promise<import("./matte/headMaskBake").WriteHeadMaskFrameResult>;
+			finishBake: (
+				sessionId: string,
+				abort?: boolean,
+			) => Promise<import("./matte/headMaskBake").FinishHeadMaskBakeResult>;
+			cleanupBake: (sessionId: string) => Promise<void>;
+		};
 		// CLI mode (hidden runner windows; see electron/cli/)
 		cliGetRequest: () => Promise<import("../src/lib/cliContracts").CliRequest>;
 		cliProgress: (progress: import("../src/lib/cliContracts").CliProgressEvent) => void;

@@ -46,6 +46,15 @@ import { mainLogBuffer } from "../diagnostics/main-log-buffer";
 import { mainT } from "../i18n";
 import { hasStableMacCodeSigningTeam } from "../macosCodeSignature";
 import { RECORDINGS_DIR } from "../main";
+import {
+	cleanupHeadMaskBake,
+	type ExtractSampleFramesRequest,
+	extractFaceTrackSampleFrames,
+	finishHeadMaskBake,
+	type StartHeadMaskBakeRequest,
+	startHeadMaskBake,
+	writeHeadMaskBakeFrame,
+} from "../matte/headMaskBake";
 import { liveMattes } from "../matte/liveMattes";
 import { type AudioPeaksResult, getAudioPeaks } from "../media/audioPeaks";
 import {
@@ -3256,6 +3265,25 @@ export function registerIpcHandlers(
 				error: String(error),
 			};
 		}
+	});
+
+	ipcMain.handle("headMask:extractSampleFrames", async (_, request: ExtractSampleFramesRequest) => {
+		return extractFaceTrackSampleFrames(request);
+	});
+	ipcMain.handle("headMask:startBake", async (_, request: StartHeadMaskBakeRequest) => {
+		return startHeadMaskBake(request);
+	});
+	ipcMain.handle(
+		"headMask:writeFrame",
+		async (_, sessionId: string, pngData: Uint8Array | ArrayBuffer) => {
+			return writeHeadMaskBakeFrame(sessionId, pngData);
+		},
+	);
+	ipcMain.handle("headMask:finishBake", async (_, sessionId: string, abort?: boolean) => {
+		return finishHeadMaskBake(sessionId, abort);
+	});
+	ipcMain.handle("headMask:cleanupBake", async (_, sessionId: string) => {
+		return cleanupHeadMaskBake(sessionId);
 	});
 
 	ipcMain.handle("prepare-preview-audio-track", async (_, filePath: string) => {

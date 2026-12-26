@@ -431,6 +431,21 @@
 			"preparing": "准备中",
 			"processing": "处理中",
 			"finalizing": "收尾中"
+		},
+		"headMask": {
+			"title": "虚拟头套",
+			"scale": "大小缩放",
+			"offsetY": "上下偏移",
+			"offsetX": "左右偏移",
+			"tracking": "正在追踪人脸…",
+			"startTrack": "生成头部追踪",
+			"retrack": "重新追踪",
+			"presets": {
+				"cardboard-box": "纸箱套头",
+				"potato-head": "丑萌土豆",
+				"voxel-bro": "像素方块头"
+			},
+			"reset": "重置大小与位置"
 		}
 	}
 }

@@ -431,6 +431,21 @@
 			"preparing": "Preparing",
 			"processing": "Processing",
 			"finalizing": "Finalising"
+		},
+		"headMask": {
+			"title": "Virtual head mask",
+			"scale": "Size",
+			"offsetY": "Vertical offset",
+			"offsetX": "Horizontal offset",
+			"tracking": "Tracking face…",
+			"startTrack": "Track face",
+			"retrack": "Re-track face",
+			"presets": {
+				"cardboard-box": "Cardboard Box",
+				"potato-head": "Goofy Potato",
+				"voxel-bro": "Voxel Bro"
+			},
+			"reset": "Reset size & offset"
 		}
 	}
 }

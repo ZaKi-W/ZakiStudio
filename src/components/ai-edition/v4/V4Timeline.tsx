@@ -782,6 +782,7 @@ export function V4Timeline({
 	} | null>(null);
 	const assetTranscriptions = useAssetTranscriptions();
 	const requestAssetTranscription = useTranscriptionStore((s) => s.request);
+	const requestTimelineTranscripts = useTranscriptionStore((s) => s.requestTimelineTranscripts);
 	const [snapPct, setSnapPct] = useState<number | null>(null);
 	const [marqueeBox, setMarqueeBox] = useState<{
 		left: number;
@@ -2160,6 +2161,70 @@ export function V4Timeline({
 			<div className={styles.tlToolbar}>
 				{showLanes ? (
 					<div className={styles.tlTools} role="toolbar" aria-label={t("toolbar.timelineTools")}>
+						{TRANSCRIPTION_FEATURE_ENABLED ? (
+							<div className={styles.markerTools}>
+								<button
+									type="button"
+									data-testid="timeline-transcribe-btn"
+									disabled={
+										clips.length === 0 ||
+										transcriptGate.state === "pending" ||
+										(transcriptGate.state === "blocked" && transcriptGate.reason === "no-audio")
+									}
+									data-hint={
+										clips.length > 0 &&
+										transcriptGate.state === "blocked" &&
+										transcriptGate.reason !== "no-audio"
+									}
+									title={
+										transcriptGate.state === "pending"
+											? t("toolbar.transcribingClip")
+											: transcriptGate.state === "ready"
+												? t("toolbar.retranscribeTimeline")
+												: transcriptGate.reason === "no-audio"
+													? t("toolbar.smartCutsNoAudio")
+													: t("toolbar.transcribeTimeline")
+									}
+									aria-label={
+										transcriptGate.state === "pending"
+											? t("toolbar.transcribingClip")
+											: transcriptGate.state === "ready"
+												? t("toolbar.retranscribeTimeline")
+												: t("toolbar.transcribeTimeline")
+									}
+									onClick={() => {
+										if (transcriptGate.state === "pending") return;
+										if (transcriptGate.state === "ready") {
+											const selectedAssets = Array.from(
+												new Set(
+													clips.filter((c) => selectedClipIds.has(c.id)).map((c) => c.assetId),
+												),
+											);
+											const targetAssetIds =
+												selectedAssets.length > 0
+													? selectedAssets
+													: Array.from(new Set(clips.map((c) => c.assetId)));
+											for (const assetId of targetAssetIds) {
+												void requestAssetTranscription(assetId);
+											}
+											return;
+										}
+										void requestTimelineTranscripts();
+									}}
+								>
+									{transcriptGate.state === "pending" ? (
+										<Loader2 size={14} className="animate-spin" />
+									) : (
+										<Captions size={14} />
+									)}
+									{transcriptGate.state === "pending"
+										? t("toolbar.transcribingClip")
+										: transcriptGate.state !== "ready"
+											? t("toolbar.transcribeTimeline")
+											: null}
+								</button>
+							</div>
+						) : null}
 						<SmartMarkerTools ready={!smartCutsBlocked} onOpenSettings={onOpenSettings} />
 						<Popover open={autoEnhanceOpen} onOpenChange={setAutoEnhanceOpen}>
 							<PopoverTrigger asChild>

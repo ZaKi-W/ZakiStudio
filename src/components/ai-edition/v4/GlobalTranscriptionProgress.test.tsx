@@ -9,14 +9,19 @@ vi.mock("@/contexts/I18nContext", () => ({
 	useScopedT: () => (key: string) => key,
 }));
 
+const llmMockState = vi.hoisted(() => ({
+	config: { provider: "openai", model: "gpt-4o" } as { provider: string; model: string } | null,
+}));
+
 vi.mock("@/lib/ai-edition/store/llmStore", () => ({
 	useLlmStore: (
-		selector: (s: { snapshot: { config: { provider: string; model: string } } }) => unknown,
-	) => selector({ snapshot: { config: { provider: "openai", model: "gpt-4o" } } }),
+		selector: (s: { snapshot: { config: { provider: string; model: string } | null } }) => unknown,
+	) => selector({ snapshot: { config: llmMockState.config } }),
 }));
 
 describe("GlobalTranscriptionProgress", () => {
 	beforeEach(() => {
+		llmMockState.config = { provider: "openai", model: "gpt-4o" };
 		useTranscriptionStore.getState().reset();
 	});
 
@@ -25,7 +30,7 @@ describe("GlobalTranscriptionProgress", () => {
 		expect(container).toBeEmptyDOMElement();
 	});
 
-	it("displays percentage progress in the topbar pill and lets the user manually opt into post-actions", () => {
+	it("displays percentage progress in the topbar pill with proofread and smartMarkers enabled by default when AI is configured", () => {
 		useTranscriptionStore.setState({
 			projectId: "p1",
 			batchCompleted: 0,
@@ -44,7 +49,7 @@ describe("GlobalTranscriptionProgress", () => {
 
 		const trigger = screen.getByTestId("global-transcription-progress");
 		expect(trigger).toHaveTextContent("42%");
-		expect(screen.queryByTestId("transcription-armed-count")).not.toBeInTheDocument();
+		expect(screen.getByTestId("transcription-armed-count")).toHaveTextContent("+2");
 
 		// Click the loading pill to open the post-action popover.
 		fireEvent.click(trigger);
@@ -53,25 +58,52 @@ describe("GlobalTranscriptionProgress", () => {
 		const bilingual = screen.getByTestId("post-action-bilingual");
 		const smartMarkers = screen.getByTestId("post-action-smartMarkers");
 
-		// All post-actions must default to unchecked.
-		expect(proofread).toHaveAttribute("aria-checked", "false");
-		expect(bilingual).toHaveAttribute("aria-checked", "false");
-		expect(smartMarkers).toHaveAttribute("aria-checked", "false");
-
-		// Manually opt into AI proofread, bilingual, and smart coloring.
-		fireEvent.click(proofread);
-		fireEvent.click(bilingual);
-		fireEvent.click(smartMarkers);
-
+		// Proofread and smartMarkers default to checked when AI is configured; bilingual defaults off.
 		expect(proofread).toHaveAttribute("aria-checked", "true");
-		expect(bilingual).toHaveAttribute("aria-checked", "true");
+		expect(bilingual).toHaveAttribute("aria-checked", "false");
 		expect(smartMarkers).toHaveAttribute("aria-checked", "true");
+
+		// User can opt into bilingual and toggle defaults off/on.
+		fireEvent.click(bilingual);
+		expect(bilingual).toHaveAttribute("aria-checked", "true");
 		expect(screen.getByTestId("transcription-armed-count")).toHaveTextContent("+3");
+
+		fireEvent.click(proofread);
+		expect(proofread).toHaveAttribute("aria-checked", "false");
+		expect(screen.getByTestId("transcription-armed-count")).toHaveTextContent("+2");
 
 		// Target language selector appears once bilingual is checked.
 		const langSelect = screen.getByTestId("bilingual-target-select") as HTMLSelectElement;
 		fireEvent.change(langSelect, { target: { value: "zh" } });
 		expect(useTranscriptionStore.getState().postActions.bilingualTarget).toBe("zh");
+	});
+
+	it("hides armed badge and disables AI post-actions when no AI provider is configured", () => {
+		llmMockState.config = null;
+		useTranscriptionStore.setState({
+			projectId: "p1",
+			batchCompleted: 0,
+			jobs: {
+				asset_1: {
+					status: "running",
+					phase: "transcribing",
+					progress: { completedSec: 50, totalSec: 100 },
+					language: "auto",
+					manual: true,
+				},
+			},
+		});
+
+		render(<GlobalTranscriptionProgress onOpenProviderSettings={vi.fn()} />);
+
+		expect(screen.queryByTestId("transcription-armed-count")).not.toBeInTheDocument();
+		fireEvent.click(screen.getByTestId("global-transcription-progress"));
+
+		expect(screen.getByTestId("post-action-proofread")).toBeDisabled();
+		expect(screen.getByTestId("post-action-proofread")).toHaveAttribute("aria-checked", "false");
+		expect(screen.getByTestId("post-action-smartMarkers")).toBeDisabled();
+		expect(screen.getByTestId("post-action-smartMarkers")).toHaveAttribute("aria-checked", "false");
+		expect(screen.getByText("topbar.transcriptionNeedAiProvider")).toBeInTheDocument();
 	});
 
 	it("keeps the current action visible ahead of queued jobs and locks skipped steps", () => {
