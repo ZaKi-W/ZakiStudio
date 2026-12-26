@@ -4,6 +4,7 @@ import {
 	buildVfxDirectorPrompt,
 	computeEditFingerprint,
 	computeKeptSegments,
+	computeSourceMediaFingerprint,
 } from "./vfx-packaging-service";
 
 function buildEditedDoc() {
@@ -85,6 +86,28 @@ describe("vfx-packaging-service pure helpers", () => {
 		const docChangedTrim = buildEditedDoc();
 		docChangedTrim.timeline.trimRanges[0].endSec = 7.5;
 		expect(computeEditFingerprint(docChangedTrim)).not.toBe(fpA);
+
+		// Caption proofreading changes editFingerprint while keeping sourceMediaFingerprint stable
+		const docProofread = buildEditedDoc();
+		docProofread.transcripts.push({
+			assetId: "asset-1",
+			language: "zh",
+			words: [],
+			segments: [
+				{ id: "seg-1", kind: "speech", startSec: 2, endSec: 4, text: "校准后的字幕", wordIds: [] },
+			],
+		});
+		expect(computeEditFingerprint(docProofread)).not.toBe(fpA);
+		expect(computeSourceMediaFingerprint(docProofread)).toBe(computeSourceMediaFingerprint(docA));
+
+		// Swapping to a new video asset changes sourceMediaFingerprint
+		const docNewVideo = buildEditedDoc();
+		docNewVideo.assets[0].id = "asset-2";
+		docNewVideo.assets[0].originalPath = "/tmp/other-video.mp4";
+		docNewVideo.timeline.clips[0].assetId = "asset-2";
+		expect(computeSourceMediaFingerprint(docNewVideo)).not.toBe(
+			computeSourceMediaFingerprint(docA),
+		);
 	});
 
 	it("builds director prompt enforcing read-only input/ isolation and real-time output/scene.html target", () => {

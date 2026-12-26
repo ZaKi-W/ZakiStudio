@@ -6,12 +6,12 @@ import {
 	ChevronDown,
 	ChevronRight,
 	Copy,
-	FlaskConical,
 	FolderOpen,
 	History,
 	Loader2,
 	MessageSquarePlus,
 	Pause,
+	PenTool,
 	Play,
 	RefreshCw,
 	Settings,
@@ -33,23 +33,25 @@ import { useProjectStore } from "@/lib/ai-edition/store/projectStore";
 import {
 	composeVfxPrompt,
 	loadSelectedVfxStylePresetId,
+	loadVfxGlobalRules,
 	loadVfxStylePresets,
 	saveSelectedVfxStylePresetId,
+	saveVfxGlobalRules,
 	saveVfxStylePresets,
-	serializeLiveRulesToPrompt,
-	splitPromptToLiveRules,
-	type VfxLiveRule,
+	type VfxGlobalRulesConfig,
 	type VfxStylePreset,
 } from "@/lib/ai-edition/store/vfxStylePresets";
+import { extractVfxFeedback } from "@/lib/ai-edition/vfxIntent";
 import { nativeBridgeClient } from "@/native";
 import type {
 	AiEditionVfxEngineId,
 	AiEditionVfxEvent,
+	AiEditionVfxFrameAnnotation,
 	AiEditionVfxProjectState,
 	AiEditionVfxToolLogEntry,
 } from "@/native/contracts";
+import { VfxAnnotationOverlay } from "./VfxAnnotationOverlay";
 import { VfxChatMarkdown } from "./VfxChatMarkdown";
-import { VfxDebugRulesPanel } from "./VfxDebugRulesPanel";
 import styles from "./VfxPackagingStage.module.css";
 import { VfxStylePresetsModal } from "./VfxStylePresetsModal";
 
@@ -70,7 +72,6 @@ type VfxReasoningEffort = "low" | "medium" | "high" | "xhigh";
 
 const EFFORT_STORAGE_KEY = "zakistudio.vfx.reasoningEffort.v1";
 const RAIL_WIDTH_STORAGE_KEY = "zakistudio.vfx.railWidthPx.v1";
-const RULES_WIDTH_STORAGE_KEY = "zakistudio.vfx.rulesWidthPx.v1";
 
 function loadPersistedWidth(key: string, fallback: number, min: number, max: number): number {
 	try {
@@ -236,29 +237,22 @@ export function VfxPackagingStage({
 	const [runElapsedSec, setRunElapsedSec] = useState(0);
 	const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null);
 	const [stylePresets, setStylePresets] = useState<VfxStylePreset[]>(() => loadVfxStylePresets());
+	const [globalRules, setGlobalRules] = useState<VfxGlobalRulesConfig>(() => loadVfxGlobalRules());
 	const [selectedPresetId, setSelectedPresetId] = useState<string | null>(() =>
 		loadSelectedVfxStylePresetId(),
 	);
 	const [styleMenuOpen, setStyleMenuOpen] = useState(false);
 	const [historyMenuOpen, setHistoryMenuOpen] = useState(false);
+	const [versionMenuOpen, setVersionMenuOpen] = useState(false);
 	const [presetsModalOpen, setPresetsModalOpen] = useState(false);
-	const [debugMode, setDebugMode] = useState(false);
-	const [liveRules, setLiveRules] = useState<VfxLiveRule[]>(() => {
-		const presets = loadVfxStylePresets();
-		const selId = loadSelectedVfxStylePresetId();
-		const sel = selId ? presets.find((p) => p.id === selId) : null;
-		return sel ? splitPromptToLiveRules(sel.prompt) : [];
-	});
-	const [liveRulesDirty, setLiveRulesDirty] = useState(false);
-	const [evaluatingRules, setEvaluatingRules] = useState(false);
-	const [liveRulesNote, setLiveRulesNote] = useState<string | null>(null);
+	const [minorEditAdaptBanner, setMinorEditAdaptBanner] = useState(false);
+	const [showOtherMediaVersions, setShowOtherMediaVersions] = useState(false);
+	const [annotateMode, setAnnotateMode] = useState(false);
+	const [pendingAnnotations, setPendingAnnotations] = useState<AiEditionVfxFrameAnnotation[]>([]);
 	const [railWidthPx, setRailWidthPx] = useState(() =>
 		loadPersistedWidth(RAIL_WIDTH_STORAGE_KEY, 340, 260, 520),
 	);
-	const [rulesWidthPx, setRulesWidthPx] = useState(() =>
-		loadPersistedWidth(RULES_WIDTH_STORAGE_KEY, 284, 220, 460),
-	);
-	const [draggingSplitter, setDraggingSplitter] = useState<"rail" | "rules" | null>(null);
+	const [draggingSplitter, setDraggingSplitter] = useState(false);
 	const [engine, setEngine] = useState<AiEditionVfxEngineId>("antigravity-cli");
 	const [model, setModel] = useState("gemini-4-neon-medium");
 	const [reasoningEffort, setReasoningEffort] = useState<VfxReasoningEffort>(() =>
@@ -286,9 +280,6 @@ export function VfxPackagingStage({
 	const userScrolledUpRef = useRef(false);
 	const pendingSeekRef = useRef<number | null>(null);
 	const runSeqRef = useRef(0);
-	const evalSeqRef = useRef(0);
-	const liveRulesRef = useRef<VfxLiveRule[]>(liveRules);
-	liveRulesRef.current = liveRules;
 
 	const agyConnected = Boolean(llmSnapshot?.connectedProviders.includes("antigravity-cli"));
 	const codexConnected = Boolean(llmSnapshot?.connectedProviders.includes("codex-cli"));
@@ -313,17 +304,39 @@ export function VfxPackagingStage({
 			if (next.model) setModel(next.model);
 			if (next.baseCut?.durationSec) setSceneDuration(next.baseCut.durationSec);
 
-			// If the user imported a new video or edited the timeline since the last bake,
-			// automatically re-sync the read-only master and switch to clean "原剪辑" preview
-			// so old VFX from the previous video never overlap the new footage.
+			// If the user imported a new video or edited the timeline/captions since the last bake,
+			// automatically re-sync the read-only master and handle the two cases distinctly:
+			// - new_source: old chat auto-archived into history, clean fresh stage for the new video
+			// - minor_edit: keep chat + offer 1-click surgical adaptation of existing VFX
+			const detectedChangeKind = next.editChangeKind;
 			if (next.baseCutStale && hasClips && !next.running) {
 				setBaking(true);
-				setStageLabel("检测到剪辑已变更，正在自动同步最新原剪辑…");
+				setStageLabel(
+					detectedChangeKind === "new_source"
+						? "检测到已更换新视频，正在同步新母带…"
+						: "检测到剪辑或字幕已更新，正在同步母带…",
+				);
 				try {
 					next = await nativeBridgeClient.aiEdition.vfxPrepareBaseCut(projectId, document, false);
 					setVfxState(next);
 					if (next.baseCut?.durationSec) setSceneDuration(next.baseCut.durationSec);
-					toast.info("已自动同步最新剪辑母带");
+					if (detectedChangeKind === "new_source") {
+						setMinorEditAdaptBanner(false);
+						setShowOtherMediaVersions(false);
+						toast.info("已切换到新视频：旧对话已自动归档至历史记录");
+					} else if (detectedChangeKind === "minor_edit") {
+						const hasSameSourceVer = next.versions.some(
+							(v) =>
+								v.id === next.activeVersionId &&
+								v.kind === "scene" &&
+								v.sourceMediaFingerprint &&
+								v.sourceMediaFingerprint === next.currentSourceMediaFingerprint,
+						);
+						setMinorEditAdaptBanner(hasSameSourceVer);
+						toast.info("原剪辑/字幕已自动同步更新");
+					} else {
+						toast.info("已自动同步最新剪辑母带");
+					}
 				} catch (syncErr) {
 					console.error("Failed to auto-sync VFX base cut:", syncErr);
 				} finally {
@@ -334,6 +347,7 @@ export function VfxPackagingStage({
 
 			if (hasMatchingCurrentEditVersion(next)) {
 				setPreviewSource("packaged");
+				setMinorEditAdaptBanner(false);
 			} else if (next.baseCut) {
 				setPreviewSource("base");
 			}
@@ -487,14 +501,32 @@ export function VfxPackagingStage({
 		el.style.height = `${nextHeight}px`;
 	}, [prompt]);
 
+	const { currentMediaVersions, otherMediaVersions } = useMemo(() => {
+		if (!vfxState) return { currentMediaVersions: [], otherMediaVersions: [] };
+		const curSource = vfxState.currentSourceMediaFingerprint;
+		const curEdit = vfxState.currentEditFingerprint;
+		const current: typeof vfxState.versions = [];
+		const other: typeof vfxState.versions = [];
+		for (const ver of vfxState.versions) {
+			const belongsToCurrent = ver.sourceMediaFingerprint
+				? ver.sourceMediaFingerprint === curSource
+				: ver.editFingerprint === curEdit;
+			if (belongsToCurrent) {
+				current.push(ver);
+			} else {
+				other.push(ver);
+			}
+		}
+		return { currentMediaVersions: current, otherMediaVersions: other };
+	}, [vfxState]);
+
 	const activeVersion = useMemo(() => {
 		if (!vfxState) return null;
-		return (
-			vfxState.versions.find((v) => v.id === vfxState.activeVersionId) ??
-			vfxState.versions.at(-1) ??
-			null
-		);
-	}, [vfxState]);
+		if (vfxState.activeVersionId) {
+			return vfxState.versions.find((v) => v.id === vfxState.activeVersionId) ?? null;
+		}
+		return currentMediaVersions.at(-1) ?? null;
+	}, [vfxState, currentMediaVersions]);
 
 	const isLiveScenePreview =
 		previewSource === "packaged" && activeVersion?.kind === "scene" && Boolean(vfxState?.baseCut);
@@ -579,170 +611,42 @@ export function VfxPackagingStage({
 		}
 	}, []);
 
-	const handleSelectPreset = useCallback(
-		(id: string | null) => {
-			setSelectedPresetId(id);
-			saveSelectedVfxStylePresetId(id);
-			evalSeqRef.current += 1;
-			setEvaluatingRules(false);
-			const nextPreset = id ? (stylePresets.find((p) => p.id === id) ?? null) : null;
-			setLiveRules(nextPreset ? splitPromptToLiveRules(nextPreset.prompt) : []);
-			setLiveRulesDirty(false);
-			setLiveRulesNote(null);
-		},
-		[stylePresets],
-	);
-
-	const handleToggleDebugMode = useCallback(() => {
-		setDebugMode((prev) => {
-			const next = !prev;
-			if (next && !liveRulesDirty) {
-				setLiveRules(selectedPreset ? splitPromptToLiveRules(selectedPreset.prompt) : []);
-				setLiveRulesNote(null);
-			}
-			return next;
-		});
-	}, [liveRulesDirty, selectedPreset]);
-
-	const handleResetLiveRules = useCallback(() => {
-		evalSeqRef.current += 1;
-		setEvaluatingRules(false);
-		setLiveRules(selectedPreset ? splitPromptToLiveRules(selectedPreset.prompt) : []);
-		setLiveRulesDirty(false);
-		setLiveRulesNote(null);
-	}, [selectedPreset]);
+	const handleSelectPreset = useCallback((id: string | null) => {
+		setSelectedPresetId(id);
+		saveSelectedVfxStylePresetId(id);
+	}, []);
 
 	const userHistoryMessages = useMemo(
-		() =>
-			(vfxState?.messages ?? []).filter((m) => m.role === "user" && m.content.trim().length > 0),
+		() => (vfxState?.messages ?? []).map(extractVfxFeedback).filter(Boolean),
 		[vfxState?.messages],
 	);
 
-	const handleBackfillFromChat = useCallback(async () => {
-		if (evaluatingRules || userHistoryMessages.length === 0) return;
-		const recent = userHistoryMessages.slice(-20);
-		const transcript = [
-			"【以下是用户本次会话从早到晚的全部修改指令，请按时间顺序综合判定：后面的要求若推翻或修正前面的要求（如先加后删），只保留最终确认的偏好；过滤掉废话与仅针对单条视频的一次性细节，把长期风格规则补录到规则列表，并将互相冲突的规则标注为同一 conflictGroup】",
-			...recent.map((m, idx) => `[第 ${idx + 1} 轮] ${m.content.trim().slice(0, 1200)}`),
-		].join("\n\n");
-
-		const evalSeq = ++evalSeqRef.current;
-		setEvaluatingRules(true);
-		setLiveRulesNote(`正在分析 ${recent.length} 条历史对话并补录规则…`);
-		try {
-			const evalRes = await nativeBridgeClient.aiEdition.vfxEvaluateLiveRules({
-				presetName: selectedPreset?.name ?? "自由调试",
-				currentRules: liveRulesRef.current,
-				latestUserMessage: transcript,
-				engine,
-				model: model || undefined,
-			});
-			if (evalSeqRef.current !== evalSeq) return;
-			if (!evalRes.success) {
-				toast.error(evalRes.error || "从对话补录规则失败");
-				setLiveRulesNote(null);
-				return;
-			}
-			if (evalRes.changed) {
-				setLiveRules(evalRes.rules);
-				setLiveRulesDirty(true);
-				toast.success("已从历史对话补录规则，请检查后点击保存");
-			} else {
-				toast.info(evalRes.note || "未在历史对话中发现需要新增或变更的长期规则");
-			}
-			setLiveRulesNote(evalRes.note || "历史对话补录完成");
-		} catch (err) {
-			if (evalSeqRef.current === evalSeq) {
-				toast.error(err instanceof Error ? err.message : "从对话补录规则失败");
-				setLiveRulesNote(null);
-			}
-		} finally {
-			if (evalSeqRef.current === evalSeq) {
-				setEvaluatingRules(false);
-			}
-		}
-	}, [evaluatingRules, userHistoryMessages, selectedPreset?.name, engine, model]);
-
-	const handleSaveLiveRules = useCallback(
-		(newPresetName?: string) => {
-			const nextPrompt = serializeLiveRulesToPrompt(liveRules);
-			if (!nextPrompt) {
-				toast.error("至少保留一条有效规则后再保存");
-				return;
-			}
-			if (selectedPreset) {
-				const updated = stylePresets.map((item) =>
-					item.id === selectedPreset.id ? { ...item, prompt: nextPrompt } : item,
-				);
-				setStylePresets(updated);
-				saveVfxStylePresets(updated);
-				setLiveRules(splitPromptToLiveRules(nextPrompt));
-				setLiveRulesDirty(false);
-				setLiveRulesNote("已将最新规则保存到当前风格预设");
-				toast.success(`已更新「${selectedPreset.name}」风格规则`);
-				return;
-			}
-			const trimmedName = (newPresetName ?? "").trim();
-			if (!trimmedName) return;
-			const firstRule = liveRules.find((r) => r.status !== "removed" && r.text.trim())?.text ?? "";
-			const created: VfxStylePreset = {
-				id: `custom-${Date.now().toString(36)}`,
-				name: trimmedName,
-				summary: firstRule.slice(0, 38),
-				prompt: nextPrompt,
-				builtIn: false,
-			};
-			const updated = [...stylePresets, created];
-			setStylePresets(updated);
-			saveVfxStylePresets(updated);
-			setSelectedPresetId(created.id);
-			saveSelectedVfxStylePresetId(created.id);
-			setLiveRules(splitPromptToLiveRules(nextPrompt));
-			setLiveRulesDirty(false);
-			setLiveRulesNote(`已存为新风格「${trimmedName}」`);
-			toast.success(`已创建新风格预设「${trimmedName}」`);
-		},
-		[liveRules, selectedPreset, stylePresets],
-	);
-
 	const handleStartResize = useCallback(
-		(target: "rail" | "rules", e: React.PointerEvent<HTMLDivElement>) => {
+		(e: React.PointerEvent<HTMLDivElement>) => {
 			e.preventDefault();
 			const startX = e.clientX;
 			const startRail = railWidthPx;
-			const startRules = rulesWidthPx;
 			const totalWidth = rootRef.current?.getBoundingClientRect().width ?? window.innerWidth;
 			const minStageWidth = 320;
-			let latestWidth = target === "rail" ? startRail : startRules;
+			let latestWidth = startRail;
 
-			setDraggingSplitter(target);
+			setDraggingSplitter(true);
 			window.document.body.style.cursor = "col-resize";
 			window.document.body.style.userSelect = "none";
 
 			const onMove = (ev: PointerEvent) => {
 				const dx = ev.clientX - startX;
-				if (target === "rail") {
-					const maxRail = Math.min(540, totalWidth - (debugMode ? startRules : 0) - minStageWidth);
-					latestWidth = Math.round(Math.max(260, Math.min(Math.max(260, maxRail), startRail + dx)));
-					setRailWidthPx(latestWidth);
-				} else {
-					const maxRules = Math.min(480, totalWidth - startRail - minStageWidth);
-					latestWidth = Math.round(
-						Math.max(220, Math.min(Math.max(220, maxRules), startRules + dx)),
-					);
-					setRulesWidthPx(latestWidth);
-				}
+				const maxRail = Math.min(540, totalWidth - minStageWidth);
+				latestWidth = Math.round(Math.max(260, Math.min(Math.max(260, maxRail), startRail + dx)));
+				setRailWidthPx(latestWidth);
 			};
 
 			const onUp = () => {
-				setDraggingSplitter(null);
+				setDraggingSplitter(false);
 				window.document.body.style.cursor = "";
 				window.document.body.style.userSelect = "";
 				try {
-					localStorage.setItem(
-						target === "rail" ? RAIL_WIDTH_STORAGE_KEY : RULES_WIDTH_STORAGE_KEY,
-						String(latestWidth),
-					);
+					localStorage.setItem(RAIL_WIDTH_STORAGE_KEY, String(latestWidth));
 				} catch {
 					// ignore
 				}
@@ -755,13 +659,19 @@ export function VfxPackagingStage({
 			window.addEventListener("pointerup", onUp);
 			window.addEventListener("pointercancel", onUp);
 		},
-		[railWidthPx, rulesWidthPx, debugMode],
+		[railWidthPx],
 	);
 
 	const handleSavePresets = useCallback(
-		(next: VfxStylePreset[], selectId?: string | null) => {
+		(
+			next: VfxStylePreset[],
+			selectId: string | null | undefined,
+			nextGlobalRules: VfxGlobalRulesConfig,
+		) => {
 			setStylePresets(next);
 			saveVfxStylePresets(next);
+			setGlobalRules(nextGlobalRules);
+			saveVfxGlobalRules(nextGlobalRules);
 			if (selectId !== undefined) {
 				const validSelect = selectId && next.some((p) => p.id === selectId) ? selectId : null;
 				if (selectedPresetId && !next.some((p) => p.id === selectedPresetId)) {
@@ -769,98 +679,62 @@ export function VfxPackagingStage({
 					saveSelectedVfxStylePresetId(validSelect);
 				}
 			}
-			// Refresh live rules if currently viewing a preset that was edited in modal
-			if (selectedPresetId && !liveRulesDirty) {
-				const refreshed = next.find((p) => p.id === selectedPresetId);
-				if (refreshed) setLiveRules(splitPromptToLiveRules(refreshed.prompt));
-			}
-			toast.success("风格预设已保存");
+			toast.success("风格预设与公共规则已保存");
 		},
-		[selectedPresetId, liveRulesDirty],
+		[selectedPresetId],
 	);
 
 	const handleRunPackaging = useCallback(
-		async (overrideInput?: string, overridePreset?: VfxStylePreset | null) => {
+		async (
+			overrideInput?: string,
+			overridePreset?: VfxStylePreset | null,
+			options?: { adaptExisting?: boolean },
+		) => {
 			const effectivePreset = overridePreset !== undefined ? overridePreset : selectedPreset;
 			const rawInput = overrideInput !== undefined ? overrideInput : prompt;
 			const trimmedInput = rawInput.trim();
-			const isFollowUpEdit =
-				overridePreset === undefined &&
-				Boolean(trimmedInput) &&
-				(vfxState?.messages.length ?? 0) > 0;
+			const activeAnnotations =
+				overrideInput === undefined && pendingAnnotations.length > 0 ? pendingAnnotations : [];
+			const annotationSummaryText =
+				activeAnnotations.length > 0
+					? activeAnnotations
+							.map((a) => `[标注 #${a.index} @ ${formatTimecode(a.timeSec)}] ${a.note}`)
+							.join("\n")
+					: "";
+			const effectiveUserMessage =
+				activeAnnotations.length > 0
+					? [trimmedInput, annotationSummaryText].filter(Boolean).join("\n")
+					: trimmedInput;
 
-			// For follow-up adjustments inside an ongoing session, send the user's surgical
-			// instruction directly instead of re-wrapping the entire preset prompt every turn.
-			const composed = isFollowUpEdit
-				? {
-						prompt: trimmedInput,
-						displayMessage: trimmedInput,
-						freeformMode: !effectivePreset,
-					}
-				: composeVfxPrompt(effectivePreset, rawInput);
+			const activeGlobalRulesPrompt = globalRules.enabled ? globalRules.prompt : "";
+			// Keep the brief intact on every turn. Scope is resolved against the selected
+			// version in the main process, using only the user's actual instruction.
+			const composed = composeVfxPrompt(
+				effectivePreset,
+				effectiveUserMessage,
+				activeGlobalRulesPrompt,
+			);
+			const displayMessage = effectiveUserMessage || composed.displayMessage;
 
 			if (!composed.prompt || !projectId || !document || running) return;
 			if (!hasClips) {
 				toast.error("时间轴为空，请先在「编辑」阶段剪辑视频。");
 				return;
 			}
-
-			// In Debug Mode, evaluate whether the user's latest adjustment should add/remove
-			// durable style rules or highlight conflicts — runs in parallel so it never blocks video edits.
-			if (debugMode && trimmedInput) {
-				const evalSeq = ++evalSeqRef.current;
-				setEvaluatingRules(true);
-				setLiveRulesNote("正在后台分析本轮对话对风格规则的影响…");
-				void nativeBridgeClient.aiEdition
-					.vfxEvaluateLiveRules({
-						presetName: effectivePreset?.name ?? "自由调试",
-						currentRules: liveRulesRef.current,
-						latestUserMessage: trimmedInput,
-						engine,
-						model: model || undefined,
-					})
-					.then((evalRes) => {
-						if (evalSeqRef.current !== evalSeq) return;
-						if (evalRes.success) {
-							if (evalRes.changed) {
-								setLiveRules(evalRes.rules);
-								setLiveRulesDirty(true);
-								toast.success("调试面板已自动更新规则");
-							}
-							setLiveRulesNote(
-								evalRes.note ||
-									(evalRes.changed ? "已根据本轮指令更新规则" : "本轮指令未产生新的长期规则变更"),
-							);
-						} else {
-							setLiveRulesNote(`规则判定失败：${evalRes.error || "未知错误"}`);
-						}
-					})
-					.catch((err) => {
-						if (evalSeqRef.current === evalSeq) {
-							setLiveRulesNote(`规则判定出错：${err instanceof Error ? err.message : String(err)}`);
-						}
-					})
-					.finally(() => {
-						if (evalSeqRef.current === evalSeq) {
-							setEvaluatingRules(false);
-						}
-					});
+			setMinorEditAdaptBanner(false);
+			if (activeAnnotations.length > 0) {
+				setPendingAnnotations([]);
+				setAnnotateMode(false);
 			}
 
 			const seq = ++runSeqRef.current;
 			setRunning(true);
 			userScrolledUpRef.current = false;
-			setPendingUserPrompt(composed.displayMessage);
+			setPendingUserPrompt(displayMessage);
 			setLiveThinking("");
 			setLiveText("");
 			setLiveTools([]);
-			setStageLabel(
-				isFollowUpEdit
-					? "正在根据你的指令局部调整特效…"
-					: effectivePreset
-						? `正在按「${effectivePreset.name}」风格编写特效…`
-						: "正在分析视频并自由创作特效…",
-			);
+			setStageLabel("正在准备特效制作…");
 			if (overrideInput === undefined) setPrompt("");
 
 			try {
@@ -868,17 +742,21 @@ export function VfxPackagingStage({
 					projectId,
 					document,
 					prompt: composed.prompt,
+					instruction: effectiveUserMessage,
+					displayMessage,
 					engine,
 					model: model || undefined,
 					reasoningEffort,
 					freeformMode: composed.freeformMode,
+					adaptExisting: options?.adaptExisting,
+					annotations: activeAnnotations.length > 0 ? activeAnnotations : undefined,
 				});
 				if (runSeqRef.current !== seq) {
 					setVfxState(res.state);
 					return;
 				}
 				setVfxState(res.state);
-				if (res.version) {
+				if (res.success && res.version) {
 					setScenePlaying(false);
 					setSceneTime(0);
 					setPreviewSource("packaged");
@@ -903,9 +781,9 @@ export function VfxPackagingStage({
 		},
 		[
 			selectedPreset,
+			globalRules,
 			prompt,
-			vfxState?.messages.length,
-			debugMode,
+			pendingAnnotations,
 			projectId,
 			document,
 			running,
@@ -981,6 +859,7 @@ export function VfxPackagingStage({
 				sessionId,
 			);
 			setVfxState(next);
+			setPreviewSource(hasMatchingCurrentEditVersion(next) ? "packaged" : "base");
 			setHistoryMenuOpen(false);
 		},
 		[projectId, document, running],
@@ -1040,16 +919,123 @@ export function VfxPackagingStage({
 
 	const handleSeekPreview = useCallback(
 		(seconds: number) => {
-			const clamped = Math.max(0, seconds);
+			const maxDur = sceneDuration || vfxState?.baseCut?.durationSec || 0;
+			const clamped = Math.max(0, maxDur > 0 ? Math.min(seconds, maxDur) : seconds);
+			setSceneTime(clamped);
 			if (isLiveScenePreview) {
-				setSceneTime(clamped);
 				sendToScene({ type: "seek", time: clamped });
 			} else if (videoRef.current) {
 				videoRef.current.currentTime = Math.min(clamped, videoRef.current.duration || clamped);
 			}
 		},
-		[isLiveScenePreview, sendToScene],
+		[isLiveScenePreview, sceneDuration, vfxState?.baseCut?.durationSec, sendToScene],
 	);
+
+	const handleTogglePlay = useCallback(() => {
+		if (isLiveScenePreview) {
+			const next = !scenePlaying;
+			setScenePlaying(next);
+			sendToScene({ type: next ? "play" : "pause" });
+			return;
+		}
+		const vid = videoRef.current;
+		if (!vid) return;
+		if (vid.paused || vid.ended) {
+			if (vid.ended) vid.currentTime = 0;
+			void vid.play().catch(() => {
+				// ignore autoplay rejection
+			});
+		} else {
+			vid.pause();
+		}
+	}, [isLiveScenePreview, scenePlaying, sendToScene]);
+
+	const handleToggleMute = useCallback(() => {
+		const next = !sceneMuted;
+		setSceneMuted(next);
+		if (isLiveScenePreview) {
+			sendToScene({ type: "setMuted", muted: next });
+		} else if (videoRef.current) {
+			videoRef.current.muted = next;
+		}
+	}, [isLiveScenePreview, sceneMuted, sendToScene]);
+
+	const handlePausePlayback = useCallback(() => {
+		setScenePlaying(false);
+		if (isLiveScenePreview) {
+			sendToScene({ type: "pause" });
+		} else if (videoRef.current && !videoRef.current.paused) {
+			videoRef.current.pause();
+		}
+	}, [isLiveScenePreview, sendToScene]);
+
+	const handleToggleAnnotateMode = useCallback(() => {
+		setAnnotateMode((prev) => {
+			const next = !prev;
+			if (next) handlePausePlayback();
+			return next;
+		});
+	}, [handlePausePlayback]);
+
+	const handleAddAnnotation = useCallback(
+		(ann: Omit<AiEditionVfxFrameAnnotation, "id" | "index">) => {
+			setPendingAnnotations((prev) => [
+				...prev,
+				{
+					...ann,
+					id: `ann-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+					index: prev.length + 1,
+				},
+			]);
+		},
+		[],
+	);
+
+	const handleRemoveAnnotation = useCallback((id: string) => {
+		setPendingAnnotations((prev) =>
+			prev.filter((item) => item.id !== id).map((item, idx) => ({ ...item, index: idx + 1 })),
+		);
+	}, []);
+
+	const hasPlayableMedia = (isLiveScenePreview && Boolean(liveSceneUrl)) || Boolean(activeVideoUrl);
+
+	// Studio keyboard shortcuts: Space to play/pause, Left/Right arrows to scrub, M to mute
+	useEffect(() => {
+		if (!hasPlayableMedia || presetsModalOpen) return;
+		const onKeyDown = (e: KeyboardEvent) => {
+			const target = e.target as HTMLElement | null;
+			const tag = target?.tagName;
+			const isTextInput =
+				tag === "TEXTAREA" ||
+				tag === "SELECT" ||
+				Boolean(target?.isContentEditable) ||
+				(tag === "INPUT" && (target as HTMLInputElement).type !== "range");
+			if (isTextInput) return;
+
+			if (e.code === "Space" && !e.metaKey && !e.ctrlKey && !e.altKey) {
+				e.preventDefault();
+				handleTogglePlay();
+			} else if (e.key === "ArrowLeft" && !e.metaKey && !e.ctrlKey && !e.altKey) {
+				e.preventDefault();
+				handleSeekPreview(sceneTime - (e.shiftKey ? 5 : 2));
+			} else if (e.key === "ArrowRight" && !e.metaKey && !e.ctrlKey && !e.altKey) {
+				e.preventDefault();
+				handleSeekPreview(sceneTime + (e.shiftKey ? 5 : 2));
+			} else if ((e.key === "m" || e.key === "M") && !e.metaKey && !e.ctrlKey && !e.altKey) {
+				e.preventDefault();
+				handleToggleMute();
+			}
+		};
+		window.addEventListener("keydown", onKeyDown);
+		return () => window.removeEventListener("keydown", onKeyDown);
+	}, [
+		hasPlayableMedia,
+		presetsModalOpen,
+		sceneTime,
+		handleTogglePlay,
+		handleSeekPreview,
+		handleToggleMute,
+	]);
 
 	const handleCopyMessage = useCallback(async (id: string, content: string) => {
 		try {
@@ -1146,17 +1132,6 @@ export function VfxPackagingStage({
 								{vfxState.baseCut ? "同步" : "锁定母带"}
 							</button>
 						) : null}
-						<button
-							type="button"
-							role="switch"
-							aria-checked={debugMode}
-							className={`${styles.debugSwitchBtn}${debugMode ? ` ${styles.debugSwitchBtnOn}` : ""}`}
-							title="开启/关闭风格调试模式：展开规则面板，对话中自动判定规则增删与冲突"
-							onClick={handleToggleDebugMode}
-						>
-							<FlaskConical size={11} />
-							<span>{debugMode ? "调试中" : "调试"}</span>
-						</button>
 						<Popover open={historyMenuOpen} onOpenChange={setHistoryMenuOpen}>
 							<PopoverTrigger asChild>
 								<button
@@ -1244,6 +1219,37 @@ export function VfxPackagingStage({
 					</div>
 				) : null}
 
+				{minorEditAdaptBanner && !running ? (
+					<div className={styles.inlineNotice}>
+						<span>原剪辑或字幕已同步更新</span>
+						<div className={styles.railHeaderActions}>
+							<button
+								type="button"
+								className={styles.ghostBtn}
+								title="保留当前特效设计，仅按最新的剪辑时长和字幕重新对齐"
+								onClick={() =>
+									void handleRunPackaging(
+										"原剪辑母带（input/base-cut.mp4）或校准字幕（input/transcript.json）已更新。请保留当前 output/scene.html 的整体视觉风格与设计，仅根据最新时长、口播节奏和字幕文本重新对齐时间码与文案，并抽帧确认无错位。",
+										undefined,
+										{ adaptExisting: true },
+									)
+								}
+							>
+								适配现有特效
+							</button>
+							<button
+								type="button"
+								className={styles.ghostIconBtn}
+								title="关闭提示"
+								aria-label="关闭提示"
+								onClick={() => setMinorEditAdaptBanner(false)}
+							>
+								<X size={11} />
+							</button>
+						</div>
+					</div>
+				) : null}
+
 				{/* Conversation stream */}
 				<div
 					ref={streamRef}
@@ -1279,9 +1285,7 @@ export function VfxPackagingStage({
 											<Sparkles size={12} color="var(--accent)" />
 											自由包装（无风格预设）
 										</span>
-										<span className={styles.quickRowHint}>
-											零提示词干涉，完全交由 AI 原生审美发挥
-										</span>
+										<span className={styles.quickRowHint}>由 AI 根据视频内容选择视觉风格</span>
 									</span>
 									<ArrowRight size={13} className={styles.quickRowArrow} />
 								</button>
@@ -1551,6 +1555,33 @@ export function VfxPackagingStage({
 						</Popover>
 					</div>
 
+					{pendingAnnotations.length > 0 ? (
+						<div className={styles.annTray}>
+							{pendingAnnotations.map((ann) => (
+								<div key={ann.id} className={styles.annChip}>
+									<button
+										type="button"
+										className={styles.annChipBtn}
+										title={`跳转到 ${formatTimecode(ann.timeSec)} 查看标注 #${ann.index}`}
+										onClick={() => handleSeekPreview(ann.timeSec)}
+									>
+										<span className={styles.annChipNum}>#{ann.index}</span>
+										<span className={styles.annChipTime}>{formatTimecode(ann.timeSec)}</span>
+										<span className={styles.annChipNote}>{ann.note}</span>
+									</button>
+									<button
+										type="button"
+										className={styles.versionDelete}
+										aria-label={`删除标注 #${ann.index}`}
+										onClick={() => handleRemoveAnnotation(ann.id)}
+									>
+										<X size={10} />
+									</button>
+								</div>
+							))}
+						</div>
+					) : null}
+
 					<div className={styles.composerBox}>
 						<textarea
 							ref={textareaRef}
@@ -1597,7 +1628,7 @@ export function VfxPackagingStage({
 										.find((m) => m.role === "user");
 									if (lastUser) {
 										e.preventDefault();
-										setPrompt(lastUser.content);
+										setPrompt(extractVfxFeedback(lastUser));
 									}
 								}
 							}}
@@ -1823,37 +1854,9 @@ export function VfxPackagingStage({
 				role="separator"
 				aria-orientation="vertical"
 				aria-label="调整左侧对话栏宽度"
-				className={`${styles.splitter}${draggingSplitter === "rail" ? ` ${styles.splitterActive}` : ""}`}
-				onPointerDown={(e) => handleStartResize("rail", e)}
+				className={`${styles.splitter}${draggingSplitter ? ` ${styles.splitterActive}` : ""}`}
+				onPointerDown={handleStartResize}
 			/>
-
-			{debugMode ? (
-				<>
-					<VfxDebugRulesPanel
-						widthPx={rulesWidthPx}
-						preset={selectedPreset}
-						rules={liveRules}
-						evaluating={evaluatingRules}
-						lastNote={liveRulesNote}
-						dirty={liveRulesDirty}
-						canBackfillFromChat={userHistoryMessages.length > 0}
-						onBackfillFromChat={() => void handleBackfillFromChat()}
-						onChangeRules={(next) => {
-							setLiveRules(next);
-							setLiveRulesDirty(true);
-						}}
-						onReset={handleResetLiveRules}
-						onSaveToPreset={handleSaveLiveRules}
-					/>
-					<div
-						role="separator"
-						aria-orientation="vertical"
-						aria-label="调整规则面板宽度"
-						className={`${styles.splitter}${draggingSplitter === "rules" ? ` ${styles.splitterActive}` : ""}`}
-						onPointerDown={(e) => handleStartResize("rules", e)}
-					/>
-				</>
-			) : null}
 
 			{/* ─── RIGHT: IMMERSIVE CINEMA STAGE ─── */}
 			<main className={styles.stage}>
@@ -1876,30 +1879,177 @@ export function VfxPackagingStage({
 						) : null}
 					</div>
 
-					<div className={styles.comparePill} role="tablist" aria-label="对比视图">
-						<button
-							type="button"
-							role="tab"
-							aria-selected={previewSource === "packaged"}
-							className={`${styles.compareOption}${previewSource === "packaged" ? ` ${styles.compareOptionActive}` : ""}`}
-							disabled={!activeVersion}
-							onClick={() => switchPreviewSource("packaged")}
-						>
-							AI 特效版{activeVersion ? ` ${activeVersion.label}` : ""}
-						</button>
-						<button
-							type="button"
-							role="tab"
-							aria-selected={previewSource === "base"}
-							className={`${styles.compareOption}${previewSource === "base" ? ` ${styles.compareOptionActive}` : ""}`}
-							disabled={!vfxState?.baseCut}
-							onClick={() => switchPreviewSource("base")}
-						>
-							原剪辑
-						</button>
+					<div className={styles.stageCenterGroup}>
+						<div className={styles.comparePill} role="tablist" aria-label="对比视图">
+							<button
+								type="button"
+								role="tab"
+								aria-selected={previewSource === "packaged"}
+								className={`${styles.compareOption}${previewSource === "packaged" ? ` ${styles.compareOptionActive}` : ""}`}
+								disabled={!activeVersion}
+								onClick={() => switchPreviewSource("packaged")}
+							>
+								AI 特效版
+							</button>
+							<button
+								type="button"
+								role="tab"
+								aria-selected={previewSource === "base"}
+								className={`${styles.compareOption}${previewSource === "base" ? ` ${styles.compareOptionActive}` : ""}`}
+								disabled={!vfxState?.baseCut}
+								onClick={() => switchPreviewSource("base")}
+							>
+								原剪辑
+							</button>
+						</div>
+
+						{currentMediaVersions.length > 0 || otherMediaVersions.length > 0 ? (
+							<Popover open={versionMenuOpen} onOpenChange={setVersionMenuOpen}>
+								<PopoverTrigger asChild>
+									<button
+										type="button"
+										className={styles.versionPickerTrigger}
+										title="查看与切换所有历史特效版本"
+									>
+										<span className={styles.versionPickerLabel}>
+											{activeVersion
+												? activeVersion.label
+												: `版本 (${currentMediaVersions.length})`}
+										</span>
+										<ChevronDown size={12} color="var(--muted)" />
+									</button>
+								</PopoverTrigger>
+								<PopoverContent
+									align="center"
+									side="bottom"
+									sideOffset={8}
+									animated={false}
+									className="w-auto border-0 bg-transparent p-0 shadow-none"
+								>
+									<div className={styles.versionMenu}>
+										<div className={styles.versionMenuHeader}>
+											<span className={styles.versionMenuTitle}>
+												版本历史 ({currentMediaVersions.length})
+											</span>
+											{otherMediaVersions.length > 0 ? (
+												<div className={styles.versionMenuTabs}>
+													<button
+														type="button"
+														className={`${styles.versionMenuTab}${!showOtherMediaVersions ? ` ${styles.versionMenuTabActive}` : ""}`}
+														onClick={() => setShowOtherMediaVersions(false)}
+													>
+														当前视频 ({currentMediaVersions.length})
+													</button>
+													<button
+														type="button"
+														className={`${styles.versionMenuTab}${showOtherMediaVersions ? ` ${styles.versionMenuTabActive}` : ""}`}
+														onClick={() => setShowOtherMediaVersions(true)}
+													>
+														旧素材 ({otherMediaVersions.length})
+													</button>
+												</div>
+											) : null}
+										</div>
+
+										<div className={styles.versionMenuList}>
+											{(showOtherMediaVersions
+												? [...otherMediaVersions].reverse()
+												: [...currentMediaVersions].reverse()
+											).map((ver) => {
+												const isActive =
+													ver.id === activeVersion?.id && previewSource === "packaged";
+												const isOldEdit =
+													Boolean(vfxState?.currentEditFingerprint) &&
+													ver.editFingerprint !== vfxState?.currentEditFingerprint;
+												const desc = (
+													extractVfxFeedback({ role: "user", content: ver.prompt }) ||
+													ver.summary ||
+													"特效版本"
+												)
+													.replace(/\s+/g, " ")
+													.trim();
+												return (
+													<div
+														key={ver.id}
+														className={`${styles.versionMenuItem}${isActive ? ` ${styles.versionMenuItemActive}` : ""}`}
+													>
+														<button
+															type="button"
+															className={styles.versionMenuItemMain}
+															onClick={() => {
+																void handleSelectVersion(ver.id);
+																setVersionMenuOpen(false);
+															}}
+														>
+															<div className={styles.versionMenuItemTop}>
+																<span className={styles.versionMenuItemLabel}>{ver.label}</span>
+																<span className={styles.versionChipTag}>
+																	{ver.kind === "scene" ? "LIVE" : "MP4"}
+																</span>
+																{isOldEdit ? (
+																	<span
+																		className={styles.versionChipTag}
+																		style={{ color: "var(--warn)" }}
+																	>
+																		旧剪辑
+																	</span>
+																) : null}
+																<span className={styles.versionMenuItemTime}>
+																	{formatSessionTime(ver.createdAt)}
+																</span>
+															</div>
+															<span className={styles.versionMenuItemDesc}>{desc}</span>
+														</button>
+														{isActive ? (
+															<Check size={12} color="var(--accent)" className="shrink-0" />
+														) : null}
+														<button
+															type="button"
+															className={styles.sessionDeleteBtn}
+															disabled={running}
+															title={`删除 ${ver.label}`}
+															aria-label={`删除 ${ver.label}`}
+															onClick={(e) => {
+																e.stopPropagation();
+																void handleDeleteVersion(ver.id);
+															}}
+														>
+															<Trash2 size={11} />
+														</button>
+													</div>
+												);
+											})}
+											{!showOtherMediaVersions && currentMediaVersions.length === 0 ? (
+												<div className={styles.versionMenuEmpty}>当前视频还没有生成的特效版本</div>
+											) : null}
+										</div>
+									</div>
+								</PopoverContent>
+							</Popover>
+						) : null}
 					</div>
 
 					<div className={styles.stageActionsRight}>
+						<button
+							type="button"
+							className={`${styles.stageIconBtn}${annotateMode ? ` ${styles.stageAnnotateBtnActive}` : ""}`}
+							disabled={!hasPlayableMedia || running}
+							title={
+								annotateMode
+									? "退出画面标注模式 (Esc)"
+									: "直接在视频画面上框选或打点，精准告诉 AI 修改哪里"
+							}
+							onClick={handleToggleAnnotateMode}
+						>
+							<PenTool size={12} />
+							<span>
+								{annotateMode
+									? "标注中"
+									: pendingAnnotations.length > 0
+										? `标注 (${pendingAnnotations.length})`
+										: "标注"}
+							</span>
+						</button>
 						<button
 							type="button"
 							className={styles.stageIconBtn}
@@ -1928,9 +2078,17 @@ export function VfxPackagingStage({
 									title="AI 实时特效预览"
 									className={styles.sceneIframe}
 									style={{
-										pointerEvents: draggingSplitter ? "none" : undefined,
+										pointerEvents: draggingSplitter || annotateMode ? "none" : undefined,
 									}}
 									allow="autoplay"
+								/>
+								<VfxAnnotationOverlay
+									active={annotateMode}
+									currentTime={sceneTime}
+									annotations={pendingAnnotations}
+									onAddAnnotation={handleAddAnnotation}
+									onRemoveAnnotation={handleRemoveAnnotation}
+									onExitMode={() => setAnnotateMode(false)}
 								/>
 							</div>
 						</div>
@@ -1944,18 +2102,39 @@ export function VfxPackagingStage({
 									ref={videoRef}
 									key={activeVideoUrl}
 									src={activeVideoUrl}
-									controls
 									playsInline
+									muted={sceneMuted}
 									className={styles.mediaFrame}
-									onLoadedMetadata={() => {
-										if (pendingSeekRef.current !== null && videoRef.current) {
-											videoRef.current.currentTime = Math.min(
+									style={{ cursor: "pointer" }}
+									onClick={handleTogglePlay}
+									onPlay={() => setScenePlaying(true)}
+									onPause={() => setScenePlaying(false)}
+									onEnded={() => setScenePlaying(false)}
+									onTimeUpdate={(e) => setSceneTime(e.currentTarget.currentTime)}
+									onLoadedMetadata={(e) => {
+										const vid = e.currentTarget;
+										if (Number.isFinite(vid.duration) && vid.duration > 0) {
+											setSceneDuration(vid.duration);
+										}
+										setScenePlaying(!vid.paused);
+										if (pendingSeekRef.current !== null) {
+											const targetT = Math.min(
 												pendingSeekRef.current,
-												videoRef.current.duration || pendingSeekRef.current,
+												vid.duration || pendingSeekRef.current,
 											);
+											vid.currentTime = targetT;
+											setSceneTime(targetT);
 											pendingSeekRef.current = null;
 										}
 									}}
+								/>
+								<VfxAnnotationOverlay
+									active={annotateMode}
+									currentTime={sceneTime}
+									annotations={pendingAnnotations}
+									onAddAnnotation={handleAddAnnotation}
+									onRemoveAnnotation={handleRemoveAnnotation}
+									onExitMode={() => setAnnotateMode(false)}
 								/>
 							</div>
 						</div>
@@ -1987,24 +2166,21 @@ export function VfxPackagingStage({
 					)}
 				</div>
 
-				{/* Unified Bottom Dock: Transport (when in live scene) + Version Pills */}
-				{(isLiveScenePreview || (vfxState && vfxState.versions.length > 0)) && (
+				{/* Unified Bottom Dock: Clean Custom Studio Transport Only */}
+				{hasPlayableMedia ? (
 					<div className={styles.bottomDock}>
-						{isLiveScenePreview ? (
-							<div className={styles.transportPill}>
-								<button
-									type="button"
-									className={styles.playBtn}
-									aria-label={scenePlaying ? "暂停" : "播放"}
-									onClick={() => {
-										const next = !scenePlaying;
-										setScenePlaying(next);
-										sendToScene({ type: next ? "play" : "pause" });
-									}}
-								>
-									{scenePlaying ? <Pause size={12} /> : <Play size={12} />}
-								</button>
+						<div className={styles.transportPill}>
+							<button
+								type="button"
+								className={styles.playBtn}
+								title={scenePlaying ? "暂停（空格）" : "播放（空格）"}
+								aria-label={scenePlaying ? "暂停" : "播放"}
+								onClick={handleTogglePlay}
+							>
+								{scenePlaying ? <Pause size={12} /> : <Play size={12} />}
+							</button>
 
+							<div className={styles.scrubberWrap}>
 								<input
 									type="range"
 									className={styles.scrubber}
@@ -2012,87 +2188,50 @@ export function VfxPackagingStage({
 									max={Math.max(0.1, totalDuration || 1)}
 									step={0.03}
 									value={Math.min(sceneTime, totalDuration || 1)}
-									onChange={(e) => {
-										const nextT = Number(e.target.value);
-										setSceneTime(nextT);
-										sendToScene({ type: "seek", time: nextT });
-									}}
+									style={
+										{
+											"--scrubber-pct": `${totalDuration > 0 ? Math.min(100, (sceneTime / totalDuration) * 100) : 0}%`,
+										} as React.CSSProperties
+									}
+									onChange={(e) => handleSeekPreview(Number(e.target.value))}
 								/>
-
-								<span className={styles.timecode}>
-									{formatTimecode(sceneTime)} / {formatTimecode(totalDuration)}
-								</span>
-
-								<button
-									type="button"
-									className={styles.ghostIconBtn}
-									aria-label={sceneMuted ? "取消静音" : "静音"}
-									onClick={() => {
-										const next = !sceneMuted;
-										setSceneMuted(next);
-										sendToScene({ type: "setMuted", muted: next });
-									}}
-								>
-									{sceneMuted ? <VolumeX size={13} /> : <Volume2 size={13} />}
-								</button>
+								{totalDuration > 0
+									? pendingAnnotations.map((ann) => (
+											<span
+												key={`dot-${ann.id}`}
+												className={styles.scrubberAnnDot}
+												style={{ left: `${Math.min(100, (ann.timeSec / totalDuration) * 100)}%` }}
+											/>
+										))
+									: null}
 							</div>
-						) : null}
 
-						{vfxState && vfxState.versions.length > 0 ? (
-							<div className={styles.versionRow}>
-								{vfxState.versions.map((ver) => {
-									const isActive = ver.id === activeVersion?.id && previewSource === "packaged";
-									const isOldEdit =
-										vfxState.currentEditFingerprint &&
-										ver.editFingerprint !== vfxState.currentEditFingerprint;
-									return (
-										<div
-											key={ver.id}
-											className={`${styles.versionChip}${isActive ? ` ${styles.versionChipActive}` : ""}`}
-											onClick={() => void handleSelectVersion(ver.id)}
-											onKeyDown={(e) => {
-												if (e.key === "Enter" || e.key === " ") {
-													e.preventDefault();
-													void handleSelectVersion(ver.id);
-												}
-											}}
-											role="button"
-											tabIndex={0}
-											title={ver.prompt}
-										>
-											<span>{ver.label}</span>
-											<span className={styles.versionChipTag}>
-												{ver.kind === "scene" ? "LIVE" : "MP4"}
-											</span>
-											{isOldEdit ? (
-												<span className={styles.versionChipTag} style={{ color: "var(--warn)" }}>
-													旧剪辑
-												</span>
-											) : null}
-											<button
-												type="button"
-												className={styles.versionDelete}
-												title={`删除 ${ver.label}`}
-												aria-label={`删除 ${ver.label}`}
-												onClick={(e) => {
-													e.stopPropagation();
-													void handleDeleteVersion(ver.id);
-												}}
-											>
-												<X size={10} />
-											</button>
-										</div>
-									);
-								})}
-							</div>
-						) : null}
+							<span className={styles.timecode}>
+								{formatTimecode(sceneTime)} / {formatTimecode(totalDuration)}
+							</span>
+
+							<button
+								type="button"
+								className={styles.ghostIconBtn}
+								title={sceneMuted ? "取消静音（M）" : "静音（M）"}
+								aria-label={sceneMuted ? "取消静音" : "静音"}
+								onClick={handleToggleMute}
+							>
+								{sceneMuted ? <VolumeX size={13} /> : <Volume2 size={13} />}
+							</button>
+						</div>
 					</div>
-				)}
+				) : null}
 			</main>
 			<VfxStylePresetsModal
 				open={presetsModalOpen}
 				presets={stylePresets}
+				globalRules={globalRules}
 				initialPresetId={selectedPresetId}
+				chatFeedbackMessages={userHistoryMessages}
+				historyFeedbackMessages={vfxState?.historyFeedbackMessages}
+				engine={engine}
+				model={model || undefined}
 				onClose={() => setPresetsModalOpen(false)}
 				onSavePresets={handleSavePresets}
 			/>

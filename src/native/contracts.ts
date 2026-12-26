@@ -765,6 +765,10 @@ export type NativeBridgeRequest =
 				reasoningEffort?: string;
 				newConversation?: boolean;
 				freeformMode?: boolean;
+				adaptExisting?: boolean;
+				instruction?: string;
+				displayMessage?: string;
+				annotations?: AiEditionVfxFrameAnnotation[];
 			};
 			requestId?: string;
 	  }
@@ -836,11 +840,10 @@ export type NativeBridgeRequest =
 	  }
 	| {
 			domain: "aiEdition";
-			action: "vfx.evaluateLiveRules";
+			action: "vfx.extractCommonRules";
 			payload: {
-				presetName: string;
-				currentRules: AiEditionVfxLiveRuleItem[];
-				latestUserMessage: string;
+				existingGlobalPrompt: string;
+				presets: Array<{ id: string; name: string; prompt: string }>;
 				engine: AiEditionVfxEngineId;
 				model?: string;
 			};
@@ -1062,6 +1065,7 @@ export interface AiEditionVfxToolLogEntry {
 }
 
 export interface AiEditionVfxChatMessage {
+	instruction?: string;
 	id: string;
 	role: "user" | "assistant";
 	content: string;
@@ -1075,9 +1079,22 @@ export interface AiEditionVfxChatMessage {
 	error?: string;
 }
 
+export interface AiEditionVfxFrameAnnotation {
+	id: string;
+	index: number;
+	timeSec: number;
+	x: number;
+	y: number;
+	w: number;
+	h: number;
+	kind: "box" | "point";
+	note: string;
+}
+
 export interface AiEditionVfxBaseCutInfo {
 	filePath: string;
 	editFingerprint: string;
+	sourceMediaFingerprint?: string;
 	bakedAt: string;
 	durationSec: number;
 	width: number;
@@ -1098,6 +1115,7 @@ export interface AiEditionVfxPackagedVersion {
 	engine: AiEditionVfxEngineId;
 	model: string;
 	editFingerprint: string;
+	sourceMediaFingerprint?: string;
 	conversationId: string | null;
 	durationSec: number;
 	fileSizeBytes: number;
@@ -1111,17 +1129,22 @@ export interface AiEditionVfxChatSessionSummary {
 	messageCount: number;
 }
 
+export type AiEditionVfxEditChangeKind = "none" | "minor_edit" | "new_source";
+
 export interface AiEditionVfxProjectState {
 	projectId: string;
 	workspaceDir: string;
 	baseCut: AiEditionVfxBaseCutInfo | null;
 	baseCutStale: boolean;
+	editChangeKind: AiEditionVfxEditChangeKind;
 	currentEditFingerprint: string;
+	currentSourceMediaFingerprint: string;
 	versions: AiEditionVfxPackagedVersion[];
 	activeVersionId: string | null;
 	messages: AiEditionVfxChatMessage[];
 	conversationId: string | null;
 	sessions: AiEditionVfxChatSessionSummary[];
+	historyFeedbackMessages?: string[];
 	activeSessionId: string | null;
 	engine: AiEditionVfxEngineId;
 	model: string;
@@ -1153,19 +1176,12 @@ export interface AiEditionVfxStyleDistillResult {
 	error?: string;
 }
 
-export interface AiEditionVfxLiveRuleItem {
-	id: string;
-	text: string;
-	status: "existing" | "added" | "removed";
-	conflictGroup?: number;
-	reason?: string;
-}
-
-export interface AiEditionVfxLiveRuleEvalResult {
+export interface AiEditionVfxExtractCommonRulesResult {
 	success: boolean;
-	changed: boolean;
-	rules: AiEditionVfxLiveRuleItem[];
-	note?: string;
+	extractedTitles: string[];
+	mergedGlobalPrompt: string;
+	updatedPresets: Array<{ id: string; prompt: string }>;
+	summary?: string;
 	error?: string;
 }
 

@@ -10,7 +10,8 @@
 //      - `input/transcript.json`  (virtual-timeline aligned speech segments)
 //      - `input/project-context.json` (dimensions, fps, duration, metadata)
 //      - `work/`                  (AI's unrestricted creative sandbox)
-//      - `output/packaged.mp4`    (final AI-packaged video deliverable)
+//      - `work/storyboard.json`   (motion plan and review evidence)
+//      - `output/scene.html`      (editable real-time scene and local assets)
 //      - `versions/`              (immutable archived packaged versions)
 // 3. FULL AI CONTROL: Launches Antigravity (`agy`) or Codex (`codex`) directly
 //    against the workspace with full tool/code/ffmpeg/render authority so the
@@ -24,10 +25,19 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 import type { AxcutDocument } from "../../src/lib/ai-edition/schema";
+import {
+	extractVfxFeedback,
+	resolveVfxIntent,
+	type VfxIntent,
+} from "../../src/lib/ai-edition/vfxIntent";
 import { isExecutableFile, resolveFfmpeg } from "../media/audioPeaks";
 import { runAntigravityTurn } from "./antigravity-cli";
 import { buildCodexSpawnEnv, findCodexBinary } from "./codex-discovery";
+import { prepareVfxAssets } from "./vfx-assets";
+import { VfxDraft } from "./vfx-draft";
+import { produceVfxScene } from "./vfx-production";
 import {
+	captureAnnotatedSceneFrames,
 	ensureSceneRuntimeFile,
 	ensureSnapHelperFile,
 	exportVfxSceneToMp4,
@@ -45,6 +55,7 @@ export interface VfxToolLogEntry {
 }
 
 export interface VfxChatMessage {
+	instruction?: string;
 	id: string;
 	role: "user" | "assistant";
 	content: string;
@@ -58,9 +69,22 @@ export interface VfxChatMessage {
 	error?: string;
 }
 
+export interface VfxFrameAnnotation {
+	id: string;
+	index: number;
+	timeSec: number;
+	x: number;
+	y: number;
+	w: number;
+	h: number;
+	kind: "box" | "point";
+	note: string;
+}
+
 export interface VfxBaseCutInfo {
 	filePath: string;
 	editFingerprint: string;
+	sourceMediaFingerprint?: string;
 	bakedAt: string;
 	durationSec: number;
 	width: number;
@@ -71,6 +95,8 @@ export interface VfxBaseCutInfo {
 }
 
 export interface VfxPackagedVersion {
+	intent?: VfxIntent;
+	parentVersionId?: string;
 	id: string;
 	label: string;
 	/** "scene" = instant real-time HTML/Canvas/WebGL/CSS composition (zero render wait);
@@ -83,6 +109,7 @@ export interface VfxPackagedVersion {
 	engine: VfxEngineId;
 	model: string;
 	editFingerprint: string;
+	sourceMediaFingerprint?: string;
 	conversationId: string | null;
 	durationSec: number;
 	fileSizeBytes: number;
@@ -105,17 +132,22 @@ export interface VfxChatSessionSummary {
 	messageCount: number;
 }
 
+export type VfxEditChangeKind = "none" | "minor_edit" | "new_source";
+
 export interface VfxProjectState {
 	projectId: string;
 	workspaceDir: string;
 	baseCut: VfxBaseCutInfo | null;
 	baseCutStale: boolean;
+	editChangeKind: VfxEditChangeKind;
 	currentEditFingerprint: string;
+	currentSourceMediaFingerprint: string;
 	versions: VfxPackagedVersion[];
 	activeVersionId: string | null;
 	messages: VfxChatMessage[];
 	conversationId: string | null;
 	sessions: VfxChatSessionSummary[];
+	historyFeedbackMessages: string[];
 	activeSessionId: string | null;
 	engine: VfxEngineId;
 	model: string;
@@ -170,11 +202,36 @@ interface VideoProbeInfo {
  * asset paths). Used to detect if the user returned to Edit mode and changed
  * their cut after baking `base-cut.mp4`.
  */
+/**
+ * Computes a deterministic fingerprint of ONLY the underlying source media
+ * assets currently on the timeline, so we can distinguish "minor edit / caption
+ * tweak to the same video" from "swapped in a brand-new video".
+ */
+export function computeSourceMediaFingerprint(document: AxcutDocument): string {
+	const assetPaths = new Map<string, string>();
+	for (const asset of document.assets) {
+		assetPaths.set(asset.id, asset.originalPath ?? "");
+	}
+	const uniqueAssets = Array.from(new Set(document.timeline.clips.map((c) => c.assetId)))
+		.sort()
+		.map((assetId) => ({
+			assetId,
+			path: assetPaths.get(assetId) ?? "",
+		}));
+	return createHash("sha256").update(JSON.stringify(uniqueAssets)).digest("hex").slice(0, 16);
+}
+
+/**
+ * Computes a deterministic fingerprint of the edited timeline (clips, trims,
+ * and transcript/caption text) so VFX packaging detects both cut edits and
+ * caption proofreading changes without ever modifying the project document.
+ */
 export function computeEditFingerprint(document: AxcutDocument): string {
 	const assetPaths = new Map<string, string>();
 	for (const asset of document.assets) {
 		assetPaths.set(asset.id, asset.originalPath ?? "");
 	}
+	const usedAssetIds = new Set(document.timeline.clips.map((c) => c.assetId));
 	const payload = {
 		clips: document.timeline.clips.map((c) => ({
 			id: c.id,
@@ -189,6 +246,16 @@ export function computeEditFingerprint(document: AxcutDocument): string {
 			start: Math.round(t.startSec * 1000),
 			end: Math.round(t.endSec * 1000),
 		})),
+		transcripts: document.transcripts
+			.filter((t) => usedAssetIds.has(t.assetId))
+			.map((t) => ({
+				assetId: t.assetId,
+				segments: t.segments.map((s) => ({
+					start: Math.round(s.startSec * 1000),
+					end: Math.round(s.endSec * 1000),
+					text: (s.text ?? "").trim(),
+				})),
+			})),
 	};
 	return createHash("sha256").update(JSON.stringify(payload)).digest("hex").slice(0, 16);
 }
@@ -439,119 +506,7 @@ async function runFfmpegCommand(ffmpegPath: string, args: string[]): Promise<voi
 	});
 }
 
-/**
- * Builds the director-level prompt that gives Antigravity / Codex complete
- * creative & technical authority over the packaging workspace while enforcing
- * strict non-destructive isolation from `input/`.
- */
-export function buildVfxDirectorPrompt(args: {
-	workspaceDir: string;
-	userPrompt: string;
-	baseCut: VfxBaseCutInfo;
-	hasExistingOutput: boolean;
-	isContinuation: boolean;
-	freeformMode?: boolean;
-	recentHistory?: Array<{ role: "user" | "assistant"; content: string }>;
-}): string {
-	const {
-		workspaceDir,
-		userPrompt,
-		baseCut,
-		hasExistingOutput,
-		isContinuation,
-		freeformMode,
-		recentHistory,
-	} = args;
-
-	if (isContinuation) {
-		const historyBlock =
-			recentHistory && recentHistory.length > 0
-				? [
-						"",
-						"Recent edits context (compact):",
-						...recentHistory.slice(-4).map((m) => {
-							const who = m.role === "user" ? "User" : "Assistant";
-							const snippet = m.content.replace(/\s+/g, " ").trim().slice(0, 260);
-							return `- ${who}: ${snippet}`;
-						}),
-					].join("\n")
-				: "";
-
-		return [
-			"FAST SURGICAL EDIT on an existing real-time VFX scene in ZakiStudio.",
-			`Workspace: ${workspaceDir}`,
-			`- Target file: \`output/scene.html\` (video is ${baseCut.width}x${baseCut.height}, ${baseCut.durationSec.toFixed(2)}s).`,
-			"- `input/` is strictly READ-ONLY (never modify `input/base-cut.mp4`).",
-			"- **BE FAST & SURGICAL**:",
-			"  1. Do NOT re-analyze `input/base-cut.mp4`, do NOT run `ffmpeg` frame extraction, and do NOT rewrite unaffected sections of `output/scene.html`.",
-			"  2. Make the smallest targeted edit directly to `output/scene.html` that satisfies the user's request. Never re-encode the video with FFmpeg.",
-			"  3. Skip `node input/snap.mjs` for simple text/color/timing tweaks; only if you made a major layout or new visual effect change, capture at most 1–2 timestamps right at the changed region via `node input/snap.mjs <t1>`.",
-			historyBlock,
-			"",
-			`User's requested change:\n${userPrompt}`,
-			"",
-			"Reply concisely in the user's language summarizing only what changed.",
-		]
-			.filter(Boolean)
-			.join("\n");
-	}
-
-	// Pure Freeform Mode: ZERO aesthetic or style instructions — purely objective
-	// technical contract so the AI's own native taste and creativity shine freely.
-	if (freeformMode) {
-		const brief = userPrompt.trim() || "请直接对这条视频进行特效包装。";
-		return [
-			`Workspace root: ${workspaceDir}`,
-			"",
-			"## Files (Technical Contract Only)",
-			`- \`input/base-cut.mp4\` (STRICTLY READ-ONLY): finished edited video (${baseCut.width}x${baseCut.height}, ${baseCut.fps}fps, ${baseCut.durationSec.toFixed(2)}s, audio=${baseCut.hasAudio ? "yes" : "no"}).`,
-			"- `input/transcript.json` (read-only): timestamped transcript aligned to `input/base-cut.mp4`.",
-			"- `input/project-context.json` (read-only): project metadata.",
-			"- `input/scene-runtime.js` (read-only): ZakiStudio runtime helper (`window.ZakiVFX.onFrame((t, duration, ctx) => ...)`).",
-			"- `input/snap.mjs` (read-only): run `node input/snap.mjs <t1> <t2> ...` to render real composited PNG snapshots of `output/scene.html` over `input/base-cut.mp4` into `work/preview-snaps/`.",
-			"- `work/`: your scratch directory (you may extract keyframes from `input/base-cut.mp4` with `ffmpeg` to inspect the footage).",
-			'- `output/scene.html`: YOUR DELIVERABLE — a full-viewport (`100vw x 100vh`) real-time HTML/CSS/SVG/Canvas/WebGL page containing `<video id="base-video"></video>` and `<script src="../input/scene-runtime.js"></script>`, driving all visual state deterministically from `t` inside `ZakiVFX.onFrame((t, duration, ctx) => ...)`. Do NOT re-encode the full video with FFmpeg.',
-			hasExistingOutput
-				? "  (An earlier `output/scene.html` exists; iterate or replace as you see fit.)"
-				: "",
-			"",
-			"You have complete creative freedom — no style templates or aesthetic restrictions are imposed. Inspect the footage if helpful, build `output/scene.html`, then optionally run `node input/snap.mjs` on 2–4 key timestamps and inspect the JPGs with `view_file` to verify visually before summarizing.",
-			"",
-			"## User Request",
-			brief,
-		]
-			.filter(Boolean)
-			.join("\n");
-	}
-
-	return [
-		"You are an elite Video VFX & Post-Production Director operating inside ZakiStudio's Real-Time Packaging Workspace.",
-		`Workspace root: ${workspaceDir}`,
-		"",
-		"## Workspace Contract",
-		`1. \`input/base-cut.mp4\` (STRICTLY READ-ONLY): finished edited video (${baseCut.width}x${baseCut.height}, ${baseCut.fps}fps, ${baseCut.durationSec.toFixed(2)}s, audio=${baseCut.hasAudio ? "yes" : "no"}). Never modify anything inside \`input/\`.`,
-		"2. `input/transcript.json` & `input/project-context.json`: virtual-timeline transcript & metadata.",
-		"3. `input/scene-runtime.js`: ZakiStudio real-time runtime (`ZakiVFX.onFrame((t, duration, ctx) => ...)`, `ctx.ease`, `ctx.sfx`).",
-		"4. `input/snap.mjs`: run `node input/snap.mjs <t1> <t2> ...` to capture real composited PNG frames of `output/scene.html` over `input/base-cut.mp4` into `work/preview-snaps/`.",
-		"5. `output/scene.html`: YOUR REQUIRED REAL-TIME DELIVERABLE (zero FFmpeg full-video re-encoding — DO NOT re-encode the full video with FFmpeg).",
-		hasExistingOutput
-			? "   (An earlier `output/scene.html` exists; inspect it to iterate or rebuild.)"
-			: "",
-		"",
-		"## First-Principles Craft & Visual Self-Verification",
-		"- **Inspect the footage first**: extract a few keyframes from `input/base-cut.mp4` into `work/` and inspect them with `view_file` so your palette, framing, and placements genuinely belong to the footage.",
-		"- **Real post-production craft (anti-slop)**: avoid generic neon-bordered web cards, fake `REC` HUD clutter, or bulky boxes covering the subject. Favor restraint, breathing room, native palette harmony, mask reveals, subtle camera-graphic coupling, and crisp typography.",
-		'- **Deterministic real-time rendering**: include `<video id="base-video"></video>` and `<script src="../input/scene-runtime.js"></script>` in `output/scene.html`, and compute ALL visual state purely from `t` inside `ZakiVFX.onFrame((t, duration, ctx) => ...)` so scrubbing and frame-by-frame export match identically.',
-		"- **Fast visual self-check**: after writing `output/scene.html`, run `node input/snap.mjs <2–4 key timestamps>` and inspect those JPGs with `view_file`. Fix any obvious clipping or alignment flaw, then finish concisely.",
-		"",
-		"## User's Packaging Brief",
-		userPrompt,
-		"",
-		"When finished, summarize concisely (in the user's language) what you crafted and confirm `output/scene.html` is ready for instant real-time preview.",
-	]
-		.filter(Boolean)
-		.join("\n");
-}
+export { buildVfxDirectorPrompt } from "./vfx-direction";
 
 function deriveSessionTitle(messages: VfxChatMessage[]): string {
 	const firstUser = messages.find((m) => m.role === "user" && m.content.trim().length > 0);
@@ -691,13 +646,21 @@ export class VfxPackagingService {
 
 	private async savePersistedState(projectId: string, state: PersistedVfxState): Promise<void> {
 		await this.ensureWorkspaceDirs(projectId);
-		await fs.writeFile(this.stateFilePath(projectId), JSON.stringify(state, null, 2), "utf8");
+		const target = this.stateFilePath(projectId);
+		const temp = target + "." + randomUUID() + ".tmp";
+		try {
+			await fs.writeFile(temp, JSON.stringify(state, null, 2), { flag: "wx" });
+			await fs.rename(temp, target);
+		} finally {
+			await fs.rm(temp, { force: true }).catch(() => undefined);
+		}
 	}
 
 	async getState(projectId: string, document: AxcutDocument): Promise<VfxProjectState> {
 		const workspaceDir = this.getWorkspaceDir(projectId);
 		const persisted = await this.loadPersistedState(projectId);
 		const currentEditFingerprint = computeEditFingerprint(document);
+		const currentSourceMediaFingerprint = computeSourceMediaFingerprint(document);
 
 		// Verify base-cut file still exists on disk
 		let baseCut = persisted.baseCut;
@@ -725,17 +688,35 @@ export class VfxPackagingService {
 			: (survivingVersions.at(-1)?.id ?? null);
 
 		const baseCutStale = !baseCut || baseCut.editFingerprint !== currentEditFingerprint;
+		let editChangeKind: VfxEditChangeKind = "none";
+		if (baseCut && baseCut.editFingerprint !== currentEditFingerprint) {
+			editChangeKind =
+				baseCut.sourceMediaFingerprint &&
+				baseCut.sourceMediaFingerprint !== currentSourceMediaFingerprint
+					? "new_source"
+					: "minor_edit";
+		}
 
 		return {
 			projectId,
 			workspaceDir,
 			baseCut,
 			baseCutStale,
+			editChangeKind,
 			currentEditFingerprint,
+			currentSourceMediaFingerprint,
 			versions: survivingVersions,
 			activeVersionId,
 			messages: persisted.messages,
 			conversationId: persisted.conversationId,
+			historyFeedbackMessages: persisted.sessions
+				.filter((session) => session.id !== persisted.activeSessionId)
+				.flatMap((session) => session.messages)
+				.filter((message) => message.role === "user")
+				.sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+				.map(extractVfxFeedback)
+				.filter(Boolean)
+				.slice(-20),
 			sessions: persisted.sessions.map((s) => ({
 				id: s.id,
 				title: s.title,
@@ -763,7 +744,12 @@ export class VfxPackagingService {
 		const workspaceDir = await this.ensureWorkspaceDirs(projectId);
 		const persisted = await this.loadPersistedState(projectId);
 		const editFingerprint = computeEditFingerprint(document);
+		const sourceMediaFingerprint = computeSourceMediaFingerprint(document);
 		const baseCutPath = path.join(workspaceDir, "input", "base-cut.mp4");
+		const prevSourceMediaFingerprint = persisted.baseCut?.sourceMediaFingerprint;
+		const isNewSourceMedia = Boolean(
+			prevSourceMediaFingerprint && prevSourceMediaFingerprint !== sourceMediaFingerprint,
+		);
 
 		// Always keep the read-only real-time scene runtime up to date.
 		await ensureSceneRuntimeFile(workspaceDir);
@@ -901,6 +887,7 @@ export class VfxPackagingService {
 		const baseCut: VfxBaseCutInfo = {
 			filePath: baseCutPath,
 			editFingerprint,
+			sourceMediaFingerprint,
 			bakedAt: new Date().toISOString(),
 			durationSec: finalProbe.durationSec || keptSegments.at(-1)?.virtualEndSec || 0,
 			width: finalProbe.width,
@@ -937,6 +924,19 @@ export class VfxPackagingService {
 		);
 
 		persisted.baseCut = baseCut;
+		if (isNewSourceMedia) {
+			// User swapped in a brand-new video: archive the previous video's chat session
+			// into history, open a clean fresh chat, and clear the old active version so
+			// old VFX never bleed onto the new video.
+			syncActiveSession(persisted);
+			persisted.activeSessionId = null;
+			persisted.messages = [];
+			persisted.conversationId = null;
+			persisted.activeVersionId = null;
+			await fs.rm(path.join(workspaceDir, "output", "scene.html"), { force: true }).catch(() => {
+				// Best-effort cleanup of previous video's scene file (archived versions remain intact)
+			});
+		}
 		await this.savePersistedState(projectId, persisted);
 		return baseCut;
 	}
@@ -956,6 +956,10 @@ export class VfxPackagingService {
 		reasoningEffort?: string;
 		newConversation?: boolean;
 		freeformMode?: boolean;
+		adaptExisting?: boolean;
+		instruction?: string;
+		displayMessage?: string;
+		annotations?: VfxFrameAnnotation[];
 		sink?: VfxEventSink;
 	}): Promise<{
 		success: boolean;
@@ -975,12 +979,15 @@ export class VfxPackagingService {
 		const abortController = new AbortController();
 		this.activeRuns.set(projectId, abortController);
 		const startedAt = Date.now();
-
+		const signal = abortController.signal;
+		let draft: VfxDraft | undefined;
+		let pendingState: PersistedVfxState | undefined;
 		try {
 			const workspaceDir = await this.ensureWorkspaceDirs(projectId);
 			const baseCut = await this.prepareBaseCut(projectId, document, { sink });
 			const persisted = await this.loadPersistedState(projectId);
-
+			signal.throwIfAborted();
+			await prepareVfxAssets(workspaceDir);
 			// Start local loopback snapshot server so the AI can visually inspect
 			// real composited frames of `output/scene.html` via `node input/snap.mjs`.
 			try {
@@ -998,75 +1005,120 @@ export class VfxPackagingService {
 
 			const effectiveModel =
 				args.model?.trim() ||
-				persisted.model ||
+				(engine === persisted.engine && persisted.model) ||
 				(engine === "antigravity-cli" ? "gemini-4-neon-medium" : "");
 
-			const hasMatchingEditVersion = persisted.versions.some(
-				(v) => v.editFingerprint === baseCut.editFingerprint,
+			const available = persisted.versions.filter((v) => existsSync(v.filePath));
+			const selected =
+				available.find((v) => v.id === persisted.activeVersionId) ?? available.at(-1);
+			const sameSource = Boolean(
+				baseCut.sourceMediaFingerprint &&
+					selected?.sourceMediaFingerprint === baseCut.sourceMediaFingerprint,
 			);
-
-			if (args.newConversation || !hasMatchingEditVersion) {
-				persisted.conversationId = null;
+			const currentScene =
+				selected?.kind === "scene" &&
+				(selected.editFingerprint === baseCut.editFingerprint || (args.adaptExisting && sameSource))
+					? selected
+					: undefined;
+			if (args.adaptExisting && !currentScene) throw new Error("没有可适配的同源实时特效版本。");
+			if (args.newConversation) {
+				syncActiveSession(persisted);
+				persisted.messages = [];
+				persisted.activeSessionId = null;
 			}
-
-			const userMsg: VfxChatMessage = {
+			const instruction = args.instruction ?? extractVfxFeedback({ role: "user", content: prompt });
+			const intent = resolveVfxIntent({
+				instruction,
+				hasScene: Boolean(currentScene),
+				hasHistory: persisted.messages.length > 0,
+				hasAnnotations: Boolean(args.annotations?.length),
+				adaptExisting: args.adaptExisting,
+				newConversation: args.newConversation,
+			});
+			const parent = intent === "create" || intent === "remake" ? undefined : currentScene;
+			// A branch starts from the selected archive, not the newest output or a failed attempt.
+			const parentIndex = parent
+				? persisted.messages.findIndex((m) => m.versionId === parent.id)
+				: -1;
+			const priorMessages =
+				parentIndex < 0
+					? []
+					: persisted.messages
+							.slice(0, parentIndex + 1)
+							.map((m) => ({
+								role: m.role,
+								content: m.role === "user" ? extractVfxFeedback(m) : m.content,
+							}))
+							.filter((m) => m.content);
+			persisted.conversationId = null;
+			persisted.messages.push({
 				id: randomUUID(),
 				role: "user",
-				content: prompt,
+				content: args.displayMessage || prompt,
+				instruction: args.adaptExisting ? "" : instruction,
 				createdAt: new Date().toISOString(),
 				engine,
 				model: effectiveModel,
-			};
-			persisted.messages.push(userMsg);
+			});
 			persisted.engine = engine;
 			persisted.model = effectiveModel;
 			syncActiveSession(persisted);
 			await this.savePersistedState(projectId, persisted);
-
-			const outputScenePath = path.join(workspaceDir, "output", "scene.html");
-			const outputVideoPath = path.join(workspaceDir, "output", "packaged.mp4");
-			let prevSceneMtime = 0;
-			let prevVideoMtime = 0;
-			try {
-				prevSceneMtime = (await fs.stat(outputScenePath)).mtimeMs;
-			} catch {
-				prevSceneMtime = 0;
+			pendingState = persisted;
+			const versionNum =
+				1 +
+				persisted.versions.reduce(
+					(highest, v) => Math.max(highest, Number(/^v(\d+)/.exec(v.label)?.[1]) || 0),
+					0,
+				);
+			const versionId = `v${versionNum}-${Date.now().toString(36)}`;
+			draft = new VfxDraft(workspaceDir, path.join(workspaceDir, "versions", versionId));
+			await draft.begin(parent?.filePath);
+			signal.throwIfAborted();
+			// If the user placed visual annotations directly on video frames, render real
+			// annotated JPG reference images (`work/annotations/`) with `#1/#2` boxes and
+			// inject exact timestamps + pixel coordinates into the AI director prompt.
+			let enrichedDirectorUserPrompt = prompt;
+			if (args.annotations && args.annotations.length > 0) {
+				let imagePathMap = new Map<string, string>();
+				try {
+					sink?.stage?.("running", "正在截取带红框编号的标注参考帧…");
+					imagePathMap = await captureAnnotatedSceneFrames({
+						sceneHtmlPath: parent?.filePath ?? null,
+						baseCutPath: baseCut.filePath,
+						outputDir: path.join(workspaceDir, "work", "annotations"),
+						width: baseCut.width || 1920,
+						height: baseCut.height || 1080,
+						durationSec: baseCut.durationSec || 10,
+						annotations: args.annotations,
+					});
+				} catch {
+					// Proceed with exact coordinates & timestamps even if screenshot capture fails
+				}
+				const vidW = baseCut.width || 1920;
+				const vidH = baseCut.height || 1080;
+				const lines: string[] = [
+					"",
+					"## 用户在视频画面上直接框选/打点的修改标注（先用可用的图像查看工具核对截图中的橙红框编号，结合坐标和时间处理对应元素）：",
+				];
+				for (const ann of args.annotations) {
+					const absImg = imagePathMap.get(ann.id);
+					const relImg = absImg
+						? path.relative(workspaceDir, absImg).replace(/\\/g, "/")
+						: undefined;
+					const px1 = Math.round(ann.x * vidW);
+					const py1 = Math.round(ann.y * vidH);
+					const locDesc =
+						ann.kind === "point"
+							? `坐标点 (${px1}, ${py1}) / 归一化 (${(ann.x * 100).toFixed(1)}%, ${(ann.y * 100).toFixed(1)}%)`
+							: `框选区域 x=${px1}..${Math.round((ann.x + ann.w) * vidW)}, y=${py1}..${Math.round((ann.y + ann.h) * vidH)} (宽 ${Math.round(ann.w * vidW)}×高 ${Math.round(ann.h * vidH)}, 归一化 ${(ann.x * 100).toFixed(1)}%, ${(ann.y * 100).toFixed(1)}%, ${(ann.w * 100).toFixed(1)}%×${(ann.h * 100).toFixed(1)}%)`;
+					lines.push(
+						`- **标注 #${ann.index}** @ \`${ann.timeSec.toFixed(2)}s\` | ${locDesc}${relImg ? ` | 标注参考图: \`${relImg}\`` : ""}`,
+						`  修改要求：${ann.note}`,
+					);
+				}
+				enrichedDirectorUserPrompt = `${prompt}\n${lines.join("\n")}`;
 			}
-			try {
-				prevVideoMtime = (await fs.stat(outputVideoPath)).mtimeMs;
-			} catch {
-				prevVideoMtime = 0;
-			}
-
-			// Treat any follow-up turn once `output/scene.html` exists as a fast surgical edit
-			// across BOTH Antigravity and Codex — ONLY when the existing output belongs to the
-			// SAME editFingerprint. If the user swapped videos or re-edited the timeline, force
-			// a fresh full-video packaging pass so old VFX never bleed onto the new footage.
-			const priorMessages = persisted.messages.slice(0, -1).map((m) => ({
-				role: m.role,
-				content: m.content,
-			}));
-			const isContinuation =
-				hasMatchingEditVersion &&
-				prevSceneMtime > 0 &&
-				priorMessages.length > 0 &&
-				!args.newConversation;
-			const directorPrompt = buildVfxDirectorPrompt({
-				workspaceDir,
-				userPrompt: prompt,
-				baseCut,
-				hasExistingOutput: hasMatchingEditVersion && (prevSceneMtime > 0 || prevVideoMtime > 0),
-				isContinuation,
-				freeformMode: args.freeformMode,
-				recentHistory: isContinuation ? priorMessages : undefined,
-			});
-
-			sink?.stage?.(
-				"running",
-				engine === "antigravity-cli"
-					? `Antigravity (${effectiveModel || "default"}) 正在全权制作特效包装…`
-					: `Codex (${effectiveModel || "default"}) 正在全权制作特效包装…`,
-			);
 
 			let thinkingAcc = "";
 			const toolCalls: VfxToolLogEntry[] = [];
@@ -1085,198 +1137,136 @@ export class VfxPackagingService {
 				error: (msg) => sink?.error?.(msg),
 			};
 
-			let turnOk = false;
-			let turnText = "";
-			let turnError: string | undefined;
-			let nextConversationId = persisted.conversationId;
-
-			if (abortController.signal.aborted) {
-				return {
-					success: false,
-					state: await this.getState(projectId, document),
-					error: "Cancelled by user",
-				};
-			}
-
-			if (engine === "antigravity-cli") {
-				const res = await runAntigravityTurn({
-					prompt: directorPrompt,
-					cwd: workspaceDir,
-					addDirs: [workspaceDir],
-					model: effectiveModel || undefined,
-					executablePath: args.executablePath,
-					reasoningEffort: args.reasoningEffort,
-					// Start a fresh lightweight context per surgical edit so we don't carry
-					// 10+ heavy historical screenshots & full-file rewrites across every turn.
-					conversationId: undefined,
-					dangerouslySkipPermissions: true,
-					timeoutMs: 15 * 60 * 1000,
-					signal: abortController.signal,
-					sink: trackedSink,
-				});
-				turnOk = res.ok;
-				turnText = res.text;
-				turnError = res.error;
-				if (res.conversationId) {
-					nextConversationId = res.conversationId;
-				}
-			} else {
-				const res = await this.runCodexWorkspaceTurn({
+			const product = await produceVfxScene({
+				direction: {
 					workspaceDir,
-					prompt: directorPrompt,
-					model: effectiveModel || undefined,
-					reasoningEffort: args.reasoningEffort,
-					executablePath: args.executablePath,
-					signal: abortController.signal,
-					sink: trackedSink,
-				});
-				turnOk = res.ok;
-				turnText = res.text;
-				turnError = res.error;
-			}
-
-			// Prefer instant real-time `output/scene.html`; fall back to pre-rendered `output/packaged.mp4`.
-			let createdVersion: VfxPackagedVersion | undefined;
-			let sceneArchived = false;
-			try {
-				const sceneStat = await fs.stat(outputScenePath);
-				if (
-					sceneStat.size > 64 &&
-					(sceneStat.mtimeMs > prevSceneMtime || persisted.versions.length === 0)
-				) {
-					sink?.stage?.("archiving", "正在归档实时特效场景…");
-					const versionNum = persisted.versions.length + 1;
-					const versionId = `v${versionNum}-${Date.now().toString(36)}`;
-					const versionDir = path.join(workspaceDir, "versions", versionId);
-					await fs.mkdir(versionDir, { recursive: true });
-					await fs.cp(path.join(workspaceDir, "output"), versionDir, {
-						recursive: true,
-						filter: (src) => !src.endsWith("packaged.mp4"),
-					});
-
-					// Normalize runtime script path for `versions/<id>/scene.html` (2 levels below workspace root)
-					const archivedScenePath = path.join(versionDir, "scene.html");
-					let html = await fs.readFile(archivedScenePath, "utf8");
-					html = html.replace(
-						/(["'])\.\.\/input\/scene-runtime\.js\1/g,
-						"$1../../input/scene-runtime.js$1",
-					);
-					if (!html.includes("scene-runtime.js")) {
-						const injectTag = '<script src="../../input/scene-runtime.js"></script>';
-						html = /<\/head>/i.test(html)
-							? html.replace(/<\/head>/i, `${injectTag}\n</head>`)
-							: `${injectTag}\n${html}`;
+					baseCut,
+					intent,
+					userPrompt: enrichedDirectorUserPrompt,
+					freeformMode: args.freeformMode,
+					recentHistory: priorMessages,
+				},
+				draft,
+				annotationTimes: args.annotations?.map((a) => a.timeSec) ?? [],
+				signal,
+				status: (message) => sink?.stage?.("running", message),
+				run: async (phase, directorPrompt, images) => {
+					// Keep long briefs below Windows command-line limits.
+					if (directorPrompt.length > 20000) {
+						await fs.writeFile(
+							path.join(workspaceDir, "work", "direction.md"),
+							directorPrompt,
+							"utf8",
+						);
+						directorPrompt =
+							"请完整读取工作目录中的 work/direction.md 并按其中的本轮制作要求执行。";
 					}
-					await fs.writeFile(archivedScenePath, html, "utf8");
-
-					createdVersion = {
-						id: versionId,
-						label: `v${versionNum}`,
-						kind: "scene",
-						filePath: archivedScenePath,
-						createdAt: new Date().toISOString(),
-						prompt,
-						summary: turnText.slice(0, 280),
-						engine,
-						model: effectiveModel || engine,
-						editFingerprint: baseCut.editFingerprint,
-						conversationId: nextConversationId,
-						durationSec: baseCut.durationSec,
-						fileSizeBytes: Buffer.byteLength(html, "utf8"),
+					const config = {
+						prompt: directorPrompt,
+						model: effectiveModel || undefined,
+						reasoningEffort: args.reasoningEffort,
+						executablePath: args.executablePath,
+						signal,
+						sink: { ...trackedSink, text: phase === "build" ? trackedSink.text : undefined },
 					};
-					persisted.versions.push(createdVersion);
-					persisted.activeVersionId = createdVersion.id;
-					sceneArchived = true;
-				}
-			} catch {
-				// No scene.html produced in this turn
-			}
-
-			if (!sceneArchived) {
-				try {
-					const outStat = await fs.stat(outputVideoPath);
-					if (
-						outStat.size > 1024 &&
-						(outStat.mtimeMs > prevVideoMtime || persisted.versions.length === 0)
-					) {
-						sink?.stage?.("archiving", "正在归档特效视频版本…");
-						const versionNum = persisted.versions.length + 1;
-						const versionId = `v${versionNum}-${Date.now().toString(36)}`;
-						const archivedPath = path.join(workspaceDir, "versions", `${versionId}.mp4`);
-						await fs.copyFile(outputVideoPath, archivedPath);
-
-						const ffmpegPath = resolveVfxFfmpeg();
-						const probe = ffmpegPath
-							? await probeVideoFile(ffmpegPath, archivedPath)
-							: {
-									durationSec: baseCut.durationSec,
-									width: baseCut.width,
-									height: baseCut.height,
-									fps: baseCut.fps,
-									hasAudio: baseCut.hasAudio,
-								};
-
-						createdVersion = {
-							id: versionId,
-							label: `v${versionNum}`,
-							kind: "video",
-							filePath: archivedPath,
-							createdAt: new Date().toISOString(),
-							prompt,
-							summary: turnText.slice(0, 280),
-							engine,
-							model: effectiveModel || engine,
-							editFingerprint: baseCut.editFingerprint,
-							conversationId: nextConversationId,
-							durationSec: probe.durationSec || baseCut.durationSec,
-							fileSizeBytes: outStat.size,
-						};
-						persisted.versions.push(createdVersion);
-						persisted.activeVersionId = createdVersion.id;
-					}
-				} catch {
-					// No packaged.mp4 produced in this turn
-				}
-			}
-
-			persisted.conversationId = nextConversationId;
-			const assistantMsg: VfxChatMessage = {
-				id: randomUUID(),
-				role: "assistant",
-				content:
-					turnText ||
-					(turnOk
-						? createdVersion
-							? `已完成特效包装并生成版本 ${createdVersion.label}。`
-							: "已完成本轮处理。"
-						: turnError || "AI 特效包装任务未能完成。"),
+					const result =
+						engine === "antigravity-cli"
+							? await runAntigravityTurn({
+									...config,
+									cwd: workspaceDir,
+									addDirs: [workspaceDir],
+									dangerouslySkipPermissions: true,
+									timeoutMs: 15 * 60 * 1000,
+								})
+							: await this.runCodexWorkspaceTurn({ ...config, workspaceDir, images });
+					if (!result.ok) throw new Error(result.error || "AI 未完成本轮制作。");
+					if ("conversationId" in result && typeof result.conversationId === "string")
+						persisted.conversationId = result.conversationId;
+					return result.text;
+				},
+			});
+			signal.throwIfAborted();
+			sink?.stage?.("archiving", "验收通过，正在保存场景与分镜…");
+			const turnText = product.summary || "已完成制作，可立即预览。";
+			const version: VfxPackagedVersion = {
+				id: versionId,
+				label: `v${versionNum}`,
+				kind: "scene",
+				filePath: product.scene,
+				intent,
+				parentVersionId: parent?.id,
 				createdAt: new Date().toISOString(),
+				prompt,
+				summary: turnText.slice(0, 280),
 				engine,
-				model: effectiveModel,
-				thinking: thinkingAcc.trim() || undefined,
-				toolCalls: toolCalls.length > 0 ? toolCalls : undefined,
-				versionId: createdVersion?.id,
-				durationMs: Date.now() - startedAt,
-				error: turnOk ? undefined : turnError,
+				model: effectiveModel || engine,
+				editFingerprint: baseCut.editFingerprint,
+				sourceMediaFingerprint: baseCut.sourceMediaFingerprint,
+				conversationId: persisted.conversationId,
+				durationSec: baseCut.durationSec,
+				fileSizeBytes: product.bytes,
 			};
-			persisted.messages.push(assistantMsg);
-			syncActiveSession(persisted);
-			await this.savePersistedState(projectId, persisted);
-
-			sink?.stage?.("done", createdVersion ? `已生成 ${createdVersion.label}` : "完成");
-
+			const next: PersistedVfxState = {
+				...persisted,
+				versions: [...persisted.versions, version],
+				activeVersionId: versionId,
+				sessions: [...persisted.sessions],
+				messages: [
+					...persisted.messages,
+					{
+						id: randomUUID(),
+						role: "assistant",
+						content: turnText,
+						createdAt: new Date().toISOString(),
+						engine,
+						model: effectiveModel,
+						thinking: thinkingAcc.trim() || undefined,
+						toolCalls: toolCalls.length ? toolCalls : undefined,
+						versionId,
+						durationMs: Date.now() - startedAt,
+					},
+				],
+			};
+			syncActiveSession(next);
+			await this.savePersistedState(projectId, next);
+			pendingState = undefined;
+			await draft.commit(product.hash);
+			sink?.stage?.("done", `已生成 ${version.label}`);
 			return {
-				success: turnOk,
-				state: await this.getState(projectId, document),
-				version: createdVersion,
-				error: turnOk ? undefined : turnError,
+				success: true,
+				state: { ...(await this.getState(projectId, document)), running: false },
+				version,
 			};
 		} catch (error) {
-			const message = error instanceof Error ? error.message : String(error);
-			sink?.error?.(message);
+			let message = abortController.signal.aborted
+				? "Cancelled by user"
+				: error instanceof Error
+					? error.message
+					: String(error);
+			try {
+				await draft?.rollback();
+			} catch (rollbackError) {
+				message += " 工作目录恢复失败：" + String(rollbackError);
+			}
+			if (pendingState) {
+				pendingState.messages.push({
+					id: randomUUID(),
+					role: "assistant",
+					content: signal.aborted ? "已停止本次制作。" : "本次制作未完成。",
+					error: signal.aborted ? undefined : message,
+					createdAt: new Date().toISOString(),
+					engine,
+					model: pendingState.model,
+					durationMs: Date.now() - startedAt,
+				});
+				syncActiveSession(pendingState);
+				await this.savePersistedState(projectId, pendingState).catch((err) =>
+					console.warn("[VFX] Failed to record unsuccessful turn", err),
+				);
+			}
 			return {
 				success: false,
-				state: await this.getState(projectId, document),
+				state: { ...(await this.getState(projectId, document)), running: false },
 				error: message,
 			};
 		} finally {
@@ -1289,6 +1279,7 @@ export class VfxPackagingService {
 	 * the user chooses `codex-cli` as their VFX director engine.
 	 */
 	private async runCodexWorkspaceTurn(args: {
+		images?: string[];
 		workspaceDir: string;
 		prompt: string;
 		model?: string;
@@ -1322,8 +1313,15 @@ export class VfxPackagingService {
 		if (effort && ["none", "minimal", "low", "medium", "high", "xhigh"].includes(effort)) {
 			cliArgs.push("-c", `model_reasoning_effort="${effort}"`);
 		}
+		// The reviewer receives exactly the frames captured by the host, in timeline
+		// order. Never resolve attachment paths from model-authored JSON.
+		if (args.images?.length) {
+			for (const image of args.images) cliArgs.push("--image", image);
+			cliArgs.push("--");
+		}
 		cliArgs.push(args.prompt);
 
+		args.signal.throwIfAborted();
 		const env = buildCodexSpawnEnv(codexBin);
 
 		return new Promise((resolve) => {
@@ -1336,33 +1334,27 @@ export class VfxPackagingService {
 			let stdout = "";
 			let stderr = "";
 			let settled = false;
-
+			const timer = setTimeout(() => stop("Codex 本阶段制作超时。"), 15 * 60 * 1000);
 			const finish = (res: { ok: boolean; text: string; error?: string }) => {
 				if (settled) return;
 				settled = true;
+				clearTimeout(timer);
 				args.signal.removeEventListener("abort", onAbort);
 				resolve(res);
 			};
 
-			const onAbort = () => {
-				try {
-					child.kill("SIGTERM");
-					setTimeout(() => {
-						try {
-							if (!child.killed) child.kill("SIGKILL");
-						} catch {
-							// ignore
-						}
-					}, 1200).unref();
-				} catch {
-					// ignore
-				}
-				finish({ ok: false, text: stdout.trim(), error: "Cancelled by user" });
+			let stopReason: string | undefined;
+			const stop = (reason: string) => {
+				if (stopReason || settled) return;
+				stopReason = reason;
+				child.kill("SIGTERM");
+				// Await child termination before restoring the previous working copy.
+				setTimeout(() => {
+					if (!settled && child.exitCode === null && child.signalCode === null)
+						child.kill("SIGKILL");
+				}, 1200).unref();
 			};
-			if (args.signal.aborted) {
-				onAbort();
-				return;
-			}
+			const onAbort = () => stop("Cancelled by user");
 			args.signal.addEventListener("abort", onAbort, { once: true });
 
 			child.stdout.setEncoding("utf8");
@@ -1381,7 +1373,9 @@ export class VfxPackagingService {
 			});
 
 			child.on("close", (code) => {
-				if (code === 0) {
+				if (stopReason) {
+					finish({ ok: false, text: "", error: stopReason });
+				} else if (code === 0) {
 					finish({ ok: true, text: stdout.trim() });
 				} else {
 					finish({
@@ -1425,6 +1419,7 @@ export class VfxPackagingService {
 		versionId: string,
 	): Promise<VfxProjectState> {
 		const persisted = await this.loadPersistedState(projectId);
+		if (this.activeRuns.has(projectId)) throw new Error("请在制作完成后再删除历史版本。");
 		const target = persisted.versions.find((v) => v.id === versionId);
 		if (target) {
 			const removePath = target.kind === "scene" ? path.dirname(target.filePath) : target.filePath;
@@ -1463,6 +1458,15 @@ export class VfxPackagingService {
 			persisted.activeSessionId = target.id;
 			persisted.messages = [...target.messages];
 			persisted.conversationId = target.conversationId;
+			const current = computeEditFingerprint(document);
+			const version = [...target.messages]
+				.reverse()
+				.find(
+					(m) =>
+						m.versionId &&
+						persisted.versions.some((v) => v.id === m.versionId && v.editFingerprint === current),
+				);
+			if (version?.versionId) persisted.activeVersionId = version.versionId;
 			await this.savePersistedState(projectId, persisted);
 		}
 		return this.getState(projectId, document);

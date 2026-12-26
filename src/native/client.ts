@@ -15,8 +15,8 @@ import {
 	type AiEditionLlmSnapshot,
 	type AiEditionProjectSummary,
 	type AiEditionVfxEngineId,
-	type AiEditionVfxLiveRuleEvalResult,
-	type AiEditionVfxLiveRuleItem,
+	type AiEditionVfxExtractCommonRulesResult,
+	type AiEditionVfxFrameAnnotation,
 	type AiEditionVfxPackagedVersion,
 	type AiEditionVfxProjectState,
 	type AiEditionVfxStyleDistillResult,
@@ -402,6 +402,10 @@ export const nativeBridgeClient = {
 			reasoningEffort?: string;
 			newConversation?: boolean;
 			freeformMode?: boolean;
+			adaptExisting?: boolean;
+			instruction?: string;
+			displayMessage?: string;
+			annotations?: AiEditionVfxFrameAnnotation[];
 		}) =>
 			requireNativeBridgeData<{
 				success: boolean;
@@ -484,16 +488,15 @@ export const nativeBridgeClient = {
 				action: "vfx.distillStyle",
 				payload,
 			}),
-		vfxEvaluateLiveRules: (payload: {
-			presetName: string;
-			currentRules: AiEditionVfxLiveRuleItem[];
-			latestUserMessage: string;
+		vfxExtractCommonRules: (payload: {
+			existingGlobalPrompt: string;
+			presets: Array<{ id: string; name: string; prompt: string }>;
 			engine: AiEditionVfxEngineId;
 			model?: string;
 		}) =>
-			requireNativeBridgeData<AiEditionVfxLiveRuleEvalResult>({
+			requireNativeBridgeData<AiEditionVfxExtractCommonRulesResult>({
 				domain: "aiEdition",
-				action: "vfx.evaluateLiveRules",
+				action: "vfx.extractCommonRules",
 				payload,
 			}),
 	},
