@@ -15,6 +15,7 @@ import {
 	DEFAULT_HEAD_MASK_SCALE,
 	HEAD_MASK_OFFSET_MAX,
 	HEAD_MASK_OFFSET_MIN,
+	HEAD_MASK_PRESETS,
 	HEAD_MASK_SCALE_MAX,
 	HEAD_MASK_SCALE_MIN,
 	normalizeHeadMaskOffset,
@@ -24,9 +25,15 @@ import {
 import { computeHeadMaskRoi } from "./headMaskRenderer";
 
 describe("headMaskConfig normalization", () => {
-	it("clamps scale and offsets and falls back on invalid inputs", () => {
-		expect(normalizeHeadMaskPreset("potato-head")).toBe("potato-head");
+	it("offers the four animal masks and preserves their selections", () => {
+		expect(HEAD_MASK_PRESETS).toEqual(["dog", "frog", "turtle", "shark"]);
+		for (const preset of HEAD_MASK_PRESETS) {
+			expect(normalizeHeadMaskPreset(preset)).toBe(preset);
+		}
 		expect(normalizeHeadMaskPreset("unknown")).toBe(DEFAULT_HEAD_MASK_PRESET);
+	});
+
+	it("clamps scale and offsets and falls back on invalid inputs", () => {
 		expect(normalizeHeadMaskScale(10)).toBe(HEAD_MASK_SCALE_MAX);
 		expect(normalizeHeadMaskScale(0.1)).toBe(HEAD_MASK_SCALE_MIN);
 		expect(normalizeHeadMaskScale(Number.NaN)).toBe(DEFAULT_HEAD_MASK_SCALE);

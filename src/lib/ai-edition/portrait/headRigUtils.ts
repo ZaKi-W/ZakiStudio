@@ -1,5 +1,4 @@
 import * as THREE from "three";
-import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 
 export interface HeadMaskRig {
 	object: THREE.Object3D;
@@ -7,14 +6,8 @@ export interface HeadMaskRig {
 	dispose: () => void;
 }
 
-export function mat(color: number, roughness = 0.68, metalness = 0) {
-	return new THREE.MeshStandardMaterial({ color, roughness, metalness });
-}
-
-export function box(w: number, h: number, d: number, radius: number, material: THREE.Material) {
-	const geometry =
-		radius > 0 ? new RoundedBoxGeometry(w, h, d, 2, radius) : new THREE.BoxGeometry(w, h, d);
-	return new THREE.Mesh(geometry, material);
+export function mat(color: number, roughness = 0.68) {
+	return new THREE.MeshStandardMaterial({ color, roughness });
 }
 
 export function oval(rx: number, ry: number, rz: number, material: THREE.Material) {

@@ -441,12 +441,6 @@
 			"startTrack": "Track face",
 			"retrack": "Re-track face",
 			"presets": {
-				"cardboard-box": "Cardboard Box",
-				"potato-head": "Goofy Potato",
-				"voxel-bro": "Voxel Bro",
-				"office-fish": "Poisson chef",
-				"no-signal": "Pas de signal",
-				"screaming-chicken": "Poulet hurleur",
 				"dog": "Chiot",
 				"frog": "Grenouille",
 				"turtle": "Tortue zen",

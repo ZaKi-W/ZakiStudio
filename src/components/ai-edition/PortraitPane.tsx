@@ -6,25 +6,19 @@
 // camera video keeps playing untouched until a finished matte is attached.
 
 import {
-	Bird,
 	Bot,
-	Box,
 	CircleDashed,
 	CircleOff,
 	createLucideIcon,
 	Dog,
 	Droplets,
-	Fish,
 	FishSymbol,
-	Ghost,
 	Image as ImageIcon,
 	Loader2,
-	Package,
 	RefreshCw,
 	RotateCcw,
 	ScanFace,
 	Turtle,
-	Tv,
 	Upload,
 	UserRound,
 	X,
@@ -99,12 +93,6 @@ const Frog = createLucideIcon("Frog", [
 ]);
 
 const HEAD_MASK_ICONS: Record<HeadMaskPresetId, typeof Bot> = {
-	"cardboard-box": Package,
-	"potato-head": Ghost,
-	"voxel-bro": Box,
-	"office-fish": Fish,
-	"no-signal": Tv,
-	"screaming-chicken": Bird,
 	dog: Dog,
 	frog: Frog,
 	turtle: Turtle,

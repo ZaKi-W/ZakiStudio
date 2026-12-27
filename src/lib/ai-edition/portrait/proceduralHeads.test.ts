@@ -123,15 +123,7 @@ it("releases shared textures, materials and geometry once when switching presets
 	for (const dispose of spies) expect(dispose).toHaveBeenCalledOnce();
 });
 
-describe.each([
-	"office-fish",
-	"no-signal",
-	"screaming-chicken",
-	"dog",
-	"frog",
-	"turtle",
-	"shark",
-] as const)("%s expression tracking", (preset) => {
+describe.each(HEAD_MASK_PRESETS)("%s expression tracking", (preset) => {
 	it("keeps left and right reactions independent", async () => {
 		const rig = await createHeadMaskRig(preset);
 		const pose = (channel: string) => {

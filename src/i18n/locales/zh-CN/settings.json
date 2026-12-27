@@ -441,12 +441,6 @@
 			"startTrack": "生成头部追踪",
 			"retrack": "重新追踪",
 			"presets": {
-				"cardboard-box": "纸箱套头",
-				"potato-head": "丑萌土豆",
-				"voxel-bro": "像素方块头",
-				"office-fish": "摸鱼总监",
-				"no-signal": "信号欠费",
-				"screaming-chicken": "尖叫鸡",
 				"dog": "小黄狗",
 				"frog": "眯眼蛙",
 				"turtle": "慢半拍龟",

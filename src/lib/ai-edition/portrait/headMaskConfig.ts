@@ -1,23 +1,12 @@
 // Virtual Head Mask (人像虚拟头套) configuration — pure, dependency-free data + normalization.
 // Mirrors `portrait/config.ts` so it stays importable from editorSettings, preview, export, and tests.
 
-export const HEAD_MASK_PRESETS = [
-	"cardboard-box",
-	"potato-head",
-	"voxel-bro",
-	"office-fish",
-	"no-signal",
-	"screaming-chicken",
-	"dog",
-	"frog",
-	"turtle",
-	"shark",
-] as const;
+export const HEAD_MASK_PRESETS = ["dog", "frog", "turtle", "shark"] as const;
 
 export type HeadMaskPresetId = (typeof HEAD_MASK_PRESETS)[number];
 
 export const DEFAULT_HEAD_MASK_ENABLED = false;
-export const DEFAULT_HEAD_MASK_PRESET: HeadMaskPresetId = "cardboard-box";
+export const DEFAULT_HEAD_MASK_PRESET: HeadMaskPresetId = "dog";
 export const DEFAULT_HEAD_MASK_CUSTOM_SRC = "";
 
 /** Multiplier over detected face width. >1 ensures hair/ears are cleanly covered. */
