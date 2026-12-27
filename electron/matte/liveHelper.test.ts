@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { APPLE_VISION_ENGINE_VERSION } from "./appleVision";
+import * as helperProtocol from "./helperProtocol";
 import { type LiveMatte, startLiveMatte } from "./liveHelper";
 import { MATTE_DEFAULT_LONG_EDGE_PX, MATTE_MAX_GOP_FRAMES } from "./spec";
 
@@ -39,6 +40,7 @@ describe.skipIf(process.platform === "win32")("live matte helper", () => {
 		live?.cancel();
 		await live?.end();
 		live = null;
+		vi.restoreAllMocks();
 		vi.unstubAllEnvs();
 		await fs.rm(dir, { recursive: true, force: true });
 	});
@@ -76,8 +78,13 @@ done();`);
 	});
 
 	it("discards a premature done even with a clean exit", async () => {
-		const job = await start(`done(); fs.writeFileSync(request.outputPath,"");`);
-		await vi.waitFor(() => fs.access(output), { timeout: 5000 });
+		// Receiving done can kill the helper before it writes a marker file.
+		const parse = vi.spyOn(helperProtocol, "parseMatteHelperEvent");
+		const job = await start("done();");
+		await vi.waitFor(
+			() => expect(parse).toHaveReturnedWith(expect.objectContaining({ type: "done" })),
+			{ timeout: 5000 },
+		);
 		job.append(Buffer.alloc(1024));
 		expect(await job.end()).toBe(0);
 	});
