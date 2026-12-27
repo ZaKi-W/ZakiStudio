@@ -443,7 +443,14 @@
 			"presets": {
 				"cardboard-box": "Cardboard Box",
 				"potato-head": "Goofy Potato",
-				"voxel-bro": "Voxel Bro"
+				"voxel-bro": "Voxel Bro",
+				"office-fish": "Pesce capo",
+				"no-signal": "Nessun segnale",
+				"screaming-chicken": "Pollo urlante",
+				"dog": "Cane dorato",
+				"frog": "Rana sorridente",
+				"turtle": "Tartaruga zen",
+				"shark": "Squalo bianco"
 			},
 			"reset": "Reset size & offset"
 		}

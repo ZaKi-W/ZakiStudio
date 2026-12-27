@@ -198,8 +198,6 @@ async function renderTargetFrames(
 	});
 	renderer.setSize(config ? renderW * 2 : renderW, renderH, false);
 	renderer.setClearColor(0, 0);
-	renderer.toneMapping = THREE.ACESFilmicToneMapping;
-	renderer.toneMappingExposure = 1.08;
 
 	// Keep the camera and rig in source pixels. FFmpeg scales the raster back to this
 	// exact rectangle, including when one render dimension is rounded or clamped.

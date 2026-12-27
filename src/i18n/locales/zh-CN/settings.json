@@ -443,7 +443,14 @@
 			"presets": {
 				"cardboard-box": "纸箱套头",
 				"potato-head": "丑萌土豆",
-				"voxel-bro": "像素方块头"
+				"voxel-bro": "像素方块头",
+				"office-fish": "摸鱼总监",
+				"no-signal": "信号欠费",
+				"screaming-chicken": "尖叫鸡",
+				"dog": "小黄狗",
+				"frog": "眯眼蛙",
+				"turtle": "慢半拍龟",
+				"shark": "大白鲨"
 			},
 			"reset": "重置大小与位置"
 		}

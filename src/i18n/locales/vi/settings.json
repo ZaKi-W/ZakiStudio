@@ -443,7 +443,14 @@
 			"presets": {
 				"cardboard-box": "Cardboard Box",
 				"potato-head": "Goofy Potato",
-				"voxel-bro": "Voxel Bro"
+				"voxel-bro": "Voxel Bro",
+				"office-fish": "Cá sếp",
+				"no-signal": "Mất sóng",
+				"screaming-chicken": "Gà hét",
+				"dog": "Cún vàng",
+				"frog": "Ếch cười",
+				"turtle": "Rùa thong thả",
+				"shark": "Cá mập trắng"
 			},
 			"reset": "Reset size & offset"
 		}

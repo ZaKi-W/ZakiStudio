@@ -444,7 +444,14 @@
 			"presets": {
 				"cardboard-box": "紙箱套頭",
 				"potato-head": "醜萌馬鈴薯",
-				"voxel-bro": "像素方塊頭"
+				"voxel-bro": "像素方塊頭",
+				"office-fish": "摸魚總監",
+				"no-signal": "訊號欠費",
+				"screaming-chicken": "尖叫雞",
+				"dog": "小黃狗",
+				"frog": "瞇眼蛙",
+				"turtle": "慢半拍龜",
+				"shark": "大白鯊"
 			},
 			"reset": "重設大小與位置"
 		}

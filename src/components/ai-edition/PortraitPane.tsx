@@ -6,11 +6,16 @@
 // camera video keeps playing untouched until a finished matte is attached.
 
 import {
+	Bird,
 	Bot,
 	Box,
 	CircleDashed,
 	CircleOff,
+	createLucideIcon,
+	Dog,
 	Droplets,
+	Fish,
+	FishSymbol,
 	Ghost,
 	Image as ImageIcon,
 	Loader2,
@@ -18,6 +23,8 @@ import {
 	RefreshCw,
 	RotateCcw,
 	ScanFace,
+	Turtle,
+	Tv,
 	Upload,
 	UserRound,
 	X,
@@ -32,6 +39,7 @@ import {
 	DEFAULT_HEAD_MASK_SCALE,
 	HEAD_MASK_OFFSET_MAX,
 	HEAD_MASK_OFFSET_MIN,
+	HEAD_MASK_PRESETS,
 	HEAD_MASK_SCALE_MAX,
 	HEAD_MASK_SCALE_MIN,
 	type HeadMaskPresetId,
@@ -79,14 +87,29 @@ const MODE_OPTIONS: ReadonlyArray<{
 	{ value: "virtual", icon: ImageIcon },
 ];
 
-const HEAD_MASK_OPTIONS: ReadonlyArray<{
-	value: HeadMaskPresetId;
-	icon: typeof Bot;
-}> = [
-	{ value: "cardboard-box", icon: Package },
-	{ value: "potato-head", icon: Ghost },
-	{ value: "voxel-bro", icon: Box },
-];
+const Frog = createLucideIcon("Frog", [
+	[
+		"path",
+		{
+			d: "M4 10a4 4 0 1 1 7-4h2a4 4 0 1 1 7 4q2 2 2 4c0 4-4 6-10 6S2 18 2 14q0-2 2-4Z",
+			key: "head",
+		},
+	],
+	["path", { d: "M7 8h.01M17 8h.01M7 14q5 4 10 0", key: "face" }],
+]);
+
+const HEAD_MASK_ICONS: Record<HeadMaskPresetId, typeof Bot> = {
+	"cardboard-box": Package,
+	"potato-head": Ghost,
+	"voxel-bro": Box,
+	"office-fish": Fish,
+	"no-signal": Tv,
+	"screaming-chicken": Bird,
+	dog: Dog,
+	frog: Frog,
+	turtle: Turtle,
+	shark: FishSymbol,
+};
 
 function rangeFillBackground(value: number, min: number, max: number): string {
 	const pct = max > min ? Math.max(0, Math.min(100, ((value - min) / (max - min)) * 100)) : 0;
@@ -516,7 +539,9 @@ export function PortraitPane() {
 						<>
 							<div className={styles.divider} />
 							<div className={styles.modeGrid}>
-								{HEAD_MASK_OPTIONS.map(({ value, icon: Icon }) => {
+								{HEAD_MASK_PRESETS.map((value) => {
+									const Icon = HEAD_MASK_ICONS[value];
+									const label = ts(`portrait.headMask.presets.${value}`);
 									const isActive = headMaskPreset === value;
 									return (
 										<button
@@ -526,15 +551,14 @@ export function PortraitPane() {
 												isActive ? `${styles.modeCard} ${styles.modeCardActive}` : styles.modeCard
 											}
 											aria-pressed={isActive}
+											title={label}
 											data-testid={`head-mask-preset-${value}`}
 											onClick={() => void set({ portraitHeadMaskPreset: value })}
 										>
 											<span className={styles.modeIcon}>
 												<Icon size={14} />
 											</span>
-											<span className={styles.modeLabel}>
-												{ts(`portrait.headMask.presets.${value}`)}
-											</span>
+											<span className={styles.modeLabel}>{label}</span>
 										</button>
 									);
 								})}
