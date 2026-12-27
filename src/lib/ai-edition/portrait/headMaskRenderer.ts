@@ -120,8 +120,7 @@ export interface HeadMaskSceneHandle {
 }
 
 /**
- * Build the orthographic Three.js scene + soft Memoji-style studio lighting
- * (including a subtle procedural RoomEnvironment IBL when a renderer is passed).
+ * Use the same camera, lighting and tone mapping for the preview and both export paths.
  */
 export function createHeadMaskScene(
 	width: number,
@@ -139,34 +138,38 @@ export function createHeadMaskScene(
 	);
 	camera.position.set(0, 0, 1000);
 
-	// Procedural studio softbox IBL gives matte/ceramic clay depth like Apple Memoji.
+	// The environment provides broad reflections on glossy eyes and frames.
 	let envRenderTarget: THREE.WebGLRenderTarget | null = null;
 	if (renderer) {
+		renderer.toneMapping = THREE.ACESFilmicToneMapping;
+		renderer.toneMappingExposure = 1.08;
+		const target = renderer.getRenderTarget();
+		let pmrem: THREE.PMREMGenerator | undefined;
+		let room: RoomEnvironment | undefined;
 		try {
-			const pmrem = new THREE.PMREMGenerator(renderer);
-			const roomEnv = new RoomEnvironment();
-			envRenderTarget = pmrem.fromScene(roomEnv, 0.04);
+			pmrem = new THREE.PMREMGenerator(renderer);
+			room = new RoomEnvironment();
+			envRenderTarget = pmrem.fromScene(room, 0.04);
 			scene.environment = envRenderTarget.texture;
-			scene.environmentIntensity = 0.5;
-			roomEnv.dispose();
-			pmrem.dispose();
+			scene.environmentIntensity = 0.38;
 		} catch {
-			// Safe fallback to directional + hemisphere lights only.
+			// A failed cubemap pass may leave its temporary framebuffer bound.
+			renderer.setRenderTarget(target);
+		} finally {
+			room?.dispose();
+			pmrem?.dispose();
 		}
 	}
 
-	// Warm 3-point studio lighting (key + sky/bounce hemisphere + soft cool rim)
-	const hemi = new THREE.HemisphereLight(0xfffcf5, 0x8b95a5, 0.95);
-	scene.add(hemi);
-	const keyLight = new THREE.DirectionalLight(0xfff5e8, 1.05);
-	keyLight.position.set(280, 420, 720);
-	scene.add(keyLight);
-	const fillLight = new THREE.DirectionalLight(0xe0e7ff, 0.42);
-	fillLight.position.set(-360, 120, 450);
-	scene.add(fillLight);
-	const rimLight = new THREE.DirectionalLight(0xc7d2fe, 0.48);
-	rimLight.position.set(-350, 260, -320);
-	scene.add(rimLight);
+	// Key from upper left, soft sky fill and a cool highlight on the far edge.
+	const hemi = new THREE.HemisphereLight(0xfff8f0, 0xa99ca7, 0.84);
+	const keyLight = new THREE.DirectionalLight(0xfff1de, 1.65);
+	keyLight.position.set(-4, 5, 6);
+	const fillLight = new THREE.DirectionalLight(0xe2eeff, 0.38);
+	fillLight.position.set(4, 1, 4);
+	const rimLight = new THREE.DirectionalLight(0xd8eaff, 1.12);
+	rimLight.position.set(4, 3, -4);
+	scene.add(hemi, keyLight, fillLight, rimLight);
 
 	const rigAnchor = new THREE.Group();
 	scene.add(rigAnchor);

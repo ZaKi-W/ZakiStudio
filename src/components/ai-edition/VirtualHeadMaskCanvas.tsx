@@ -1,7 +1,6 @@
-// Transparent Three.js WebGL overlay that renders the virtual 3D/2D head mask
-// synchronized to the underlying camera/talking-head <video> element at 60fps.
+// Synchronize the transparent 3D overlay to the underlying video.
 
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import * as THREE from "three";
 import { type FaceTrackData, sampleFaceTrack } from "@/lib/ai-edition/portrait/faceTrack";
 import type { HeadMaskPresetId } from "@/lib/ai-edition/portrait/headMaskConfig";
@@ -36,8 +35,11 @@ export function VirtualHeadMaskCanvas({
 	style,
 }: VirtualHeadMaskCanvasProps) {
 	const canvasRef = useRef<HTMLCanvasElement | null>(null);
-	const paramsRef = useRef({ track, scale, offsetX, offsetY, objectFit: style?.objectFit });
-	paramsRef.current = { track, scale, offsetX, offsetY, objectFit: style?.objectFit };
+	const objectFit = style?.objectFit;
+	const paramsRef = useRef({ track, scale, offsetX, offsetY, objectFit });
+	useLayoutEffect(() => {
+		paramsRef.current = { track, scale, offsetX, offsetY, objectFit };
+	}, [track, scale, offsetX, offsetY, objectFit]);
 
 	useEffect(() => {
 		const canvas = canvasRef.current;
@@ -55,16 +57,8 @@ export function VirtualHeadMaskCanvas({
 			return;
 		}
 		renderer.setClearColor(0x000000, 0);
-		renderer.toneMapping = THREE.ACESFilmicToneMapping;
-		renderer.toneMappingExposure = 1.08;
 
-		const {
-			scene,
-			camera,
-			rigAnchor,
-			resize,
-			dispose: disposeScene,
-		} = createHeadMaskScene(2, 2, renderer);
+		let view = createHeadMaskScene(2, 2, renderer);
 
 		let rig: HeadMaskRig | null = null;
 		let disposed = false;
@@ -75,12 +69,28 @@ export function VirtualHeadMaskCanvas({
 				return;
 			}
 			rig = loaded;
-			rigAnchor.add(loaded.object);
+			view.rigAnchor.add(loaded.object);
 		});
 
 		let rafId = 0;
 		let lastW = 0;
 		let lastH = 0;
+		let lastDpr = 0;
+		let lastFrame: {
+			params: typeof paramsRef.current;
+			time: number;
+			videoW: number;
+			videoH: number;
+		} | null = null;
+
+		const restore = () => {
+			// The environment texture and the last visible frame were lost with the context.
+			view.dispose();
+			view = createHeadMaskScene(lastW || 2, lastH || 2, renderer);
+			if (rig) view.rigAnchor.add(rig.object);
+			lastFrame = null;
+		};
+		canvas.addEventListener("webglcontextrestored", restore);
 
 		const renderFrame = () => {
 			if (disposed) return;
@@ -89,12 +99,14 @@ export function VirtualHeadMaskCanvas({
 			const dpr = Math.min(window.devicePixelRatio || 1, 2);
 			const cssW = canvas.clientWidth || videoEl.clientWidth || 320;
 			const cssH = canvas.clientHeight || videoEl.clientHeight || 180;
-			if (cssW !== lastW || cssH !== lastH) {
+			if (cssW !== lastW || cssH !== lastH || dpr !== lastDpr) {
 				lastW = cssW;
 				lastH = cssH;
+				lastDpr = dpr;
+				lastFrame = null;
 				renderer.setPixelRatio(dpr);
 				renderer.setSize(cssW, cssH, false);
-				resize(cssW, cssH);
+				view.resize(cssW, cssH);
 			}
 
 			if (!rig) {
@@ -102,33 +114,33 @@ export function VirtualHeadMaskCanvas({
 				return;
 			}
 
-			const {
-				track: activeTrack,
-				scale: userScale,
-				offsetX: userOffsetX,
-				offsetY: userOffsetY,
-				objectFit,
-			} = paramsRef.current;
-
-			const sample = sampleFaceTrack(activeTrack, videoEl.currentTime);
-			const videoW = videoEl.videoWidth || activeTrack.videoWidth || cssW;
-			const videoH = videoEl.videoHeight || activeTrack.videoHeight || cssH;
-			const videoRect = computeVideoContentRect(cssW, cssH, videoW, videoH, objectFit);
+			const params = paramsRef.current;
+			const time = videoEl.currentTime;
+			const videoW = videoEl.videoWidth || params.track.videoWidth || cssW;
+			const videoH = videoEl.videoHeight || params.track.videoHeight || cssH;
+			if (
+				lastFrame?.params === params &&
+				lastFrame.time === time &&
+				lastFrame.videoW === videoW &&
+				lastFrame.videoH === videoH
+			)
+				return;
 
 			applyHeadMaskFrame({
-				rigAnchor,
+				rigAnchor: view.rigAnchor,
 				rig,
-				sample,
+				sample: sampleFaceTrack(params.track, time),
 				canvasW: cssW,
 				canvasH: cssH,
-				videoRect,
+				videoRect: computeVideoContentRect(cssW, cssH, videoW, videoH, params.objectFit),
 				preset,
-				userScale,
-				userOffsetX,
-				userOffsetY,
+				userScale: params.scale,
+				userOffsetX: params.offsetX,
+				userOffsetY: params.offsetY,
 			});
 
-			renderer.render(scene, camera);
+			renderer.render(view.scene, view.camera);
+			lastFrame = { params, time, videoW, videoH };
 		};
 
 		rafId = window.requestAnimationFrame(renderFrame);
@@ -136,12 +148,13 @@ export function VirtualHeadMaskCanvas({
 		return () => {
 			disposed = true;
 			window.cancelAnimationFrame(rafId);
+			canvas.removeEventListener("webglcontextrestored", restore);
 			if (rig) {
-				rigAnchor.remove(rig.object);
+				view.rigAnchor.remove(rig.object);
 				rig.dispose();
 				rig = null;
 			}
-			disposeScene();
+			view.dispose();
 			renderer.dispose();
 		};
 	}, [videoEl, preset, customSrc]);

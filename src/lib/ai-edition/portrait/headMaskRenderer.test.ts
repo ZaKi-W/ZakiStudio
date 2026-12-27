@@ -1,5 +1,34 @@
-import { describe, expect, it } from "vitest";
-import { computeHeadMaskRoi, resizeHeadMaskRoi } from "./headMaskRenderer";
+import * as THREE from "three";
+import { describe, expect, it, vi } from "vitest";
+import { computeHeadMaskRoi, createHeadMaskScene, resizeHeadMaskRoi } from "./headMaskRenderer";
+
+it("restores the render target if environment capture fails mid-pass", () => {
+	const original = new THREE.WebGLRenderTarget(2, 2);
+	const temporary = new THREE.WebGLCubeRenderTarget(2);
+	let current = original;
+	const renderer = {
+		getRenderTarget: () => current,
+		setRenderTarget: (target: THREE.WebGLRenderTarget) => {
+			current = target;
+		},
+	} as THREE.WebGLRenderer;
+	const capture = vi.spyOn(THREE.PMREMGenerator.prototype, "fromScene").mockImplementation(() => {
+		renderer.setRenderTarget(temporary);
+		throw new Error("Cubemap capture failed");
+	});
+	try {
+		const handle = createHeadMaskScene(2, 2, renderer);
+		expect(capture).toHaveBeenCalledOnce();
+		expect(current).toBe(original);
+		expect(handle.scene.environment).toBeNull();
+		expect(handle.scene.children.some((node) => node instanceof THREE.DirectionalLight)).toBe(true);
+		handle.dispose();
+	} finally {
+		capture.mockRestore();
+		original.dispose();
+		temporary.dispose();
+	}
+});
 
 const options = {
 	videoW: 1920,
