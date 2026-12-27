@@ -37,13 +37,9 @@ Windows per-engine GPU counters (`\GPU Engine\Utilization` — no elevation, no 
 
 The direction is thermal-robust: absolute fps drifts with the passive iGPU's boost/throttle, but at **every state measured** the full-effects config beats both the browser and the wgpu path, throttled floor included.
 
-### Measuring it today
+### D3D11 benchmark methodology
 
-The live harness is the one in `crates/`, not the deleted `npm run bench:export`:
-
-```bash
-x.bat run --release -- --cfg C0..C8 --fixture fixture --repeat 3 --out out/
-```
+The C0..C8 benchmark harness has been retired. The measurements below record how it evaluated the native compositor.
 
 C0..C8 are cumulative — each adds one layer, so the fps delta between two rows prices that layer ([`crates/compositor/src/config.rs`](../../crates/compositor/src/config.rs)):
 
@@ -59,11 +55,11 @@ C0..C8 are cumulative — each adds one layer, so the fps delta between two rows
 | C7 | + custom cursor (bounce) |
 | C8 | + motion blur (velocity, 8 taps) |
 
-It writes `out/C{0..8}.mp4` (1080p60, 360 frames), frame PNGs at 60/180/300, `out/report.json`, and a markdown table on stdout.
+The harness wrote `out/C{0..8}.mp4` (1080p60, 360 frames), frame PNGs at 60/180/300, `out/report.json`, and a markdown table on stdout.
 
 #### One admissible run — 2026-07-27
 
-Reference machine, `--repeat 3`, one full C0..C8 warm-up sweep discarded first, fixture regenerated from the frozen manifest (`-c copy`, bitstream untouched). Every config passes the protocol's < 15 % spread gate. `fps` is the harness's **best of 3**, not a median — it reports `best` and derives spread from best-vs-worst ([`bench.rs:105`](../../crates/poc-d3d/src/bench.rs)).
+The reference run used the frozen fixture manifest and `-c copy` to preserve the bitstream. After discarding one full C0..C8 warm-up sweep, the harness reported the **best of 3** fps for each configuration. Spread was `100 × (best − worst) / worst`. All configurations passed the < 15 % spread gate.
 
 | cfg | adds | fps | ms/f | Δ ms/f | spread |
 |---|---|---:|---:|---:|---:|
@@ -92,17 +88,7 @@ decode ([`cpu_frames.rs`](../../crates/compositor/src/cpu_frames_windows.rs)), f
 usable D3D11 GPU. Rendering and decoding are two independent axes — WARP covers the
 first and *nothing* of the second, on any platform — so the fallback needed both halves.
 
-Measured with a preview-shaped workload, because the CPU backend cannot reach the export
-path at all: `h264_amf` requires the real GPU, and encode is a **third** axis with no
-software fallback wired today. So the harness grew `--preview` (decode → compose →
-readback, no encoder) and `--backend`, which is what makes the two comparable:
-
-```bash
-x.bat run --release -- --cfg C1..C8 --backend cpu --preview --frames 300 --repeat 3
-```
-
-C0 is excluded: it is "decode + encode, no composite", which has no meaning without an
-encoder.
+At the time of this run, `h264_amf` required a physical GPU and the CPU backend lacked a software encoder fallback. The harness compared hardware and CPU preview performance over three runs of 300 frames each for C1..C8. Each run included decode, composition and readback. C0 requires an encoder, so the preview benchmark excluded it.
 
 | cfg | HW fps | HW ms/f | CPU fps | CPU ms/f | Δ ms/f (CPU) | gap |
 |---|---:|---:|---:|---:|---:|---:|
@@ -148,7 +134,7 @@ missing `ID3D11VideoDevice` that blocks decoding). So on `Backend::Cpu` the pool
 skipped, zero-copy candidates are dropped with a stated reason, and `send_composited`
 reads the composed NV12 out of the compositor directly.
 
-`x.bat run --release -- --cfg C8 --backend cpu --export` on the fixture (360 frames):
+The C8 export benchmark used the same 360-frame fixture for all three paths.
 
 | path | encoder chosen | fps | ms/f |
 |---|---|---:|---:|
@@ -455,7 +441,7 @@ Gate G0 measured the in-run effect: legacy 9.8 → shipping 14.6 fps (+49 %) on 
 
 ## The WebCodecs bench (retired)
 
-> Retired with the pipeline it measured. `src/bench/runBench.ts` is deleted and `npm run bench:export` is no longer a script in `package.json`; `scripts/bench-export.mjs` is deleted along with its runner. The live harness is [`x.bat --cfg C0..C8`](#measuring-it-today). The design rules below — interleaved arms, spread gates, ratios-only, gated parity — are what any replacement has to keep, which is why they are recorded.
+> Retired with the pipeline it measured. `src/bench/runBench.ts` is deleted and `npm run bench:export` is no longer a script in `package.json`; `scripts/bench-export.mjs` is deleted along with its runner. The [D3D11 benchmark](#d3d11-benchmark-methodology) later measured the native path. The design rules below — interleaved arms, spread gates, ratios-only, gated parity — are what any replacement has to keep, which is why they are recorded.
 
 ### Command
 
@@ -529,7 +515,7 @@ Unit tests never look at a pixel. The `native*` arms write real files: export th
 > us on CPU regardless. Writing it in pure Rust skips a swscale
 > round-trip and keeps the readback / quantize / LZW layers
 > auditable in one file. See [`crates/compositor/src/gif_export.rs`](../../crates/compositor/src/gif_export.rs) for
-> the implementation, [`crates/poc-d3d/src/bench.rs`](../../crates/poc-d3d/src/bench.rs) for the bench.
+> the implementation.
 >
 > **No prior `gif.js` baseline is documented in this file.** The browser-side
 > `npm run bench:export` that measured `gif.js` (Canvas2D compositor +
@@ -540,49 +526,31 @@ Unit tests never look at a pixel. The `native*` arms write real files: export th
 > measured the full `native ffmpeg` path (encode `h264_amf` of pre-materialised
 > frames) at **165 fps** — but that was the encode alone, not the
 > descent, and the comparison with GIF's CPU quantize + LZW is apples
-> to oranges anyway. **The honest signal here is the wall-time of the
-> native GIF path itself**; the comparison with `gif.js` is a separate
-> cross-stack measurement to be added once the renderer-side `gif.js`
-> is exercised through the same harness, and a follow-up PR will pick
-> that up.
+> to oranges anyway. Comparing the native GIF path with `gif.js` would
+> require a separate end-to-end measurement of both on the same fixture.
 
-The slice-1 bench lives at `--cfg GIF` on the existing
-`crates/poc-d3d/src/bench.rs` (the same C0..C8 harness, just a separate
-mode). It drives `compositor::export_gif` end-to-end on the fixture
-(`fixture/screen.mp4` + `fixture/webcam.mp4` + `fixture/screen.cursor.json`,
-360 frames at 60 fps = 6 s source), defaulting to 854×480 / 12 fps /
-infinite loop / no dithering, and reports wall time, frame count, FPS,
-file size, ms/frame, and spread across `--repeat` runs.
+The retired C0..C8 harness had a separate GIF mode. It ran `gif_export::export_gif`
+on the same fixture (`screen.mp4`, `webcam.mp4` and `screen.cursor.json`, 360
+frames at 60 fps for 6 s of source). Defaults were 854×480 at 12 fps with
+infinite looping and no dithering. The harness reported wall time, frame
+count, FPS, file size, ms/frame and spread across repeats. The protocol
+specified three runs and allowed overrides such as 1920×1080 at 24 fps
+with dithering enabled.
 
-```bash
-# from crates/
-x.bat run --release -- --cfg GIF --repeat 3 --out out/
-# optional overrides: --gif-width 1920 --gif-height 1080 --gif-fps 24 --gif-dither 1
-```
+The benchmark aimed to test whether readback dominated per-frame cost.
+A 5× regression against the renderer-side `gif.js` path would have blocked
+the switch. The record includes no measured ratio against `gif.js`.
 
-Per the brief: "**the readback is the dominant per-frame cost**." That
-claim is the one the bench is built to verify. The wall-time recorded
-in slice 1 is the first number; a 5× regression vs. the renderer-side
-`gif.js` would block the swap (the user already chose the Rust path,
-but a 5× regression isn't a win). The follow-up slice will run the
-same harness against `gif.js` to settle that ratio.
-
-**Reading the result.** Compare two numbers:
-- the C0 row of the C0..C8 bench (encode alone, no descent) — the
-  GPU-residency ceiling on this machine for the same source;
-- the `wall_s_best` row of the GIF bench — what the native GIF path
-  actually delivers, including the readback + median-cut + LZW.
-
-The gap between them is the cost the readback + palette add on top of
-the composite. If the GIF wall is within ~2× the C0 wall, the path is
-viable; if it's >5×, the swap is rejected on the bench signal. The
-ratio is what this section claims — the absolute number will land when
-the bench runs on the reference machine.
+**Reading the result.** The protocol compared C0 wall time (hardware
+encode without readback) with the GIF benchmark's `wall_s_best` (including
+readback, median-cut and LZW). It treated a GIF wall time within ~2×
+of C0 as viable and a ratio above 5× as grounds to reject the switch.
+No absolute GIF result is recorded here for the reference machine.
 
 ## Known gaps
 
 - **The C0→C8 table rests on one run, on one machine.** [Recorded above](#one-admissible-run--2026-07-27) and admissible on its own gate, but a single sweep: the C5–C7 plateau is the part most likely to move under a second run, since the layers it prices are individually smaller than the machine's own noise. A repeat on a cool machine — and on the discrete-GPU box that is [owed anyway](#known-gaps) — would settle whether those three are genuinely free or merely under the floor.
-- **The fixture media is not versioned, and its cursor track has no provenance entry.** `crates/fixture/fixture.json` documents the exact `-c copy` cuts for `screen.mp4` and `webcam.mp4` (which is what made the run above reproducible), but says nothing about `screen.cursor.json`, which C7 needs. It happens to be the raw, uncut `.cursor.json` beside the origin recording — the loader windows it itself at `offset 100_000 ms, 6 s` ([`bench.rs:70`](../../crates/poc-d3d/src/bench.rs)), matching the manifest's `cut_offset_s: 100`. That is recoverable by reading the code, not by reading the manifest; the manifest should carry it.
+- **The fixture media is not versioned.** The [fixture manifest](../../crates/fixture/fixture.json) records the `-c copy` cuts for `screen.mp4` and `webcam.mp4` and the source of the raw `screen.cursor.json` track used by C7. The benchmark called [`CursorTrack::load`](../../crates/compositor/src/cursor.rs) with a 100,000 ms offset and a six-second window to align cursor timestamps with the screen clip.
 - **One bench fixture is still corrupt, from a bug since fixed.** Two concurrent saves used to be able to interleave and truncate a project file, which destroyed at least two real ones (a valid JSON prefix followed by the tail of a longer version). `proj_de6ffaaa` (`os_parity`) is still in that state — 4006 bytes, 3485 of them valid JSON — with a byte-exact backup beside it (`*.corrupt-backup-20260716`); recovery is mechanical (truncate to the 3485-byte prefix). The bug itself is gone: `DocumentService` now serialises saves through a per-project write queue and writes atomically (unique temp file → `fsync` → rename), which is why Gate G0 was run on `proj_5b3ac6bc` instead. The reference project for M1–M4 is `proj_a7468696`.
 - **A discrete-GPU and Intel QSV run is owed** (G3). Every number in this record is from a single iGPU laptop. A hybrid-GPU laptop (Intel iGPU + NVIDIA dGPU; AMD APU + AMD dGPU) is the case that must be measured and adapter-pinned before any native number is trusted there: if decode, composite and encode land on **different** adapters, the single-device zero-copy assumption breaks and a cross-adapter copy through system RAM / PCIe is forced — a descent in disguise, reintroducing exactly the wall this architecture removes.
 - **Shadow-on-GPU spike.** Reimplement the exact 3-pass cascade (the SVG `feGaussianBlur` for the project's radii) in a shader, pixel-diffed against the Canvas2D output. Falsifiable: if the GPU and Canvas2D outputs do not match, the claim is wrong. Skia's real path may not follow the spec's letter. The product call (2026-07-17) that a moving camera is the norm is what makes this the remaining lever on heavy timelines.

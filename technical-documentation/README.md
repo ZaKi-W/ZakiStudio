@@ -1,10 +1,8 @@
 # Technical documentation
 
-Reference documentation for how ScreenClub is built. It describes the system **as it is on this
-branch** — not how it got here. Product direction lives in [`../ROADMAP.md`](../ROADMAP.md),
-day-to-day contributor rules in [`../AGENTS.md`](../AGENTS.md) and
-[`../CONTRIBUTING.md`](../CONTRIBUTING.md), and end-user documentation in
-[`../website/docs/`](../website/docs/).
+This guide describes how ZakiStudio is built on the current branch.
+See [ROADMAP.md](../ROADMAP.md) for product direction and
+[AGENTS.md](../AGENTS.md) and [CONTRIBUTING.md](../CONTRIBUTING.md) for contributor guidelines.
 
 Organised by **type** — architecture (what the system is), engineering (how it is built and
 shipped), testing (how it is verified) — and within each type, by **subsystem**.

@@ -441,12 +441,6 @@
 			"startTrack": "Track face",
 			"retrack": "Re-track face",
 			"presets": {
-				"cardboard-box": "Cardboard Box",
-				"potato-head": "Goofy Potato",
-				"voxel-bro": "Voxel Bro",
-				"office-fish": "농땡이 부장",
-				"no-signal": "신호 없음",
-				"screaming-chicken": "비명 닭",
 				"dog": "누렁이",
 				"frog": "실눈 개구리",
 				"turtle": "느긋한 거북이",

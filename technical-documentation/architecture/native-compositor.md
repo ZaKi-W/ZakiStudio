@@ -27,7 +27,7 @@ and without that flag the runtime corruption is silent.
 
 | source | responsibility |
 |---|---|
-| [`crates/compositor/src/lib.rs`](../../crates/compositor/src/lib.rs) | crate root: declares every module below. Nothing else — the CLI/bench/GUI dispatcher it used to hold lives in the POC crate now |
+| [`crates/compositor/src/lib.rs`](../../crates/compositor/src/lib.rs) | declares shared modules and re-exports the backend for the target platform |
 | [`crates/compositor/src/d3d.rs`](../../crates/compositor/src/d3d_windows.rs) | the single `ID3D11Device` (feature level 11_1, `VIDEO_SUPPORT`, multithread-protected) |
 | [`crates/compositor/src/ffi.rs`](../../crates/compositor/src/ffi.rs) | bindgen-generated `libav*` bindings (ffmpeg 8.x headers) |
 | [`crates/compositor/src/compositor.rs`](../../crates/compositor/src/compositor_windows.rs) | HLSL compositor — every per-frame pass (`compose_frame`, background, screen, webcam, cursor, annotations, shadows, blur) |
@@ -57,15 +57,6 @@ their prose describes (HLSL, D3D11VA, AMF, DirectWrite); the macOS half is:
 | [`crates/compositor/src/text_macos.rs`](../../crates/compositor/src/text_macos.rs) | CoreText + CoreGraphics text rasterisation, same `TextSpec::cache_key` as the Windows side |
 | [`crates/compositor/src/shaders.metal`](../../crates/compositor/src/shaders.metal) | the MSL port of `shaders.hlsl`, compiled at runtime via `newLibraryWithSource`. Same nine entry points; resources are entry-point parameters rather than globals, which is the one thing MSL does not let you transcribe from HLSL |
 | [`crates/compositor/src/timeline_walk.rs`](../../crates/compositor/src/timeline_walk.rs) | portable, not per-platform: the clip walk both exports (MP4, GIF) and both backends share, so "which source frame belongs at output frame N" is defined exactly once |
-
-Two more modules sit in the POC crate ([`crates/poc-d3d/`](../../crates/poc-d3d)) rather than the
-library. Nothing packages them — they drive the library for measurement and eyeballing:
-
-| source | responsibility |
-|---|---|
-| [`crates/poc-d3d/src/app.rs`](../../crates/poc-d3d/src/app.rs) | standalone Win32 GUI (combo preset, Play/Pause, Export, progress bar) — wraps the measured pipeline for interactive demo |
-| [`crates/poc-d3d/src/bench.rs`](../../crates/poc-d3d/src/bench.rs) | mode dispatcher (`--live` / `--cfg` bench / GUI) and the C0..C8 fps harness |
-| [`crates/poc-d3d/src/main.rs`](../../crates/poc-d3d/src/main.rs) | thin `main` that calls `bench::run()` |
 
 ## The compositing pipeline
 
@@ -250,17 +241,10 @@ in `avcodec-NN.dll` is a build-id, not a soname, and changes between
 autobuilds. A floated snapshot would compile fine and crash at runtime on
 the first `require()`.
 
-`x.bat` ([`crates/x.bat`](../../crates/x.bat)) sets up the toolchain
-end-to-end: vcvars64 (MSVC + Windows SDK headers/libs for both the linker
-and libclang), the ffmpeg `bin` directory on `PATH` (so the linker can
-find `avcodec-NN.dll`'s import lib AND any DLL the crate emits resolves its
-transitive imports at runtime), and `LIBCLANG_PATH` so bindgen can find
-libclang. Then it calls `cargo`. Three modes:
-`x.bat run --release` (GUI demo with preview + Export button),
-`x.bat run --release -- --cfg C0..C8 --fixture fixture --repeat 3 --out out/`
-(headless bench — the only numbers worth quoting per §10 of the bench
-protocol), `x.bat run --release -- --live` (the off-screen embed path used
-by the napi addon).
+On Windows, run `npm run build:native:compositor` from the repository root.
+The [build script](../../scripts/build-windows-compositor-addon.mjs) sets up MSVC,
+runs Cargo from `crates/` so it picks up the FFmpeg and libclang paths, and
+copies the addon to `electron/native/compositor-view/build/compositor_view.node`.
 
 The ffmpeg build must be **LGPL-shared** (`*-lgpl-shared`), not the Gyan
 GPL system build: GPL pulls x264/x265/xvid and would taint the app's MIT

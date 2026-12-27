@@ -44,7 +44,7 @@ it("reuses a paused mask until its time, inputs, viewport or WebGL context chang
 	const props = {
 		videoEl,
 		track,
-		preset: "cardboard-box" as const,
+		preset: "dog" as const,
 		customSrc: "",
 		scale: 1,
 		offsetX: 0,

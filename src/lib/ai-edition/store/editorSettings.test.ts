@@ -302,6 +302,19 @@ describe("portrait (人像抠图) settings", () => {
 		expect(snap.portraitVirtualBackground).toBe(DEFAULT_EDITOR_SETTINGS.portraitVirtualBackground);
 	});
 
+	it("keeps masking enabled when a saved project uses a retired preset", () => {
+		const snap = getEditorSettings(
+			portraitDoc({
+				portraitHeadMaskEnabled: true,
+				portraitHeadMaskPreset: "cardboard-box",
+				portraitHeadMaskScale: 1.8,
+			}),
+		);
+		expect(snap.portraitHeadMaskEnabled).toBe(true);
+		expect(snap.portraitHeadMaskPreset).toBe("dog");
+		expect(snap.portraitHeadMaskScale).toBe(1.8);
+	});
+
 	it("reads a fully populated envelope", () => {
 		const snap = getEditorSettings(
 			portraitDoc({

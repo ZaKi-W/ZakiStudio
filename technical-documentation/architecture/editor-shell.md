@@ -3,12 +3,9 @@
 The desktop editor is one component,
 [`src/components/ai-edition/NewEditorShell.tsx`](../../src/components/ai-edition/NewEditorShell.tsx),
 that mounts a top bar, a body split between an optional agent chat column and a
-stage, and a bottom timeline. The import list at the top of `NewEditorShell.tsx`
-is the authoritative answer to "what is mounted" — anything not imported there is
-not part of this shell. The v4 design and its tokens live under
-[`design/`](../../design/) (see [Design source](#design-source)); the shell
-consumes the tokens through CSS custom properties rather than hard-coding
-colours.
+stage, and a bottom timeline. The imports in `NewEditorShell.tsx` identify the
+components the shell mounts. See [Design source](#design-source) for the styles
+and theme tokens.
 
 ## Component tree
 
@@ -182,18 +179,12 @@ switches on it is checked below. Each path has been verified on this branch.
 
 ## Design source
 
-The v4 editor visual design lives in [`design/`](../../design/), with the
-canonical reference at [`design/DESIGN.md`](../../design/DESIGN.md). Tokens
-are split by concern in
-[`design/tokens/`](../../design/tokens/) — `colors.css`, `fonts.css`,
-`radii.css`, `spacing.css`, `typography.css`, `elevation.css`, `effects.css`,
-plus a `v4.css` roll-up that the editor imports. Components consume those
-tokens as CSS custom properties (e.g. `var(--surface)`, `var(--fg)`,
-`var(--accent)`, `var(--danger)`, `var(--r-md)`, `var(--sp-2)`) rather than
-hard-coding hex values, so theme + density changes propagate without per-file
-edits. Inline styles in the editor (e.g. `FloatingInspector.tsx`'s `clipPickerOpen`
-panel at `:172-186`) follow the same rule — they reference the tokens, not
-raw colours.
+[`src/App.tsx`](../../src/App.tsx) loads the shared
+[theme tokens](../../src/styles/design-tokens.css) and [fonts](../../src/styles/fonts.css).
+The editor shell defines its layout in
+[`EditorShellV4.module.css`](../../src/components/ai-edition/v4/EditorShellV4.module.css).
+Use CSS custom properties such as `var(--surface)`, `var(--fg)` and `var(--accent)`
+in component styles so controls follow the active theme.
 
 ## Known gaps
 
