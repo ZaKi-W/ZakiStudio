@@ -116,6 +116,7 @@ export async function produceVfxScene(options: VfxProduction) {
 		let candidate: Awaited<ReturnType<VfxDraft["stage"]>>;
 		let frames: Awaited<ReturnType<typeof captureVfxSceneSnapshots>>;
 		try {
+			let rawStoryboard: unknown;
 			if (
 				planned ||
 				(await fs.stat(storyboard).then(
@@ -123,10 +124,13 @@ export async function produceVfxScene(options: VfxProduction) {
 					() => false,
 				))
 			) {
+				rawStoryboard = await readVfxJson(storyboard);
 				plan = await inspectPlan(storyboard, baseCut.durationSec);
 			}
 			candidate = await draft.stage();
 			const probes: FrameProbe[] = [];
+			const swarmDiagnostics: string[] = [];
+			const criticalSwarmErrors: string[] = [];
 			const times = inspectionTimes(
 				baseCut.durationSec,
 				planned ? (plan?.samples ?? []) : [],
@@ -141,15 +145,32 @@ export async function produceVfxScene(options: VfxProduction) {
 				width: baseCut.width,
 				height: baseCut.height,
 				durationSec: baseCut.durationSec,
+				sourceFps: baseCut.fps,
 				times,
-				inspection: { signal, onProbe: (probe) => probes.push(probe) },
+				inspection: {
+					signal,
+					storyboard: rawStoryboard,
+					onProbe: (probe) => probes.push(probe),
+					onDiagnostics: (diags) => {
+						for (const d of diags) {
+							const line = `[${d.code}] ${d.message}`;
+							swarmDiagnostics.push(line);
+							if (d.severity === "error") {
+								criticalSwarmErrors.push(line);
+							}
+						}
+					},
+				},
 			});
 			if (!frames.length || frames.length !== times.length) throw new Error("未取得完整合成帧");
+			if (criticalSwarmErrors.length > 0) {
+				throw new Error("画布时序或可见性校验失败：" + criticalSwarmErrors.slice(0, 6).join("；"));
+			}
 			const report = {
 				intent,
 				repairs,
 				stats: plan?.stats,
-				warnings: [...(plan?.warnings ?? []), ...frameWarnings(probes)],
+				warnings: [...(plan?.warnings ?? []), ...frameWarnings(probes), ...swarmDiagnostics],
 				frames: frames.map(({ timeSec, filePath }) => ({
 					timeSec,
 					file: path.relative(workspaceDir, filePath).split(path.sep).join("/"),

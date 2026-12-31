@@ -72,6 +72,8 @@ type VfxReasoningEffort = "low" | "medium" | "high" | "xhigh";
 
 const EFFORT_STORAGE_KEY = "zakistudio.vfx.reasoningEffort.v1";
 const RAIL_WIDTH_STORAGE_KEY = "zakistudio.vfx.railWidthPx.v1";
+const EXPORT_FPS_POLICY_STORAGE_KEY = "zakistudio.vfx.exportFpsPolicy.v1";
+type VfxExportFpsPolicy = "source" | "30" | "60";
 
 function loadPersistedWidth(key: string, fallback: number, min: number, max: number): number {
 	try {
@@ -226,6 +228,15 @@ export function VfxPackagingStage({
 	const [running, setRunning] = useState(false);
 	const [exporting, setExporting] = useState(false);
 	const [exportPercent, setExportPercent] = useState(0);
+	const [exportFpsPolicy, setExportFpsPolicy] = useState<VfxExportFpsPolicy>(() => {
+		try {
+			const saved = localStorage.getItem(EXPORT_FPS_POLICY_STORAGE_KEY);
+			if (saved === "30" || saved === "60" || saved === "source") return saved;
+		} catch {
+			// ignore
+		}
+		return "source";
+	});
 	const [stageLabel, setStageLabel] = useState("");
 	const [liveThinking, setLiveThinking] = useState("");
 	const [liveText, setLiveText] = useState("");
@@ -888,6 +899,7 @@ export function VfxPackagingStage({
 				projectId,
 				activeVersion.id,
 				`${baseTitle}_${activeVersion.label}_vfx.mp4`,
+				exportFpsPolicy,
 			);
 			if (res.canceled) {
 				toast.info("已停止导出渲染");
@@ -905,7 +917,7 @@ export function VfxPackagingStage({
 			setExportPercent(0);
 			setStageLabel("");
 		}
-	}, [projectId, activeVersion, exporting, document?.project.title]);
+	}, [projectId, activeVersion, exporting, document?.project.title, exportFpsPolicy]);
 
 	const handleCancelExport = useCallback(async () => {
 		if (!projectId) return;
@@ -2030,6 +2042,28 @@ export function VfxPackagingStage({
 					</div>
 
 					<div className={styles.stageActionsRight}>
+						{activeVersion?.kind === "scene" ? (
+							<select
+								className={styles.stageIconBtn}
+								aria-label="导出帧率策略"
+								title="设置实时特效导出 MP4 目标帧率（默认跟随母带）"
+								disabled={exporting}
+								value={exportFpsPolicy}
+								onChange={(e) => {
+									const next = e.target.value as VfxExportFpsPolicy;
+									setExportFpsPolicy(next);
+									try {
+										localStorage.setItem(EXPORT_FPS_POLICY_STORAGE_KEY, next);
+									} catch {
+										// ignore
+									}
+								}}
+							>
+								<option value="source">跟随母带 FPS</option>
+								<option value="30">30 FPS</option>
+								<option value="60">60 FPS</option>
+							</select>
+						) : null}
 						<button
 							type="button"
 							className={`${styles.stageIconBtn}${annotateMode ? ` ${styles.stageAnnotateBtnActive}` : ""}`}

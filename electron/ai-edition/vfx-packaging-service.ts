@@ -35,6 +35,13 @@ import { runAntigravityTurn } from "./antigravity-cli";
 import { buildCodexSpawnEnv, findCodexBinary } from "./codex-discovery";
 import { prepareVfxAssets } from "./vfx-assets";
 import { VfxDraft } from "./vfx-draft";
+import {
+	buildAacEncodeArgs,
+	buildH264EncodeArgs,
+	parseFfmpegProbeStderr,
+	probeVfxFfmpegCapabilities,
+} from "./vfx-ffmpeg-encoder";
+import { ensureMetalStageHelperFile } from "./vfx-metal-stage";
 import { produceVfxScene } from "./vfx-production";
 import {
 	captureAnnotatedSceneFrames,
@@ -81,6 +88,8 @@ export interface VfxFrameAnnotation {
 	note: string;
 }
 
+export type VfxExportFpsPolicy = "source" | "30" | "60";
+
 export interface VfxBaseCutInfo {
 	filePath: string;
 	editFingerprint: string;
@@ -90,6 +99,8 @@ export interface VfxBaseCutInfo {
 	width: number;
 	height: number;
 	fps: number;
+	/** Exact rational ffprobe frame rate (e.g. "30000/1001", "60000/1001") when available. */
+	fpsRational?: string;
 	hasAudio: boolean;
 	fileSizeBytes: number;
 }
@@ -194,6 +205,7 @@ interface VideoProbeInfo {
 	width: number;
 	height: number;
 	fps: number;
+	fpsRational?: string;
 	hasAudio: boolean;
 }
 
@@ -384,6 +396,24 @@ export function resolveVfxFfmpeg(): string | null {
 	const candidates = [
 		process.env.FFMPEG_PATH?.trim(),
 		process.env.OPENSCREEN_FFMPEG_PATH?.trim(),
+		process.resourcesPath
+			? path.join(
+					process.resourcesPath,
+					"electron",
+					"native",
+					"bin",
+					`${process.platform}-${process.arch}`,
+					exe,
+				)
+			: undefined,
+		path.join(
+			process.cwd(),
+			"electron",
+			"native",
+			"bin",
+			`${process.platform}-${process.arch}`,
+			exe,
+		),
 		...(process.platform === "win32"
 			? []
 			: ["/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg", "/usr/bin/ffmpeg"]),
@@ -469,10 +499,16 @@ async function probeVideoFile(ffmpegPath: string, filePath: string): Promise<Vid
 			const videoStream = streams.find((s) => s.codec_type === "video");
 			const hasAudio = streams.some((s) => s.codec_type === "audio");
 			let fps = 30;
+			let fpsRational: string | undefined;
 			if (videoStream?.r_frame_rate) {
-				const [num, den] = videoStream.r_frame_rate.split("/").map(Number);
+				const rawRate = videoStream.r_frame_rate.trim();
+				const [num, den] = rawRate.split("/").map(Number);
 				if (num && den && den > 0) {
-					fps = Math.round((num / den) * 100) / 100;
+					const val = num / den;
+					if (val > 0 && val <= 240) {
+						fps = Math.round(val * 10000) / 10000;
+						fpsRational = rawRate;
+					}
 				}
 			}
 			const durationSec = Number.parseFloat(parsed.format?.duration ?? "0") || 0;
@@ -481,11 +517,36 @@ async function probeVideoFile(ffmpegPath: string, filePath: string): Promise<Vid
 				width: videoStream?.width ?? 1920,
 				height: videoStream?.height ?? 1080,
 				fps: fps > 0 && fps <= 240 ? fps : 30,
+				fpsRational,
 				hasAudio,
 			};
 		} catch {
-			// Fall back to defaults below
+			// Fall back to ffmpeg stderr probe below
 		}
+	}
+	// Fallback when ffprobe is absent: invoke `ffmpeg -i <file>` and parse stream metadata
+	// so NTSC/60fps sources never blindly collapse to 30fps.
+	try {
+		const stderr = await new Promise<string>((resolve) => {
+			const child = spawn(ffmpegPath, ["-hide_banner", "-i", filePath], {
+				stdio: ["ignore", "ignore", "pipe"],
+			});
+			let buf = "";
+			child.stderr.setEncoding("utf8");
+			child.stderr.on("data", (chunk: string) => {
+				buf += chunk;
+			});
+			child.on("error", () => resolve(""));
+			child.on("close", () => resolve(buf));
+		});
+		if (stderr) {
+			const parsed = parseFfmpegProbeStderr(stderr);
+			if (parsed.durationSec > 0 || parsed.width > 0) {
+				return parsed;
+			}
+		}
+	} catch {
+		// fall back to safe default
 	}
 	return { durationSec: 0, width: 1920, height: 1080, fps: 30, hasAudio: true };
 }
@@ -863,9 +924,19 @@ export class VfxPackagingService {
 				if (anyAudio) {
 					ffArgs.push("-map", "[outa]");
 				}
-				ffArgs.push("-c:v", "libx264", "-preset", "veryfast", "-crf", "17", "-pix_fmt", "yuv420p");
-				if (anyAudio) {
-					ffArgs.push("-c:a", "aac", "-b:a", "192k");
+				const ffCaps = await probeVfxFfmpegCapabilities(ffmpegPath);
+				if (!ffCaps.videoCodec) {
+					throw new Error(ffCaps.reason ?? "未检测到可用的 H.264 视频编码器");
+				}
+				if (!ffCaps.multiClipBake) {
+					throw new Error(ffCaps.reason ?? "FFmpeg 缺少多片段烘焙所需滤镜 (scale/pad/concat)");
+				}
+				if (anyAudio && !ffCaps.audioCodec) {
+					throw new Error(ffCaps.reason ?? "未检测到可用的 AAC 音频编码器");
+				}
+				ffArgs.push(...buildH264EncodeArgs(ffCaps.videoCodec, "base-cut"));
+				if (anyAudio && ffCaps.audioCodec) {
+					ffArgs.push(...buildAacEncodeArgs(ffCaps.audioCodec));
 				}
 				ffArgs.push("-movflags", "+faststart", tempOutPath);
 
@@ -893,6 +964,7 @@ export class VfxPackagingService {
 			width: finalProbe.width,
 			height: finalProbe.height,
 			fps: finalProbe.fps,
+			fpsRational: finalProbe.fpsRational,
 			hasAudio: finalProbe.hasAudio,
 			fileSizeBytes: stat.size,
 		};
@@ -988,6 +1060,12 @@ export class VfxPackagingService {
 			const persisted = await this.loadPersistedState(projectId);
 			signal.throwIfAborted();
 			await prepareVfxAssets(workspaceDir);
+			await ensureMetalStageHelperFile({
+				workspaceDir,
+				ffmpegPath: resolveVfxFfmpeg(),
+			}).catch((err) => {
+				console.warn("[VFX] Failed to write input/metal-stage.mjs helper:", err);
+			});
 			// Start local loopback snapshot server so the AI can visually inspect
 			// real composited frames of `output/scene.html` via `node input/snap.mjs`.
 			try {
@@ -996,6 +1074,7 @@ export class VfxPackagingService {
 					width: baseCut.width,
 					height: baseCut.height,
 					durationSec: baseCut.durationSec,
+					fps: baseCut.fps,
 				});
 				const snapInfo = await this.snapshotServer.ensureStarted();
 				await ensureSnapHelperFile(workspaceDir, snapInfo.endpoint, snapInfo.token);
@@ -1090,6 +1169,7 @@ export class VfxPackagingService {
 						width: baseCut.width || 1920,
 						height: baseCut.height || 1080,
 						durationSec: baseCut.durationSec || 10,
+						sourceFps: baseCut.fps,
 						annotations: args.annotations,
 					});
 				} catch {
@@ -1494,6 +1574,7 @@ export class VfxPackagingService {
 		versionId: string | null,
 		destinationPath: string,
 		sink?: VfxEventSink,
+		options?: { fpsPolicy?: VfxExportFpsPolicy },
 	): Promise<{ success: boolean; canceled?: boolean; outputPath?: string; error?: string }> {
 		if (this.activeExports.has(projectId)) {
 			return { success: false, error: "当前项目正在导出中，请等待或先停止导出。" };
@@ -1538,6 +1619,8 @@ export class VfxPackagingService {
 				width: persisted.baseCut.width,
 				height: persisted.baseCut.height,
 				fps: persisted.baseCut.fps,
+				sourceFpsRational: persisted.baseCut.fpsRational,
+				fpsPolicy: options?.fpsPolicy ?? "source",
 				durationSec: persisted.baseCut.durationSec,
 				hasAudio: persisted.baseCut.hasAudio,
 				signal: exportController.signal,

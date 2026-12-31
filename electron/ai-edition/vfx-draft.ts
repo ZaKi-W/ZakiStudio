@@ -24,11 +24,31 @@ async function moveIfPresent(source: string, destination: string) {
 	}
 }
 
-function runtimePath(html: string, archived: boolean) {
+function runtimePath(html: string, archived: boolean, frozenRuntime = false) {
+	const target = archived
+		? frozenRuntime
+			? '"./.zaki/scene-runtime.js"'
+			: '"../../input/scene-runtime.js"'
+		: '"../input/scene-runtime.js"';
 	return html.replace(
-		/(["'])(?:\.\.\/){1,2}input\/scene-runtime\.js\1/g,
-		archived ? '"../../input/scene-runtime.js"' : '"../input/scene-runtime.js"',
+		/(["'])(?:(?:\.\.\/){1,2}input\/scene-runtime\.js|\.\/(?:\.zaki\/)?scene-runtime\.js)\1/g,
+		target,
 	);
+}
+
+/**
+ * Returns the frozen runtime snapshot path inside an archived version directory
+ * if present, allowing playback/export to stay immune to future runtime upgrades.
+ */
+export async function resolveFrozenRuntimePath(sceneHtmlPath: string): Promise<string | null> {
+	const candidate = path.join(path.dirname(sceneHtmlPath), metadata, "scene-runtime.js");
+	try {
+		const stat = await fs.lstat(candidate);
+		if (stat.isFile()) return candidate;
+	} catch {
+		// legacy archive without frozen runtime
+	}
+	return null;
 }
 
 // Compare content rather than timestamps. A legitimate patch may only change an image.
@@ -53,11 +73,30 @@ async function fingerprint(dir: string): Promise<string> {
 	return hash.digest("hex");
 }
 
+async function hashFileIfPresent(filePath: string): Promise<string | null> {
+	try {
+		const stat = await fs.lstat(filePath);
+		if (!stat.isFile() || stat.isSymbolicLink()) return null;
+		const hash = createHash("sha256");
+		for await (const chunk of createReadStream(entryPath(filePath))) hash.update(chunk);
+		return hash.digest("hex");
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+		throw error;
+	}
+}
+
+function entryPath(p: string): string {
+	return p;
+}
+
 export class VfxDraft {
+	private readonly inputRuntime: string;
 	private readonly work: string;
 	private readonly output: string;
 	private backup?: string;
 	private initialHash?: string;
+	private inheritedFrozenRuntime?: string;
 	private previousVerified = false;
 	private staged = false;
 	private originalDocs: string[] = [];
@@ -66,14 +105,16 @@ export class VfxDraft {
 		workspaceDir: string,
 		private readonly destination: string,
 	) {
+		this.inputRuntime = path.join(workspaceDir, "input", "scene-runtime.js");
 		this.work = path.join(workspaceDir, "work");
 		this.output = path.join(workspaceDir, "output");
 	}
 
-	async begin(selectedScene?: string) {
+	async begin(selectedScene?: string, options?: { upgradeRuntime?: boolean }) {
 		const backup = await fs.mkdtemp(path.join(this.work, "previous-"));
 		await fs.rename(this.output, path.join(backup, "output"));
 		this.backup = backup;
+		this.inheritedFrozenRuntime = undefined;
 		// Preserve legacy files and manually modified outputs. Only a known,
 		// unmodified, already archived working copy is safe to discard.
 		const previous = path.join(backup, "output");
@@ -90,9 +131,17 @@ export class VfxDraft {
 		await fs.mkdir(this.output);
 		if (selectedScene) {
 			const selectedDir = path.dirname(selectedScene);
+			if (!options?.upgradeRuntime) {
+				const parentFrozen = await resolveFrozenRuntimePath(selectedScene);
+				if (parentFrozen) {
+					this.inheritedFrozenRuntime = parentFrozen;
+				}
+			}
 			await fs.cp(selectedDir, this.output, {
 				recursive: true,
-				filter: (entry) => entry !== path.join(selectedDir, metadata),
+				filter: (entry) =>
+					entry !== path.join(selectedDir, metadata) &&
+					entry !== path.join(selectedDir, "scene-runtime.js"),
 			});
 			const scene = path.join(this.output, "scene.html");
 			if (!(await fs.lstat(scene)).isFile()) throw new Error("选定的场景文件无效。");
@@ -120,12 +169,34 @@ export class VfxDraft {
 			this.staged = true;
 		} else {
 			await fs.rm(this.destination, { recursive: true, force: true });
+			await fs.mkdir(this.destination);
 		}
 		await fs.cp(this.output, this.destination, {
 			recursive: true,
 			filter: (entry) => entry !== path.join(this.output, metadata),
 		});
-		const archived = runtimePath(html, true);
+		// Freeze the runtime snapshot before review. Branches inherit the parent
+		// version's frozen runtime by default unless an explicit upgrade was requested.
+		// If a parent frozen runtime was expected at begin(), never silently fall back
+		// to the mutable shared input/scene-runtime.js when the parent snapshot disappears.
+		let frozenRuntime = false;
+		const frozenDest = path.join(this.destination, metadata, "scene-runtime.js");
+		const runtimeSource = this.inheritedFrozenRuntime ?? this.inputRuntime;
+		try {
+			const folder = path.join(this.destination, metadata);
+			await fs.mkdir(folder, { recursive: true });
+			await fs.copyFile(runtimeSource, frozenDest);
+			frozenRuntime = true;
+		} catch (error) {
+			if (this.inheritedFrozenRuntime) {
+				throw new Error(
+					"所选历史版本的冻结运行时脚本已丢失，无法继续归档（如需升级到最新运行时请显式开启 upgradeRuntime）。",
+				);
+			}
+			if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+		}
+		const frozenRuntimeHash = frozenRuntime ? await hashFileIfPresent(frozenDest) : null;
+		const archived = runtimePath(html, true, frozenRuntime);
 		const scene = path.join(this.destination, "scene.html");
 		await fs.writeFile(scene, archived);
 		return {
@@ -133,17 +204,31 @@ export class VfxDraft {
 			bytes: Buffer.byteLength(archived),
 			hash,
 			archiveHash: await fingerprint(this.destination),
+			frozenRuntimeHash,
 		};
 	}
 
-	async seal({ hash, archiveHash }: { hash: string; archiveHash: string }) {
+	async seal({
+		hash,
+		archiveHash,
+		frozenRuntimeHash,
+	}: {
+		hash: string;
+		archiveHash: string;
+		frozenRuntimeHash?: string | null;
+	}) {
 		if (
 			(await fingerprint(this.output)) !== hash ||
 			(await fingerprint(this.destination)) !== archiveHash
 		)
 			throw new Error("审片期间场景发生变化，请重新检查。");
 		const folder = path.join(this.destination, metadata);
-		await fs.mkdir(folder);
+		const frozenDest = path.join(folder, "scene-runtime.js");
+		const actualFrozenHash = await hashFileIfPresent(frozenDest);
+		if (frozenRuntimeHash !== undefined && actualFrozenHash !== frozenRuntimeHash) {
+			throw new Error("审片期间运行时脚本发生变化，请重新检查。");
+		}
+		await fs.mkdir(folder, { recursive: true });
 		for (const name of documents) {
 			const source = path.join(this.work, name);
 			try {

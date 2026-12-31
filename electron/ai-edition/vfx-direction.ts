@@ -75,6 +75,20 @@ export function buildVfxDirectorPrompt(
 			: "",
 		"本次完整简报\n" + (userPrompt.trim() || "按内容自由创作。"),
 		planned && !freeformMode ? craft : "",
+		!freeformMode && userPrompt.includes("ZakiVFX.cursorSwarm.createStage")
+			? planning
+				? "在每段 action 中写明画布区域、施工对象和口播落点。相邻分镜可复用同一区域，按依赖顺序安排 peakSec，预留阅读时间。"
+				: reviewing
+					? "核对关键内容在 peakSec 已完整可读，跨区时保留已完成内容，注意标签遮挡和原片演示是否清晰。"
+					: "使用 ZakiVFX.cursorSwarm.createStage 一次性配置舞台，ctx.cursorSwarm 也可访问。将分镜 peakSec 写入对应元素 data-peak，修改剪辑时同步校准区域、关键帧和落点。只在 onFrame 中调用 stage.render(t)，不要重新创建舞台或重复播放音效。"
+			: "",
+		!freeformMode && userPrompt.includes("input/metal-stage.mjs")
+			? planning
+				? "先执行 `node input/metal-stage.mjs --check` 确认本机 Metal GPU 与编码器能力。可用时在 2–4 个高光段按内容选择载体（glass-card/iphone/macbook/ai-chip/book-cover）与运镜，并在 assets 中写明贴图来源与不可用时的同色系兜底方案（ZakiVFX.createFallback3DStage）。若需与 CursorSwarm 融合，按先出可截图画布场景 → `node input/snap.mjs capture-region` 截高清 PNG → Metal 渲染 → 组装最终场景的顺序规划。"
+				: reviewing
+					? "核对 3D 载体片段及 sources/ 贴图源是否已归档在 output/assets/ 且通过 ZakiVFX.registerMediaVideo 精确同步，确认交接帧无闪黑、无错帧、无双重人物、无重复音轨，以及不支持 Metal 时 ZakiVFX.createFallback3DStage 降级画面完整。"
+					: "可用 `node input/metal-stage.mjs --check` 探测本地 Metal 3D 引擎与编码器，并用 `node input/metal-stage.mjs --carrier ... --rig ... --texture ... --out output/assets/<name>.mp4` 生成 3D 片段（自动归档贴图到 output/assets/sources/）。双引擎融合时：先写可截图的画布场景 → 运行 `node input/snap.mjs capture-region --time <秒> --zone <id> --out work/handoff.png` 截除光标/标尺/讲者后的局部 PNG → 传入 Metal 渲染 → 用 `ZakiVFX.createTransitionBridge(...)` 组装最终场景。所有附加视频必须通过 ctx.registerMediaVideo 同步；若不支持 Metal 则调用 `ZakiVFX.createFallback3DStage(...)` 降级。"
+			: "",
 		planning || (phase === "repair" && planned) ? STORYBOARD_INSTRUCTIONS : "",
 		!reviewing && !planning ? VFX_ASSET_INSTRUCTIONS : "",
 		planning

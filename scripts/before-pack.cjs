@@ -101,6 +101,24 @@ const MAC_REQUIRED = [
 		breaks: "native screen capture is unavailable",
 		fix: "Build it with:\n\n    npm run build:native:mac",
 	},
+	{
+		match: (name) => name === "metal-stage-render",
+		what: "the Metal 3D stage render helper",
+		breaks: "VFX Metal 3D carrier rendering falls back to 2.5D CSS",
+		fix: "Build it with:\n\n    npm run build:native:metal:mac",
+	},
+	{
+		match: (name) => name === "ffmpeg",
+		what: "the vendored LGPL ffmpeg CLI binary",
+		breaks: "VFX base-cut baking, Metal 3D encoding, and MP4 export fail on clean macOS installs",
+		fix: "Vendor and stage it with:\n\n    npm run fetch:ffmpeg:mac && npm run build:native:metal:mac",
+	},
+	{
+		match: (name) => name === "ffprobe",
+		what: "the vendored LGPL ffprobe CLI binary",
+		breaks: "exact source frame-rate and stream probing degrade on clean macOS installs",
+		fix: "Vendor and stage it with:\n\n    npm run fetch:ffmpeg:mac && npm run build:native:metal:mac",
+	},
 ];
 
 /**

@@ -165,6 +165,35 @@ export const DEFAULT_VFX_STYLE_PRESETS: VfxStylePreset[] = [
 			"4. 用清晰线条、克制配色和就近短标注帮助读图。文字强调留给定义、转折和结论。检查解释段去掉大标题后，画面是否仍能表现关系或变化。若只能读到关键词，重新设计这段动作。",
 		].join("\n"),
 	},
+	{
+		id: "cursor-swarm-canvas",
+		name: "Figma 多光标 · 无限画布施工",
+		summary: "多枚光标随讲解分工搭建图文，镜头沿同一张画布移动。",
+		builtIn: true,
+		prompt: [
+			"在一张连续的无限画布上保留已完成的内容。每个区域承载多个口播节拍，让光标分工画框、放素材、复制、连线和补标注，完成后停留足够的阅读时间，再平移或缩放到下一区域。避免逐句切屏。",
+			"真人口播时将唯一的 video#base-video 作为 #viewport 的直接子元素，与 #world 平级，createStage 传 speaker:'#base-video' 自动避让。操作演示段 addZone 传 speaker:'demo' 全屏展示原片。纯音频时隐藏 video 并省略 speaker。保留原声。",
+			"#viewport 铺满屏幕，直接子元素 #world 固定为当前剪辑的逻辑基准宽高。各区域在 #world 内绝对定位。按元素用途选择 data-swarm='rect|media|text|line|master|duplicate|skip' 中的一种，data-peak 填动作峰值的绝对秒数。",
+			"在 DOM 就绪后同步注册所有不重叠的独立区域。每个区域用一个无背景的容器，内部图文分层，文字为纯文本叶节点。用分镜 peakSec 指定关键内容的 data-peak，复制项与母版连续同级。画布内使用母带像素尺寸，不用 vw/vh、CSS 过渡或自行修改施工元素。下例按实际内容替换。",
+			"按口播时长安排镜头，每个区域用 cameraTransitionSec 控制进入时长。需要回访或片尾总览时调用 stage.addCameraKeyframe(绝对秒数,{x:世界中心X,y:世界中心Y,zoom:缩放值,transitionSec:0.8})。默认带施工音效，需要静音可传 sound:false，音量用 soundVolume 控制。",
+			"const stage=ZakiVFX.cursorSwarm.createStage({viewport:'#viewport',canvas:'#world',theme:'paper'});",
+			"stage.addZone({id:'a',target:'#a',start:0,duration:5,agents:5,cameraZoom:1});",
+			"ZakiVFX.onFrame(t=>stage.render(t));",
+		].join("\n"),
+	},
+	{
+		id: "metal-3d-keynote",
+		name: "Apple Metal 3D · 影棚金属光影",
+		summary: "暗影棚物理材质与 3D 实体翻转高光，支持本地 Metal 硬件加速与优雅降级。",
+		builtIn: true,
+		prompt: [
+			"【Apple Metal 3D · 影棚金属光影】",
+			"1. 策划与制作前先执行 `node input/metal-stage.mjs --check` 探测本机 Metal GPU、编码器与可用载体（glass-card / iphone / macbook / ai-chip / book-cover）及运镜（flip-reveal / macro-pullback / orbit-hero / float-tilt / push-into-screen）。",
+			"2. 若 Metal 可用，在开篇定调、核心产品/数据揭示与终极对比等 2–4 个高光段，按内容选择最匹配的 3D 载体：先在 work/ 准备清晰的高清 PNG 表面贴图，再调用 `node input/metal-stage.mjs` 渲染 60fps MP4 到 output/assets/（草稿 4–8 采样，常规 16 采样，高质量 32–64 采样），并保留相邻 .meta.json 归档记录。",
+			"3. 在 output/scene.html 中用 `ZakiVFX.registerMediaVideo(videoEl, { startSec, endSec, loop: false })` 精确绑定每个 3D 渲染视频，确保预览拖动与离屏逐帧导出帧级同步，不出现黑屏、错帧或重复音轨。",
+			"4. 非 3D 段落保持同色系暗影棚（#0D0E12）与极简高对比排印，通过 push-into-screen 或暗场交叉淡化与真实录屏/主画布无缝衔接；若当前平台不支持 Metal，自动改用同色系高光 CSS 3D / WebGL 金属卡片方案，并在说明中标注降级。",
+		].join("\n"),
+	},
 ];
 
 const ORIGINAL_VFX_STYLE_PRESETS: VfxStylePreset[] = [

@@ -1,11 +1,16 @@
-import { describe, expect, it } from "vitest";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { describe, expect, it, vi } from "vitest";
 import { createEmptyDocument } from "../../src/lib/ai-edition/schema";
 import {
 	buildVfxDirectorPrompt,
 	computeEditFingerprint,
 	computeKeptSegments,
 	computeSourceMediaFingerprint,
+	VfxPackagingService,
 } from "./vfx-packaging-service";
+import * as sceneRuntime from "./vfx-scene-runtime";
 
 function buildEditedDoc() {
 	const doc = createEmptyDocument({ projectId: "proj-vfx", title: "Demo Project" });
@@ -111,7 +116,7 @@ describe("vfx-packaging-service pure helpers", () => {
 	});
 
 	it("builds director prompt enforcing read-only input/ isolation and real-time output/scene.html target", () => {
-		const prompt = buildVfxDirectorPrompt({
+		const input = {
 			workspaceDir: "/tmp/vfx-ws/proj-1",
 			userPrompt: "做成苹果发布会质感",
 			baseCut: {
@@ -127,7 +132,14 @@ describe("vfx-packaging-service pure helpers", () => {
 			},
 			hasExistingOutput: false,
 			isContinuation: false,
-		});
+		};
+		const prompt = buildVfxDirectorPrompt(input);
+		expect(prompt).not.toContain("ctx.cursorSwarm");
+		const swarm = { ...input, userPrompt: "ZakiVFX.cursorSwarm.createStage" };
+		expect(buildVfxDirectorPrompt(swarm, "plan")).toContain("施工对象");
+		expect(buildVfxDirectorPrompt(swarm, "build")).toContain("ctx.cursorSwarm");
+		expect(buildVfxDirectorPrompt(swarm, "repair")).toContain("data-peak");
+		expect(buildVfxDirectorPrompt(swarm, "review")).toContain("标签遮挡");
 
 		expect(prompt).toContain("STRICTLY READ-ONLY");
 		expect(prompt).toContain("input/base-cut.mp4");
@@ -162,5 +174,90 @@ describe("vfx-packaging-service pure helpers", () => {
 		expect(prompt).toContain("input/snap.mjs");
 		expect(prompt).not.toContain("Apple Keynote");
 		expect(prompt).not.toContain("anti-slop");
+	});
+
+	it("07: threads fpsPolicy and exact sourceFpsRational from exportVersionToPath to exportVfxSceneToMp4", async () => {
+		const dir = await fs.mkdtemp(path.join(os.tmpdir(), "vfx-export-fps-"));
+		try {
+			const service = new VfxPackagingService(dir);
+			const ws = service.getWorkspaceDir("proj-fps");
+			await fs.mkdir(path.join(ws, "input"), { recursive: true });
+			await fs.mkdir(path.join(ws, "versions", "v1"), { recursive: true });
+			const sceneFile = path.join(ws, "versions", "v1", "scene.html");
+			const baseFile = path.join(ws, "input", "base-cut.mp4");
+			await fs.writeFile(sceneFile, "<video id='base-video'></video>");
+			await fs.writeFile(baseFile, "sim");
+
+			const state = {
+				projectId: "proj-fps",
+				baseCut: {
+					filePath: baseFile,
+					editFingerprint: "fp1",
+					bakedAt: new Date().toISOString(),
+					durationSec: 4,
+					width: 1920,
+					height: 1080,
+					fps: 29.97,
+					fpsRational: "30000/1001",
+					hasAudio: true,
+					fileSizeBytes: 128,
+				},
+				versions: [
+					{
+						id: "v1",
+						label: "v1",
+						kind: "scene",
+						filePath: sceneFile,
+						createdAt: new Date().toISOString(),
+						prompt: "test",
+						summary: "test",
+						engine: "antigravity-cli",
+						model: "",
+						editFingerprint: "fp1",
+						conversationId: null,
+						durationSec: 4,
+						fileSizeBytes: 64,
+					},
+				],
+				activeVersionId: "v1",
+				messages: [],
+				conversationId: null,
+				sessions: [],
+				activeSessionId: null,
+				engine: "antigravity-cli",
+				model: "",
+			};
+			await fs.writeFile(path.join(ws, "state.json"), JSON.stringify(state));
+
+			const exportSpy = vi.spyOn(sceneRuntime, "exportVfxSceneToMp4").mockResolvedValue();
+			const dest = path.join(dir, "out.mp4");
+
+			// Default ("source") preserves exact rational NTSC rate 30000/1001
+			const rDefault = await service.exportVersionToPath("proj-fps", "v1", dest);
+			expect(rDefault.success).toBe(true);
+			expect(exportSpy).toHaveBeenLastCalledWith(
+				expect.objectContaining({
+					fps: 29.97,
+					sourceFpsRational: "30000/1001",
+					fpsPolicy: "source",
+				}),
+			);
+
+			// Explicit 60fps policy (e.g. 30fps base cut + 60fps Metal CG) reaches exporter
+			const r60 = await service.exportVersionToPath("proj-fps", "v1", dest, undefined, {
+				fpsPolicy: "60",
+			});
+			expect(r60.success).toBe(true);
+			expect(exportSpy).toHaveBeenLastCalledWith(
+				expect.objectContaining({
+					fps: 29.97,
+					sourceFpsRational: "30000/1001",
+					fpsPolicy: "60",
+				}),
+			);
+			exportSpy.mockRestore();
+		} finally {
+			await fs.rm(dir, { recursive: true, force: true });
+		}
 	});
 });

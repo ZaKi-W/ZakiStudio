@@ -109,7 +109,13 @@ describe("persisted VFX style migration", () => {
 	].join("\n");
 
 	beforeEach(() => {
-		const data = new Map<string, string>();
+		// These fixtures exercise updates to previously seeded styles, independent of new additions.
+		const data = new Map<string, string>([
+			[
+				"zakistudio.vfx.seededBuiltInIds.v1",
+				JSON.stringify(DEFAULT_VFX_STYLE_PRESETS.map((p) => p.id)),
+			],
+		]);
 		vi.stubGlobal("localStorage", {
 			getItem: (key: string) => data.get(key) ?? null,
 			setItem: (key: string, value: string) => data.set(key, value),
