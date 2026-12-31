@@ -811,7 +811,12 @@ export type NativeBridgeRequest =
 	| {
 			domain: "aiEdition";
 			action: "vfx.exportVersion";
-			payload: { projectId: string; versionId: string | null; defaultFileName?: string };
+			payload: {
+				projectId: string;
+				versionId: string | null;
+				defaultFileName?: string;
+				fpsPolicy?: "source" | "30" | "60";
+			};
 			requestId?: string;
 	  }
 	| {

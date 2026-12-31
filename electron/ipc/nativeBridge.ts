@@ -840,6 +840,7 @@ export function registerNativeBridgeHandlers(context: NativeBridgeContext) {
 									request.payload.versionId,
 									saveRes.filePath,
 									sink,
+									{ fpsPolicy: request.payload.fpsPolicy },
 								),
 							);
 						}

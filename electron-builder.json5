@@ -113,6 +113,11 @@
         "from": "electron/native/bin",
         "to": "electron/native/bin",
         "filter": ["darwin-*/*"]
+      },
+      {
+        "from": "electron/ai-edition/native-engines/metal-stage",
+        "to": "metal-stage",
+        "filter": ["core/*.metal", "carriers/*.metal", "cameras/*.metal"]
       }
     ],
     "extendInfo": {

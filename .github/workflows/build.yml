@@ -322,6 +322,13 @@ jobs:
       - name: Vendor LGPL ffmpeg
         run: npm run fetch:ffmpeg:mac
 
+      # Stage metal-stage-render alongside the freshly vendored LGPL ffmpeg/ffprobe
+      # CLI and @loader_path-rewritten libav* dylibs (same order as `npm run build:mac`).
+      - name: Build Metal 3D stage helper & stage LGPL ffmpeg CLI
+        run: npm run build:native:metal:mac
+        env:
+          OPENSCREEN_MAC_HELPER_ARCHS: ${{ matrix.arch }}
+
       - name: Cache cargo + compositor build tree
         uses: actions/cache@v6
         with:

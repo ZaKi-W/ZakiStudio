@@ -6,6 +6,8 @@ const beatSchema = z.object({
 	startSec: seconds,
 	peakSec: seconds,
 	endSec: seconds,
+	zoneId: z.string().trim().min(1).optional(),
+	targetId: z.string().trim().min(1).optional(),
 	goal: prose,
 	relation: prose,
 	layout: prose,

@@ -150,7 +150,10 @@ describe("VFX production with simulated CLI and renderer", () => {
 		expect(runtime.captureVfxSceneSnapshots).toHaveBeenCalledTimes(2);
 		const folder = path.dirname(res.version?.filePath ?? "");
 		expect(await fs.readFile(path.join(folder, "scene.html"), "utf8")).toContain(
-			"../../input/scene-runtime.js",
+			"./.zaki/scene-runtime.js",
+		);
+		expect(await fs.readFile(path.join(folder, ".zaki", "scene-runtime.js"), "utf8")).toContain(
+			"ZakiVFX",
 		);
 		expect(await fs.readFile(path.join(folder, ".zaki", "review.json"), "utf8")).toContain(
 			'"pass"',
@@ -285,6 +288,41 @@ describe("VFX production with simulated CLI and renderer", () => {
 		expect(failed.error).toBe("engine failed");
 		expect(failed.state.activeVersionId).toBe(first.version?.id);
 		expect(await fs.readFile(output, "utf8")).not.toContain("partial");
+	});
+
+	it("P1-5: blocks sealing during patch/retime when critical canvas visibility diagnostics are reported", async () => {
+		const initial = await turn("设计对照");
+		expect(initial.error).toBeUndefined();
+
+		let patchAttempts = 0;
+		vi.spyOn(runtime, "captureVfxSceneSnapshots").mockImplementation(async (options) => {
+			await fs.mkdir(options.outputDir, { recursive: true });
+			patchAttempts += 1;
+			if (patchAttempts === 1) {
+				options.inspection?.onDiagnostics?.([
+					{
+						code: "ancestor_occludes_peak",
+						severity: "error",
+						zoneId: "nested",
+						elementId: "c",
+						message: 'Element "c" peak (2.00s) is occluded by ancestor "a" finishing at 4.00s.',
+					},
+				]);
+			}
+			return Promise.all(
+				options.times.map(async (timeSec) => {
+					const filePath = path.join(options.outputDir, "snap_" + timeSec.toFixed(2) + "s.jpg");
+					await fs.writeFile(filePath, "simulated");
+					options.inspection?.onProbe({ timeSec, luma: [1, 30, Math.floor(timeSec * 10)] });
+					return { timeSec, filePath };
+				}),
+			);
+		});
+
+		const patched = await turn("把第 2 秒标题改成 5min");
+		expect(patched.error).toBeUndefined();
+		expect(patchAttempts).toBe(2);
+		expect(prompts.some((p) => p.includes("ancestor_occludes_peak"))).toBe(true);
 	});
 });
 

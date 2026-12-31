@@ -453,7 +453,12 @@ export const nativeBridgeClient = {
 				action: "vfx.deleteSession",
 				payload: { projectId, document, sessionId },
 			}),
-		vfxExportVersion: (projectId: string, versionId: string | null, defaultFileName?: string) =>
+		vfxExportVersion: (
+			projectId: string,
+			versionId: string | null,
+			defaultFileName?: string,
+			fpsPolicy?: "source" | "30" | "60",
+		) =>
 			requireNativeBridgeData<{
 				success: boolean;
 				canceled?: boolean;
@@ -462,7 +467,7 @@ export const nativeBridgeClient = {
 			}>({
 				domain: "aiEdition",
 				action: "vfx.exportVersion",
-				payload: { projectId, versionId, defaultFileName },
+				payload: { projectId, versionId, defaultFileName, fpsPolicy },
 			}),
 		vfxCancelExport: (projectId: string) =>
 			requireNativeBridgeData<{ cancelled: boolean }>({
